@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-11-28T16:15:34.246494+00:00",
+  "versionObservedInChrome": "0.2.15",
+  "connectionProbeObserved": "Conexi\u00f3n local verificada; lector listo",
+  "codeHashesMatch": true,
+  "active": 0,
+  "paused": false,
+  "browserState": "ready",
+  "chromeReloadedByCodex": true,
+  "newSecurityPermissions": false,
+  "customerQueriesManuallyRepeated": false,
+  "screenVerified": "native extension version and health; functional store/customer renderers covered by56local tests",
+  "liveStorePageCheck": "Navigation interrupted by concurrent user input; no user input discarded",
+  "realProviderLatencyAfterUpdate": "No new case observed yet"
+}

@@ -1,0 +1,40 @@
+# REJECTED
+
+Most of A–E checks out against the code you sent, but two blockers remain. Both come straight from that code; neither is speculative.
+
+## Blocker 1 (C): the "no messaging" test runs with reference invitations turned off
+
+In `refresh-runtime-test.mjs`, `env` sets `NOVA_RETAIL_ENABLED`, `NOVA_RETAIL_PREPARE_ENABLED`, the Meta token and the PII pepper. It never sets `NOVA_REFERENCES_ENABLED` or `NOVA_REFERENCE_INVITATIONS_APPROVED`.
+
+The `referenceEnabled(e)` you inject into the context requires both of those to be `"true"`. So the fixture's "two unsent references" are unsendable by setup, and `assert.equal(f.sent.length,0)` would pass whether or not `reconcileOne` sends a reference invitation in production. The same applies to the non-GET path allow-list: reference dispatch writes can't happen with that gate closed.
+
+**Fix:** run the same test with `NOVA_REFERENCES_ENABLED:'true'` and `NOVA_REFERENCE_INVITATIONS_APPROVED:'true'`, set as in production. Keep the asserts for zero sends, the exact `nova_retail_save` source, and no writes to `nova_retail_reference_dispatch` or `nova_reference_verifications`. If any send happens, the refresh in `waitUntil` has to skip the dispatch path.
+
+## Blocker 2 (E): the store and the customer screen give conflicting instructions for an expired authorization
+
+For an authorized case whose `valid_until` has passed, or where `canProcess` is not true:
+
+| View | Title | Who is told to act |
+|---|---|---|
+| Store (`storeResult`): rewrites the decision to review + `renewal_required` | "Renueva la autorización de esta solicitud" | Owner `Cliente`: "El cliente debe renovar el permiso…" |
+| Customer screen (`registrationProgress`, authorized branch) | "Necesita actualizar la validación" | "Retoma esta solicitud con la tienda" |
+
+Each screen sends the person to the other, which can loop. The store copy also calls this a permission/consent renewal, but the expiry here is the decision's validity window and the consent may still be valid. The test `store preserves consent renewal…` asserts the consent-renewal title for the `authorization` case, so it locks in the mismatch.
+
+**Fix:** keep "Renueva la autorización" only for real consent problems (`CONSENT_EXPIRED`, `PLATFORM_CONSENT_REQUIRED`, `renewal_required`). For an expired decision, give the store the same meaning and owner as the customer screen ("Necesita actualizar la validación", store resumes the saved request). Assert that both views agree for that case.
+
+## Verified as correct
+
+- **A:**
+  - `run` requires `expiresAt ≥ now+52s` and caps its deadline at `expiresAt−35s`.
+  - Cleanup is bounded to 4 s on an absolute deadline.
+  - `check` is capped at `expiresAt−30s` and `finish` at `expiresAt−5s`, and `call` rejects without posting once its deadline has passed.
+  - On a 53 s lease the run is done by +22 s and `finish` gets its full 25 s.
+  - A detach after submit becomes `browser_timeout`, and that is never re-submitted.
+  - A lost health reply after a confirmed finish can't set `requiresReview`; a `finish` timeout still pauses.
+- **B:** The only technical classification left is the gated YABOT one. Blocked/unavailable platforms now show as `unknown`, not running.
+- **D:** The whole refresh condition sits inside `try`, the promise is deferred and caught, and the receipt is returned unchanged.
+- **Background:** init and storage hangs are bounded at 2.5 s, `busy` and `rerun` are released, and at most one rerun is drained.
+- **Manifest and install:** the manifest differs only in version (key and permissions identical), and `install-native.py` enforces that.
+
+Once both blockers are fixed and their tests pass, I'd approve this as it stands.

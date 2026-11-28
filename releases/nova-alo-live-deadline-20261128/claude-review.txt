@@ -1,0 +1,49 @@
+# Verdict: REJECTED
+
+I only reviewed the code. I didn't run any tools or change any files. The driver's deadline design is sound and fixes the problem you reproduced. Five issues still need fixing before release.
+
+## Blockers
+
+**1. The Worker can report a failure after the result is already saved.** File: `nova/index.mjs`, finish path.
+- `retail.reconcileOne(...)` runs inside `ctx.waitUntil(...)` before `.catch` is attached.
+- If `retail` isn't a module-level name in the real bundle, or `reconcileOne` doesn't exist, the call throws immediately. It does this after `nova_finish_platform_job` has already saved the result.
+- The outer `catch` then returns `503 CONNECTOR_UNAVAILABLE`. The extension sees `not_confirmed` and sets `requiresReview` for a result that was in fact saved, which pauses the queue.
+- The diff doesn't add `reconcileOne`, and the test adds a fake `retail` into the test sandbox, so it never proves the real name exists.
+- Fix: make the refresh unable to throw, for example `try{ctx.waitUntil(Promise.resolve().then(()=>retail.reconcileOne(...)).then(...).catch(...))}catch{}`. Then test it against the real bundle.
+- This change also isn't in the stated plan, which said "prefer no native/cloud/SQL policy changes" and limited the UI work to the safe display layer.
+- `retail.sendNotices(env)` sends pending notices for every store, not just this case, and now runs after every finish at the same time as the cron. Before release, show that its claim and dedupe step is atomic, so no WhatsApp notice can go out twice. Or remove this hook and let the cron handle it.
+
+**2. Correction actions may be overwritten.**
+- Nova: `Object.assign(action, commercialNextStep(...))` replaces the action for every open state. Any state-specific title computed earlier (the part cut off in the diff) is lost, along with the `waiting` and owner logic just above it, which becomes dead code.
+- Clientes: an expired registration ("Necesita actualizar la validación") is only protected if `progress.terminal===true`. Otherwise its title becomes "Validación en proceso" or similar.
+- The plan promised to keep correction actions, but no test covers expired, delivered or other non-closed special states in either view. Add those tests.
+
+**3. Broken text.** In Nova `internalReview`, if `verification.length>0` but no entry has `identityRequired` or `historyRequired`, the detail reads "Falta . La consulta recibida se conserva." Fall back to the generic text when the task list is empty.
+
+**4. A tab created late can be left open.**
+- `removeLate` and the orphan sweep at the start of `run` only check `isPortal(current.url)`.
+- A tab that has only just been created usually still has an empty or `about:blank` `url` and a portal `pendingUrl`. That is exactly the tab a late `tabs.create` returns.
+- When that happens, the ID is dropped from `orphans` and the tab is never closed.
+- Fix: also accept `isPortal(current.pendingUrl)`. The exact ID was created by this job, so this is still owned-only cleanup.
+- The test fixture creates tabs with the final URL already set, which hides this.
+
+**5. The plan and the diff don't match, and some parts aren't tested.**
+- The 15-second refresh and the version 0.2.15 manifest change aren't in the diff.
+- `background.mjs` has no tests. Missing cases:
+  - `initialized` hanging, for example on `storage.session.get` or `alarms.create`.
+  - `busy` and `rerun` being released after a stalled `driver.run`.
+  - `requiresReview` not being set when a finish has been confirmed.
+
+## Non-blocking (fix or accept knowingly)
+- **"Running" text is misleading.** In Clientes, `running` counts `state==='pending'`, which also covers platforms that are blocked or have failed. So "NOVA está completando la validación automática" can appear next to a technical stop. Nova's `querying` has the same issue.
+- **A timeout after submission isn't distinguishable from one before it.** A `browser_timeout` after the Enter keyDown was sent, or after `requestId` was seen, is reported the same as one before submission. Only the timer path records `request_seen`. If the native side re-leases timed-out jobs, as the second claim at 15:04 suggests, the portal query could be sent again. Pass a `submitted` flag in the failure so native can choose not to auto-requeue.
+- **Storage limits are tight.** The 200ms storage limit and the 250ms limit for `remember` may fail silently under load. If that happens, `ownedTabs` isn't saved and a restarted worker can't clean up those tabs. Consider 1s.
+
+## What's good
+- `bounded()` handles both cases correctly: a result that arrives after the deadline but before the timer fires, and the late-result callback.
+- `command()` checks `s.done` and the deadline before every send, so a job that has timed out can't type into the field or submit.
+- Cleanup has its own 4-second budget, and the shared `scope` blocks two jobs from overlapping.
+- Timeouts never resubmit the query, and the existing protections are still in place: correct document only, official portal only, focus/button checks, no CAPTCHA interaction, no retry after an uncertain submission.
+- The test that reproduces the failure on the old code, and the per-stage stall tests showing the next job completes on its own tab, are good evidence.
+
+Once blockers 1–4 are fixed and the tests from point 5 exist, send it back for another review.

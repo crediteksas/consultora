@@ -1,0 +1,53 @@
+# REJECTED
+
+This is a narrow rejection. Most of the five original blockers are closed. One timing problem is still open, and two of the "covered" claims are not actually shown by the tests.
+
+## Status of the original blockers
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Refresh isolated from the confirmed receipt | **Mostly closed.** `waitUntil` is wrapped and deferred, and the `sendNotices` hook is gone. Two gaps remain (see C and D). |
+| 2 | Expired, revoked and delivered states preserved | **Closed for the public view, revoked and delivered.** The store side of renewal and expiry is not tested (see E). |
+| 3 | "Falta ." fallback | **Closed** in both views. |
+| 4 | Late tab cleanup, `done` recheck, no replay | **Closed.** The about:blank plus official `pendingUrl` match only applies to tab ids you own. `command()` rechecks after `tabs.get`. The test now starts the late tab at about:blank. |
+| 5 | Background busy/rerun recovery, renderer test, manifest bump to 0.2.15 | **Closed.** The test uses the real `background.mjs`, the real `deadline.mjs` and the real renderer slice. |
+
+## Still blocking
+
+**A. The time reserved after a job doesn't cover the native call timeout.**
+- The 28 s reserve assumes "4 s cleanup + 20 s finish". But `call()` in `background.mjs` waits up to 25 000 ms.
+- Cleanup can also run past 4 s. The diagnostic in the catch block, the cleanup diagnostic and `remember()` use `independent` timers, which `cleanupDeadline` does not cap. That adds about 3 s.
+- Worst case after the job deadline: about 4 + 3 + 25 = 32 s, which is more than 28 s.
+- If `runWithRecovery` calls `check` after a failure and before `finish`, add another 25 s.
+- Why it matters: a `finish` that arrives after the lease ends could lose a result the provider already returned. If an expired lease gets re-leased, the provider is queried again, which breaks the no-replay guarantee.
+- Fix with either option:
+  - Bound `finish` (and any `check` after the run) by `expiresAt − margin`, and bound the uncapped storage calls by `cleanupDeadline`.
+  - Show in code or a test that a late `finish` on an expired lease is stored as uncertain or not saved, and never requeued.
+
+**B. The public view now flags any `blocked` or `unavailable` platform as a technical problem immediately.**
+- In `clientes/index.mjs`, any platform with status `blocked` or `unavailable` (other than the consent reasons) now produces a "Validación técnica pendiente" task, with no waiting period.
+- This skips the existing gate (8–20 h, more than 120 s since creation, `YABOT_TRANSPORT_NOT_VERIFIED`, 0 attempts). Stores will see technical alarms that are false or premature.
+- The YABOT case also produces the technical task twice.
+- Fix: keep the existing gate, and keep at most one technical task.
+
+## Required test or code tightening (part of the blocking set)
+
+**C. The refresh runtime test doesn't build the runtime the way production does.**
+- Production uses `createRetailRuntime({ makeInvitation: referenceInvitation })`. The test calls `createRetailRuntime({fetcher, now})`.
+- So `sent.length === 0` may only hold because `makeInvitation` is missing.
+- Fix: pass the real `referenceInvitation` (with network-only stubs). Add a case where a reference has not been sent yet, to prove the refresh triggered by `finish` sends no invitation.
+
+**D. Part of the refresh condition is still outside the try.**
+- In `if(receipt.saved===true&&uuid2(...)&&ctx?.waitUntil)`, the `uuid2(...)` call and the `waitUntil` lookup run outside the try. If either throws, the outer catch returns 503 even though the result was already saved.
+- Fix: move the whole condition inside the try.
+
+**E. The store view has no tests for renewal or expired authorization.**
+- `workflow.renewalRequired` is not exercised anywhere.
+- Store `closed` includes `state==='authorized'`, so an authorized case whose validity has expired could show "Puedes continuar". Only the public view is tested for that.
+- Fix: add store-view tests for the `CONSENT_EXPIRED` / `renewal_required` path and for authorized-but-past-`valid_until`.
+
+## Non-blocking notes
+- Missing platforms now map to `unknown` instead of `pending`. When nothing else is pending, the detail text starts with a stray space.
+- Startup cleanup (`initialized`) only removes tabs where `isPortal(t.url)` is true. An owned orphan still sitting at about:blank survives a worker restart. You've said the initialization follow-up comes before deploy.
+
+Even once A–E are fixed, approval doesn't cover the initialization and confirmed-finish follow-ups. You've said those come before deploy, and they need their own review.

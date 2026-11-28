@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Creditek \u00b7 Al\u00f3 para NOVA",
+  "version": "0.2.14",
+  "minimum_chrome_version": "120",
+  "description": "Consulta Al\u00f3 desde su portal para solicitudes NOVA autorizadas. Conector local privado.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtYpdMFmFscCHf8792rbV2Vzx5i2OK619VIz/65yqqccdvtrBUDfFh/hhS5ZZ5vVlBNO4RsYxCUCRVzjbUx7C1PQ5J1xjgzRlGBiw1A+JK4V7uu0AT7S5gf5KIBLSkZda21wLTOx+aKFj1n9ZOLtP3GV08j1MN0YuzlKbN/6rBVQotRULgZLBg95xy9jBwel0mQ1KI+YtdhlaLnu9rQUWOoZC/LKOQ0yy95zrkzz917f5U2vumvRdtKVM33lq2MJBPW0fIPb52uDN/chJDihegtua7Une0yLjoYgYHd1akpmLiSaJrvhGmCI+WiFNSTZFDWFkf62VPcp1xQAUj+iLGQIDAQAB",
+  "permissions": [
+    "alarms",
+    "storage",
+    "debugger",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://pagos.alocredit.co/*"
+  ],
+  "background": {
+    "service_worker": "background.mjs",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Al\u00f3 \u00b7 NOVA"
+  }
+}

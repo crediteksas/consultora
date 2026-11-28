@@ -1,0 +1,58 @@
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mFailed to write to log file Error: EPERM: operation not permitted, open '/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-29_450.log'[0m
+
+      at async open (node:internal/fs/promises:1360:25)
+      at async writeFile (node:internal/fs/promises:2104:14)
+      at async /Users/oscarm/Creditek/baseline/consultora/node_modules/wrangler/wrangler-dist/cli.js:59895:7
+      at async Mutex.runWith (/Users/oscarm/Creditek/baseline/consultora/node_modules/miniflare/dist/src/index.js:71895:48)
+      at async appendToDebugLogFile (/Users/oscarm/Creditek/baseline/consultora/node_modules/wrangler/wrangler-dist/cli.js:59892:3) {
+    errno: -1,
+    code: 'EPERM',
+    syscall: 'open',
+    path: '/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-29_450.log'
+  }
+
+
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mWould have written: [0m
+
+  --- 2026-11-28T16:10:29.549Z debug
+  🪵  Writing logs to "/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-29_450.log"
+  ---
+  
+
+
+
+ ⛅️ wrangler 4.114.0 (update available 4.169.0)
+───────────────────────────────────────────────
+Attaching additional modules:
+┌──────────────────┬──────┬────────────┐
+│ Name             │ Type │ Size       │
+├──────────────────┼──────┼────────────┤
+│ form.html        │ text │ 132.55 KiB │
+├──────────────────┼──────┼────────────┤
+│ Total (1 module) │      │ 132.55 KiB │
+└──────────────────┴──────┴────────────┘
+Total Upload: 777.17 KiB / gzip: 176.02 KiB
+Your Worker has access to the following bindings:
+Binding                                                                                  Resource                  
+env.LEGACY_REGISTRATION_SITE (creditek-registro)                                         Worker                    
+env.NOVA_REGISTRATION (creditek-nova)                                                    Worker                    
+env.NOVA_DOCUMENT_AI                                                                     AI                        
+env.NOVA_QUALITY_LIMIT (12 requests/60s)                                                 Rate Limit                
+env.ALLOWED_ORIGIN ("https://registro.crediteksas.com")                                  Environment Variable      
+env.ALLOW_LEGACY_REGISTRATION_LINKS ("true")                                             Environment Variable      
+env.ENVIRONMENT ("production")                                                           Environment Variable      
+env.KORA_NOVA_CONSENT_TEXT_VERSION ("nova-pilot-20260915-v1")                            Environment Variable      
+env.KORA_NOVA_POLICY_HASH ("e482ba5840a84938043c159e6787f07fb8748...")                   Environment Variable      
+env.KORA_NOVA_POLICY_VERSION ("2.0")                                                     Environment Variable      
+env.NOVA_PLATFORM_RENEWAL_ENABLED ("true")                                               Environment Variable      
+env.NOVA_REGISTRATION_ACCEPT_FROM ("2026-09-16T04:08:21.773Z")                           Environment Variable      
+env.NOVA_REGISTRATION_CAPTURE_ENABLED ("true")                                           Environment Variable      
+env.NOVA_REGISTRATION_DELIVERY_ENABLED ("true")                                          Environment Variable      
+env.NOVA_REGISTRATION_PILOT_ORIGINS ("CK-01,CK-02,CK-03,CK-04,CK-05,CK-06,C...")         Environment Variable      
+env.NOVA_REGISTRATION_RECOVERY_ENABLED ("true")                                          Environment Variable      
+env.NOVA_RETAIL_ENABLED ("true")                                                         Environment Variable      
+env.NOVA_SMS_ENABLED ("true")                                                            Environment Variable      
+env.REPORTES_FORMATO_ORDENADO ("true")                                                   Environment Variable      
+
+--dry-run: exiting now.
+🪵  Logs were written to "/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-29_450.log"

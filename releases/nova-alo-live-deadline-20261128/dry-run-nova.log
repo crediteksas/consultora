@@ -1,0 +1,64 @@
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mFailed to write to log file Error: EPERM: operation not permitted, open '/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-28_818.log'[0m
+
+      at async open (node:internal/fs/promises:1360:25)
+      at async writeFile (node:internal/fs/promises:2104:14)
+      at async /Users/oscarm/Creditek/baseline/consultora/node_modules/wrangler/wrangler-dist/cli.js:59895:7
+      at async Mutex.runWith (/Users/oscarm/Creditek/baseline/consultora/node_modules/miniflare/dist/src/index.js:71895:48)
+      at async appendToDebugLogFile (/Users/oscarm/Creditek/baseline/consultora/node_modules/wrangler/wrangler-dist/cli.js:59892:3) {
+    errno: -1,
+    code: 'EPERM',
+    syscall: 'open',
+    path: '/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-28_818.log'
+  }
+
+
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mWould have written: [0m
+
+  --- 2026-11-28T16:10:28.908Z debug
+  🪵  Writing logs to "/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-28_818.log"
+  ---
+  
+
+
+
+ ⛅️ wrangler 4.114.0 (update available 4.169.0)
+───────────────────────────────────────────────
+Total Upload: 3151.61 KiB / gzip: 731.28 KiB
+Your Worker has access to the following bindings:
+Binding                                                                                    Resource                  
+env.NOVA_KREDIYA_CHANNEL (KrediyaChannel)                                                  Durable Object            
+env.NOVA_PILOT (NovaPilot)                                                                 Durable Object            
+env.NOVA_EVENTS (6dd6041ec9244377887da25651b6fb84)                                         KV Namespace              
+env.KORA_READONLY (f217b67017314da3a20e6015de53bb5e)                                       Hyperdrive Config         
+env.KORA_REGISTRATION_SOURCE (creditek-clientes)                                           Worker                    
+env.NOVA_RETAIL_DATABASE (creditek-clientes#NovaRetailDatabaseGateway)                     Worker                    
+env.ENVIRONMENT ("production")                                                             Environment Variable      
+env.NOVA_ALO_READ_ENABLED ("true")                                                         Environment Variable      
+env.NOVA_KREDIYA_EXECUTOR_ENABLED ("false")                                                Environment Variable      
+env.NOVA_KREDIYA_PROBE_UNTIL ("2026-09-17T05:20:32.614Z")                                  Environment Variable      
+env.NOVA_KREDIYA_TRANSPORT_VERIFIED ("false")                                              Environment Variable      
+env.NOVA_OUTBOUND_ENABLED ("false")                                                        Environment Variable      
+env.NOVA_PAYJOY_READ_ENABLED ("true")                                                      Environment Variable      
+env.NOVA_PHONE_NUMBER_ID ("1238316279371001")                                              Environment Variable      
+env.NOVA_PILOT_ENABLED ("true")                                                            Environment Variable      
+env.NOVA_PLATFORM_EXECUTION_ENABLED ("true")                                               Environment Variable      
+env.NOVA_PLATFORM_RENEWAL_ENABLED ("true")                                                 Environment Variable      
+env.NOVA_REFERENCES_ENABLED ("true")                                                       Environment Variable      
+env.NOVA_REFERENCE_DELIVERY_ENABLED ("true")                                               Environment Variable      
+env.NOVA_REFERENCE_INVITATIONS_APPROVED ("true")                                           Environment Variable      
+env.NOVA_REFERENCE_OTP_ENABLED ("true")                                                    Environment Variable      
+env.NOVA_REFERENCE_OTP_PREFLIGHT_UNTIL ("2026-09-18T22:37:17.579Z")                        Environment Variable      
+env.NOVA_REFERENCE_OTP_STORAGE_READY ("true")                                              Environment Variable      
+env.NOVA_REFERENCE_STORAGE_READY ("true")                                                  Environment Variable      
+env.NOVA_REGISTRATION_ACCEPT_FROM ("2026-09-16T04:08:21.773Z")                             Environment Variable      
+env.NOVA_REGISTRATION_INTAKE_ENABLED ("true")                                              Environment Variable      
+env.NOVA_REGISTRATION_PILOT_ORIGINS ("CK-01,CK-02,CK-03,CK-04,CK-05,CK-06,C...")           Environment Variable      
+env.NOVA_REGISTRATION_STATUS_ENABLED ("true")                                              Environment Variable      
+env.NOVA_RETAIL_ENABLED ("true")                                                           Environment Variable      
+env.NOVA_RETAIL_PREPARE_ENABLED ("true")                                                   Environment Variable      
+env.NOVA_SUPERVISION_ENABLED ("true")                                                      Environment Variable      
+env.NOVA_WABA_ID ("27206918652305029")                                                     Environment Variable      
+env.SUPABASE_URL ("https://ditiwpndvmyuqcagupea.supabase...")                              Environment Variable      
+
+--dry-run: exiting now.
+🪵  Logs were written to "/Users/oscarm/.wrangler/logs/wrangler-2026-11-28_16-10-28_818.log"

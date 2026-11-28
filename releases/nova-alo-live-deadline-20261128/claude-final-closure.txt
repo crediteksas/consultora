@@ -1,0 +1,22 @@
+# APPROVED
+
+Both closures meet the criteria you set. This verdict covers only the code and logs you pasted. I didn't run anything, so I haven't independently checked the 56 passing tests, the artifact/inline SHA parity or the `information_schema` column.
+
+## C) Refresh sends nothing, the positive control sends 2: closed
+- **Production code under test:** everything is now sliced from the real `code` with `indexOf`/`slice`, including the bridge, the runtime, the reference OTP and invitation code, and the consent constants. `STAFF_TEMPLATE` is parsed from the bundle source, and the reference templates come from the runtime's own constants (copied with `structuredClone` in the mock). No copied string literals remain.
+- **All gates on:** every reference flag is enabled, `prepareTemplates` and `templateHealth().ready === true` both run, and two authorized, unsent references are present.
+- **Zero sends on refresh:** after refresh, `sent.length === 0`.
+- **No dispatch writes:** the only writes allowed are the effective-references lookup, the current-consent check, `nova_retail_save` and `nova_retail_cases`. Any call to `nova_retail_reference_reserve`, `/messages`, the delay claim or `platform_job` would fail the test.
+- **Exact case only:** every source read targets `id(5)`.
+- **Positive control:** calling the real `sendReferences` afterwards brings the total to `sent === 2`. That proves the fixture really could send, so the zero on refresh is meaningful.
+
+## E) Delivered takes priority over expiry: closed
+- **Store:** `storeResult` skips the expired branch when `delivered_at` or `deliveredAt` is set. The delivered + expired-authorized test gives "Entrega registrada" with no pending items.
+- **Public status:** `registrationProgress` returns the terminal `delivered` state before checking revocation, renewal or authorization validity. `commercialRegistrationProgress` keeps it closed: no pending items, no next step, and the "Puedes continuar" override only applies to the `authorized` state.
+- **Customer renderer:** it knows the `delivered` state. It doesn't turn on commercial success, shows the ✅ icon, and returns `true` because the state is terminal, so polling stops. The tracking note and the store-management link are hidden.
+- **Other instructions:** the consent-renewal and authorization-expiry messages stay separate, and the existing tests still cover them.
+
+## Non-blocking notes
+1. **Store status label:** for a case that is both delivered and authorized, `storeResult.status` still says "Autorizado para tramitar", while the next action says "Entrega registrada". That's harmless, but you could add a "delivered" label.
+2. **Unchecked timestamp:** the public delivered branch returns `row.updated_at` as-is. The other branches only return it if it's a valid date that isn't in the future. Consider applying the same check here.
+3. **Untested priority cases:** in the public view, delivered also wins over `consent_revoked`, `renewal_required` and `rejected`. There's no test that the store view orders these the same way. Add one if staff should see revocation on cases already delivered.

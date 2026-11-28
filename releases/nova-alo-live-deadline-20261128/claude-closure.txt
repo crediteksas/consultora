@@ -1,0 +1,40 @@
+# REJECTED
+
+I reviewed only the code and logs you pasted. I ran nothing.
+
+## C (refresh sends nothing): resolved in substance, one provenance gap
+
+What now holds:
+- The real `prepareTemplates` runs and `templateHealth.ready === true` is asserted.
+- All reference flags are on, and the two fixture references are `contact_authorized` with matching contact hashes.
+- The background `waits` are awaited before the zero-send assertion.
+- The kv alert flag and the delay-claim stubs are live, and `sent` counts every `graph.facebook.com/.../messages` call. So "0 sent" also covers the staff and delay-notice path, not just references.
+- Writes are limited to the save RPC and the case PATCH.
+- The positive control sends exactly 2 messages into the stub. That shows the zero sends during refresh are not caused by an unsendable fixture.
+
+The gap: `referenceInvitation` and `buildReferenceInvitationTemplate` are not loaded from `candidate/nova/index.mjs`. They are string literals in the test, run after the bundle. If the bundle prefix already defines them, the literals replace the bundle versions. So the positive control proves the test's copies work, not necessarily the production ones. Fix: take them from `code` with `indexOf`/`slice`, or assert `code.includes(<literal>)` for each. That's a one-line closure; I wouldn't hold C open for anything else.
+
+## E (expired decision validity): the new copy and owner are correct, but there is one new regression
+
+Correct as submitted:
+- The reason `decision_validity_expired` is separate from `renewal_required`.
+- Expired validity shows "Necesita actualizar la validación" with owner Tienda, and the public view uses the same title.
+- Consent expiry and `renewal_required` still show "Renueva la autorización" with owner Cliente.
+- The decision input isn't mutated (`display` is a copy).
+- The healthy fixture's `valid_until` change doesn't touch the financial assertions.
+
+The regression is in the order of checks:
+- `expired` is calculated before anything looks at `delivered_at`.
+- An authorized case that was delivered and is later viewed after `valid_until` has passed is a normal, common situation. For that case, the `expired` block replaces "Entrega registrada" with "Necesita actualizar la validación". It also adds a Tienda `validation` pending item telling the store to resume the request. That makes a finished sale look reopened.
+- Your delivered test doesn't catch this: it uses `state: 'waiting'` with no `valid_until`.
+- Please check that the public `commercialRegistrationProgress` has the same order. Its expired test shows it maps authorized plus past `valid_until` to `state: 'expired'`.
+
+Required fix:
+1. Leave delivered cases out of the expired branch, e.g. `expired = !decision.delivered_at && decision.state === 'authorized' && (...)`. Do the same in the public view.
+2. Add a test with `state: 'authorized'`, `canProcess: true`, past `valid_until` and `delivered_at` set. Assert "Entrega registrada", no pending items and the same title in both views.
+
+## Minor, not blocking
+
+An authorized decision with `canProcess !== true` also gets the `decision_validity_expired` label. Failing closed there is fine, but the label is wrong for that case. Consider a separate reason, or treat it as a data-integrity error.
+
+Once both views exclude delivered cases (and there's the delivered + expired test) and the C helpers are taken from the bundle, I'd expect to approve.

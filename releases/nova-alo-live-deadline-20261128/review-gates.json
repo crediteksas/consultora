@@ -1,0 +1,55 @@
+{
+  "status": "APPROVED",
+  "initialReviews": [
+    "claude-review.txt",
+    "claude-review-v2.txt",
+    "claude-final.txt",
+    "claude-closure.txt"
+  ],
+  "finalReview": "claude-final-closure.txt",
+  "claudeDidNotRunTests": true,
+  "localTests": {
+    "passed": 56,
+    "failed": 0
+  },
+  "candidateWorkers": {
+    "creditek-nova": {
+      "index.mjs": "03c26dae16f9a5f1b31f211ee8a497884f7494b47d9818851ea6bbe2b3d8be02"
+    },
+    "creditek-clientes": {
+      "form.html": "71f7bf3eab92f9b7e5ca358addbe2a33660af4fab8e02ff419add7b4517cb266",
+      "index.mjs": "0f0d70eebf03bbd767ff67fb5ef4281932f2f0fccd1ec74c73b986aa98b23377"
+    }
+  },
+  "native": {
+    "deadline.mjs": {
+      "before": null,
+      "after": "21d622b6fea75b182a0e42759eab91a58cf4f0796aa5c32a0f4588bb5d02be1b",
+      "mode": 384
+    },
+    "driver.mjs": {
+      "before": "16cb5719fae400036655206cb1cf6009b1f4797ed700404c932b12b7687fce6d",
+      "after": "1b1ef451675d2f47ab04d790c5517dba5963dd6b77ecabc578e45cd12ddf4a2e",
+      "mode": 420
+    },
+    "background.mjs": {
+      "before": "4b708e14c46c28fb8c69303d267670eb97c11709c454567f97d16c6fa9cccf71",
+      "after": "5aa7d54bd81bba36063d1a51d4e43639ae6eafb60601e9e07b49f32a8eb064f7",
+      "mode": 420
+    },
+    "manifest.json": {
+      "before": "ba5a89d1534a7139fcbd5456dd5e1932d6232272e3b8e899dd0ab79e7cce5ed9",
+      "after": "5283464ad939fac2c71caffeca8146ddf6c6156009e4033bcd7fbb75b2f5c2d1",
+      "mode": 384
+    }
+  },
+  "schemaReadVerified": [
+    "state",
+    "decision",
+    "summary",
+    "valid_until",
+    "delivered_at",
+    "updated_at"
+  ],
+  "sameFormArtifactAndEmbedded": true
+}

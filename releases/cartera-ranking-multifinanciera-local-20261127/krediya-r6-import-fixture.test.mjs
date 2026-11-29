@@ -182,6 +182,14 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   await asActor(db);
   const bootstrap=await value(db,'select public.cartera_operador_inicio()');
   assert.equal(bootstrap.krediya_independent,true);
+  const historical=await value(db,"select public.cartera_operador_krediya_leer('legacy_cuts',null,null,100)");
+  assert.equal(historical.length,1);
+  assert.equal(historical[0].cohort_month,'2026-10-01');
+  const details=(await db.query("select public.cartera_operador_krediya_leer('legacy_cut',$1,null,100) v",[historical[0].id])).rows[0].v;
+  assert.equal(details.observations.length,historical[0].row_count);
+  assert.equal(details.observations[0].status,'signed_approved');
+  assert.equal(typeof details.observations[0].fee_cents,'number');
+  assert.ok(details.observations.every(observation=>!Object.hasOwn(observation,'document')));
   const input=Array.from({length:101},(_,i)=>row(i));
   const args=[req,hash,'2026-09-01','2026-11-27','septiembre-ficticio.xlsx',JSON.stringify(input)];
   const saveArgs=x=>db.query('select public.cartera_operador_krediya_importar($1,$2,$3,$4,$5,$6::jsonb) v',x).then(r=>r.rows[0].v);

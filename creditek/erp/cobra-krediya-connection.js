@@ -206,7 +206,10 @@
    const gateway=Object.freeze({
     async rpc(name,args){if(!allowed.has(name))throw Error('Acción inválida.');const make=()=>client.rpc(name,args);const data=['cobra_krediya_independent_read','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking'].includes(name)?await readWithRateLimit(ctx,make):await query(ctx,make);return {data,error:null};},
     async listLegacy(){const all=[];let last=null;for(let page=0;page<6;page++){
-     const batch=await query(ctx,()=>{let q=client.from('cobra_krediya_cuts').select(CUT_COLUMNS).order('id').limit(page===5?1:100);return last?q.gt('id',last):q;});
+     const limit=page===5?1:100;
+     const batch=client.krediyaIndependent===true
+      ?await readWithRateLimit(ctx,()=>client.rpc('cobra_krediya_legacy_rank_list',{p_after:last,p_limit:limit}))
+      :await query(ctx,()=>{let q=client.from('cobra_krediya_cuts').select(CUT_COLUMNS).order('id').limit(limit);return last?q.gt('id',last):q;});
      if(!Array.isArray(batch)||batch.some((x,i)=>!uuid(x.id)||(last&&x.id<=last)||(i&&x.id<=batch[i-1].id)))throw Error('Lista de cortes incompleta.');if(page===5){if(batch.length)throw Error('Demasiados cortes para consultar el ranking completo.');return all;}all.push(...batch);if(batch.length<100)return all;last=batch.at(-1).id;
     }throw Error('Demasiados cortes para consultar el ranking completo.');}
    });

@@ -27,6 +27,11 @@
   function rpc(name,args={}){
    if(name==='cobra_quality_operator')return accessMap(b=>b.manage);
    if(krediyaRead){
+    if(name==='cobra_krediya_legacy_rank_list'||name==='cobra_krediya_legacy_ranking'){
+     const {p_id=null,p_after=null,p_limit}=args;
+     const p_dataset=name==='cobra_krediya_legacy_rank_list'?'legacy_cuts':'legacy_cut';
+     return new Request((h,s)=>call('cartera_operador_krediya_leer',{p_dataset,p_id,p_after,p_limit},h,s));
+    }
     if(name==='cobra_krediya_independent_read'){
      const {p_dataset,p_id,p_after,p_limit}=args;
      if(!['krediya_cuts','krediya_cut'].includes(p_dataset))return new Request(()=>deny());
@@ -78,7 +83,7 @@
     if(!dataset)deny();return call('cartera_operador_datos',{...p,p_dataset:dataset},headers,signal);
    }
   }
-  return Object.freeze({auth:client.auth,supabaseUrl:client.supabaseUrl,rpc,from:table=>new Query(table)});
+  return Object.freeze({auth:client.auth,supabaseUrl:client.supabaseUrl,krediyaIndependent:krediyaRead,rpc,from:table=>new Query(table)});
  }
  const api={resolveBootstrap,create};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.KoraPortfolioClient=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -29,3 +29,21 @@ test('Cartera accepts the exact KrediYA pair and rejects partial or broadened co
   assert.ok(checkCarteraCoverage(modified).length>0);
  }
 });
+
+test('Cartera accepts only verified Realtime partitions inaccessible to both roles',()=>{
+ const after=structuredClone(snapshot);
+ const partition={schema:'realtime',name:'messages_fictitious',kind:'r',safe_message_partition:true,session_privileged:false};
+ after.cartera_coverage.tables.push(partition);
+ const published={publication:'supabase_realtime_messages_publication',schema:'realtime',table:partition.name,
+  all_tables:false,session_select:false,operator_select:false};
+ after.cartera_coverage.publications.push(published);
+ assert.deepEqual(checkCarteraCoverage(after),[]);
+ for(const overrides of [
+  {publication:'supabase_realtime'},{schema:'public'},{table:'unverified'},
+  {all_tables:true},{session_select:true},{operator_select:true},{operator_select:undefined}
+ ]){
+  const changed=structuredClone(after);
+  Object.assign(changed.cartera_coverage.publications[0],overrides);
+  assert.ok(checkCarteraCoverage(changed).length>0);
+ }
+});

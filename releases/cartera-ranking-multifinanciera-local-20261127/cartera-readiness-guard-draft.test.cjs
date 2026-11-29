@@ -11,3 +11,16 @@ test('the readiness draft changes only the obsolete guard reference',()=>{
  assert.match(sql,/select kora_private\.cartera_assert_ready\(\);\s*$/);
  assert.doesNotMatch(sql,/(update|insert into)\s+kora_private\.cartera_contract\b/i);
 });
+
+test('the diagnostic preserves the readiness checks and constrains Realtime memberships',()=>{
+ const {diagnostics,scopedReadiness,oldInterfaceCheck,managedInterfaceCheck}=require('./cartera-readiness-guard-draft.cjs');
+ assert.equal(scopedReadiness.replace(managedInterfaceCheck,oldInterfaceCheck),replacement);
+ assert.match(diagnostics,/^begin read only;/);
+ assert.match(diagnostics,/rollback;\s*$/);
+ assert.doesNotMatch(diagnostics,/create or replace function/);
+ assert.match(managedInterfaceCheck,/pg_graphql/);
+ assert.match(managedInterfaceCheck,/puballtables/);
+ assert.match(managedInterfaceCheck,/cartera_safe_message_partition/);
+ assert.match(managedInterfaceCheck,/has_any_column_privilege\('kora_cartera_session'/);
+ assert.match(managedInterfaceCheck,/has_any_column_privilege\('kora_cartera_operator'/);
+});

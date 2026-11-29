@@ -51,9 +51,13 @@ export function checkCarteraCoverage(snapshot){
   if(r.rls!==true||!p||p.name!=='cartera_dedicated_deny'||p.permissive!==false||p.command!=='*'||JSON.stringify(p.roles)!=='["authenticated"]'||p.using_md5!==expected||p.check_md5!==expected)errors.push('Cartera restrictive deny missing or changed: '+k);
  }
  for(const k of required)if(!seen.has(k))errors.push('Cartera relation omitted: '+k);
- // The reviewed deployment has no publication membership. Do not silently
- // activate Realtime postgres_changes by accepting a later publication.
- if(c.publications.length)errors.push('Cartera publication changes require a separately reviewed interface');
+ // Only inaccessible, attested descendants in the provider publication are allowed.
+ const safePartitions=new Set(c.tables.filter(r=>r.schema==='realtime'&&['r','p'].includes(r.kind)&&r.safe_message_partition===true&&r.session_privileged===false).map(key));
+ for(const p of c.publications){
+  if(p.publication!=='supabase_realtime_messages_publication'||p.schema!=='realtime'
+   ||!safePartitions.has(p.schema+'.'+p.table)||p.all_tables!==false
+   ||p.session_select!==false||p.operator_select!==false)errors.push('Cartera publication changes require a separately reviewed interface');
+ }
  return errors;
 }
 

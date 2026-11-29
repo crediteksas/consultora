@@ -36,4 +36,20 @@ end $readiness_preflight$;
 ${replacement}
 select kora_private.cartera_assert_ready();
 `;
-module.exports={sql,original,oldCheck,newCheck,replacement};
+// Read-only diagnostic for the reviewed guard and the provider-managed publication.
+const oldInterfaceCheck = "if exists(select 1 from pg_catalog.pg_extension where extname='pg_graphql') or exists(select 1 from pg_catalog.pg_publication_tables) then raise exception 'cartera_unreviewed_interface';end if;";
+const managedInterfaceCheck = `if exists(select 1 from pg_catalog.pg_extension where extname='pg_graphql')
+ or exists(select 1 from pg_catalog.pg_publication where puballtables or pubname not in ('supabase_realtime','supabase_realtime_messages_publication'))
+ or exists(
+  select 1 from pg_catalog.pg_publication_tables p
+  cross join lateral (select pg_catalog.to_regclass(pg_catalog.format('%I.%I',p.schemaname,p.tablename)) as relation_id) r
+  where p.pubname<>'supabase_realtime_messages_publication' or p.schemaname<>'realtime' or r.relation_id is null
+   or not coalesce(kora_private.cartera_safe_message_partition(r.relation_id),false)
+   or pg_catalog.has_any_column_privilege('kora_cartera_session',r.relation_id,'SELECT')
+   or pg_catalog.has_any_column_privilege('kora_cartera_operator',r.relation_id,'SELECT')
+ ) then raise exception 'cartera_unreviewed_interface';end if;`;
+if(replacement.split(oldInterfaceCheck).length!==2)throw Error('Expected one publication control');
+const scopedReadiness=replacement.replace(oldInterfaceCheck,managedInterfaceCheck);
+const diagnostics='begin read only;\nset local search_path=pg_catalog;\ndo '+scopedReadiness.slice(scopedReadiness.indexOf('as $$')+3)+'\nselect true as scoped_readiness_passed;\nrollback;\n';
+
+module.exports={sql,original,oldCheck,newCheck,replacement,oldInterfaceCheck,managedInterfaceCheck,scopedReadiness,diagnostics};

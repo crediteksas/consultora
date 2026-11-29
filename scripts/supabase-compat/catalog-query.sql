@@ -35,7 +35,14 @@ SELECT jsonb_build_object(
         'using_md5',md5(pg_get_expr(p.polqual,p.polrelid)),'check_md5',md5(pg_get_expr(p.polwithcheck,p.polrelid)))
         from pg_policy p where p.polrelid=c.oid and p.polname='cartera_dedicated_deny')) order by n.nspname,c.relname),'[]')
       from pg_class c join pg_namespace n on n.oid=c.relnamespace where(n.nspname='public' and c.relkind in('r','p'))or(n.nspname in('storage','realtime') and c.relkind in('r','p','v','m','f'))),
-    'publications',(select coalesce(jsonb_agg(jsonb_build_object('publication',pubname,'schema',schemaname,'table',tablename) order by pubname,schemaname,tablename),'[]') from pg_publication_tables)),
+    'publications',(select coalesce(jsonb_agg(jsonb_build_object(
+     'publication',p.pubname,'schema',p.schemaname,'table',p.tablename,'all_tables',q.puballtables,
+     'session_select',pg_catalog.has_any_column_privilege('kora_cartera_session',c.oid,'SELECT'),
+     'operator_select',pg_catalog.has_any_column_privilege('kora_cartera_operator',c.oid,'SELECT')
+     ) order by p.pubname,p.schemaname,p.tablename),'[]')
+     from pg_catalog.pg_publication_tables p join pg_catalog.pg_publication q on q.pubname=p.pubname
+     left join pg_catalog.pg_namespace n on n.nspname=p.schemaname
+     left join pg_catalog.pg_class c on c.relnamespace=n.oid and c.relname=p.tablename)),
 
   'schema_grants',(
     SELECT coalesce(jsonb_agg(jsonb_build_object(

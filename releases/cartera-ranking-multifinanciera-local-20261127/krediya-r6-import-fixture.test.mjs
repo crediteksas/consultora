@@ -37,17 +37,21 @@ test('el cliente de KORA confirma las 101 observaciones a través de la sesión 
  const {db}=await fullSetup();
  try{
   const {sql:endpointCandidate}=require('./krediya-dedicated-endpoints-fixture.cjs');
-  const endpointSeal='134371f7f2debeba0b22979235f334ca6142fd233e157ea2018145418c1c98f5';
+  const endpointSeal='3b0132b0eb0e87d2ac123d1199b6bcd624d0e302e48366ae0c259143fb27180d';
   await install(db,endpointCandidate,endpointSeal);
   await asActor(db);
   const {create}=require('../../creditek/erp/krediya-independent-client.js');
   const {create:createPortfolioClient,resolveBootstrap}=require('../../creditek/erp/cartera-operador-client.js');
   const bootstrap=await value(db,'select public.cartera_operador_inicio()');
-  const boot=resolveBootstrap({data:{...bootstrap,krediya_independent:true}},operator);
+  const boot=resolveBootstrap({data:bootstrap},operator);
+  assert.equal(boot.krediyaIndependent,true);
   const reads=[];
   const dedicated=createPortfolioClient({
     auth:{},
     async rpc(name,args){
+     assert.ok(['cartera_operador_krediya_leer','cartera_operador_krediya_importar'].includes(name));
+     await db.query("select set_config('request.method','POST',false),set_config('request.path',$1,false),set_config('request.headers','{}',false)",['/rpc/'+name]);
+     await db.exec('select public.kora_confirmacion_deuda_pre_request()');
      if(name==='cartera_operador_krediya_importar'){
       const result=await db.query(
        'select public.cartera_operador_krediya_importar($1,$2,$3,$4,$5,$6::jsonb) v',

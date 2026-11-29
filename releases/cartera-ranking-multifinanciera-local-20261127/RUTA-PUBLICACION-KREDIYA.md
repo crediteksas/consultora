@@ -19,3 +19,9 @@ Si no se recupera la referencia, la alternativa es proponer una actualización e
 - Un solo corte ante un reintento equivalente. El conjunto ficticio tiene 101 registros y dos anulaciones.
 - Pagos, saldos de tiendas y liquidaciones iguales antes y después.
 - Control oficial conforme para la base alojada, seguido de publicación y una sola carga de septiembre. Después de la carga se cotejan registros, anulaciones y efectos financieros.
+
+## Comprobación alojada del 29 de noviembre
+
+La consulta de solo lectura a `cartera_assert_ready()` se detiene en `cartera_existing_guard_changed`. El control instalado todavía compara el cuerpo con la referencia inicial. La función de entrada actualmente instalada coincide con la definición esperada por la migración revisada `20261127195036_cartera_independiente_confirmacion_tienda.sql`. También coincidieron la comprobación de deuda y la entrada dedicada, cada una con su referencia exacta. El contrato dedicado figura desactivado y la huella global sigue sin coincidir.
+
+La corrección propuesta debe actualizar la expectativa de la función de entrada en la siguiente migración, conservar el cuerpo alojado de esa función y repetir todas las comprobaciones posteriores de `cartera_assert_ready()`. La migración debe exigir evidencia de la referencia global y dejar desactivado el contrato durante la instalación. Este resultado identifica un cambio conocido en una dependencia concreta. Queda por verificar la diferencia global y por ejecutar las comprobaciones posteriores con la expectativa corregida.

@@ -1,4 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import{createRequire}from'node:module';
+import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import{fullSetup,asActor,enableFictional,value,operator,manager}from'../cartera-access-20261126/compatibility-session-role/r6-fixture.mjs';
 const require=createRequire(import.meta.url),{sql}=require('./krediya-r6-import-fixture.cjs');
 // Synthetic, from rolled-back fixture; not an authorization or production seal.
@@ -105,6 +107,8 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
  const {db}=await fullSetup();
  try{
   const {render,postflight}=require('./render-krediya-dedicated-migration.cjs');
+  const catalogQuery=readFileSync(new URL('../../scripts/supabase-compat/catalog-query.sql',import.meta.url),'utf8');
+  const catalogBefore=await value(db,catalogQuery);
   const old=await value(db,'select fingerprint from kora_private.cartera_contract');
   const before=await value(db,'select kora_private.cartera_catalog_fingerprint()');
   const definitions=(await db.query(`select
@@ -130,6 +134,45 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
 
   assert.equal(await value(db,'select enabled from kora_private.cartera_contract'),false);
   assert.equal(await value(db,'select fingerprint from kora_private.cartera_contract'),after);
+  await db.exec('set session authorization postgres;reset role;');
+  const catalogAfter=await value(db,catalogQuery);
+  const objectKey=o=>o.schema+'.'+o.name+(o.identity===undefined?'':'('+o.identity+')');
+  const previous=new Map(catalogBefore.functions.map(f=>[objectKey(f),f]));
+  const current=new Map(catalogAfter.functions.map(f=>[objectKey(f),f]));
+  const changed=[...previous.keys()].filter(key=>{
+   assert.ok(current.has(key),'Removed function '+key);
+   return !isDeepStrictEqual(previous.get(key),current.get(key));
+  });
+  assert.deepEqual(changed.sort(),[
+   'kora_private.cartera_api_pre_request()','kora_private.cartera_assert_ready()',
+   'kora_private.cartera_assert_session_surface()','public.cartera_operador_inicio()'
+  ]);
+  const relationKeys=new Set(catalogBefore.relations.map(objectKey));
+  const addedRelations=catalogAfter.relations.filter(r=>!relationKeys.has(objectKey(r)));
+  assert.deepEqual(addedRelations.map(r=>r.name).sort(),[
+   'cartera_krediya_import_receipt','cartera_krediya_independent_cut',
+   'cartera_krediya_independent_retired','cartera_krediya_independent_row'
+  ]);
+  for(const table of addedRelations){
+   assert.equal(table.schema,'kora_private');
+   assert.equal(table.rls,true);
+   assert.equal(table.force_rls,true);
+   assert.ok(table.grants.every(g=>g.grantee===table.owner||g.grantee==='kora_cartera_operator'));
+   assert.equal(await value(db,`select pg_catalog.has_any_column_privilege('kora_cartera_session','kora_private.${table.name}','SELECT,INSERT,UPDATE,REFERENCES')`),false);
+  }
+  const addedFunctions=catalogAfter.functions.filter(f=>!previous.has(objectKey(f)));
+  assert.deepEqual(addedFunctions.map(f=>f.name).sort(),[
+   'cartera_krediya_independent_immutable','cartera_krediya_independent_read',
+   'cartera_krediya_independent_save','cartera_krediya_independent_trim',
+   'cartera_operador_krediya_importar','cartera_operador_krediya_leer'
+  ]);
+  for(const fn of addedFunctions.filter(f=>f.schema==='public')){
+   assert.equal(fn.owner,'kora_cartera_operator');
+   assert.equal(fn.security_definer,true);
+   assert.deepEqual(fn.grants.filter(g=>g.grantee!==fn.owner).map(g=>[g.grantee,g.privilege,g.grantable]),[
+    ['kora_cartera_session','EXECUTE',false]
+   ]);
+  }
   await enableFictional(db);
   const financialState=()=>db.query(`select
    (select jsonb_agg(to_jsonb(x) order by x.id) from public.liquidation_operations x) as liquidations,

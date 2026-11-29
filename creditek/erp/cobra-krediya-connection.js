@@ -204,6 +204,7 @@
    const allowed=new Set(['cobra_krediya_independent_save','cobra_krediya_independent_read','cobra_krediya_independent_retire','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking','cobra_cobertura_mensual']);
    const current=()=>{try{assert(ctx);return true;}catch{return false;}};
    const gateway=Object.freeze({
+    canReadHistoricalCosts:client.krediyaIndependent!==true,
     async rpc(name,args){if(!allowed.has(name))throw Error('Acción inválida.');const make=()=>client.rpc(name,args);const data=['cobra_krediya_independent_read','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking'].includes(name)?await readWithRateLimit(ctx,make):await query(ctx,make);return {data,error:null};},
     async listLegacy(){const all=[];let last=null;for(let page=0;page<6;page++){
      const limit=page===5?1:100;

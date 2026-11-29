@@ -27,6 +27,14 @@
   function rpc(name,args={}){
    if(name==='cobra_quality_operator')return accessMap(b=>b.manage);
    if(krediyaRead){
+    if(name==='cobra_krediya_independent_event_history'){
+     const {p_cut_id,p_credit,p_after,p_limit}=args;
+     return new Request((h,s)=>call('cartera_operador_krediya_gestion',{p_cut_id,p_credit,p_after,p_limit},h,s));
+    }
+    if(name==='cobra_krediya_independent_event_save'&&krediyaWrite){
+     const {p_cut_id,p_credit,p_request,p_type,p_channel,p_note,p_promise_date,p_promise_amount}=args;
+     return new Request((h,s)=>call('cartera_operador_krediya_gestion',{p_cut_id,p_credit,p_request,p_type,p_channel,p_note,p_promise_date,p_promise_amount},h,s));
+    }
     if(name==='cobra_krediya_historical_costs'){
      return new Request((h,s)=>call('cartera_operador_krediya_leer',{p_dataset:'historical_costs',p_id:null,p_after:null,p_limit:1},h,s));
     }

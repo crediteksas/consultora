@@ -3,6 +3,8 @@
 // Candidate for review and isolated evidence. No database access or activation.
 const {render:renderPackage,postflight}=require('./render-krediya-dedicated-release-fixture.cjs');
 const {sql:coverage}=require('./krediya-dedicated-coverage.cjs');
+const {readFileSync}=require('node:fs');
+const management=readFileSync(require('node:path').join(__dirname,'krediya-dedicated-management.sql'),'utf8');
 
 function replaceOnce(sql,from,to){
  if(sql.split(from).length!==2)throw Error('KrediYA migration source anchor changed: '+from);
@@ -73,6 +75,13 @@ function render(refs){
  const endpoint='create function public.cartera_operador_krediya_leer(';
  sql=replaceOnce(sql,endpoint,coverage+endpoint);
  sql=replaceOnce(sql,readAnchor,legacyRead+coverageRead+readAnchor);
+ sql=replaceOnce(sql,"'cartera_operador_krediya_importar')$a$","'cartera_operador_krediya_importar','cartera_operador_krediya_gestion')$a$");
+ sql=replaceOnce(sql,"'rpc/cartera_operador_krediya_importar')$a$","'rpc/cartera_operador_krediya_importar','rpc/cartera_operador_krediya_gestion')$a$");
+ const importSignature="('cartera_operador_krediya_importar','public.cartera_operador_krediya_importar(uuid,text,date,date,text,jsonb)',null)";
+ sql=replaceOnce(sql,importSignature+'$a$',importSignature+
+  ",\n ('cartera_operador_krediya_gestion','public.cartera_operador_krediya_gestion(uuid,text,uuid,text,text,text,date,bigint,bigint,integer)',null)$a$");
+ sql=replaceOnce(sql,'select kora_private.cartera_assert_ready();\n'+postflight,
+  management+'\nselect kora_private.cartera_assert_ready();\n'+postflight);
  return sql;
 }
 module.exports={render,postflight};

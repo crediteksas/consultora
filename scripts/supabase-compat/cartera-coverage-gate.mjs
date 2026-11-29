@@ -5,7 +5,8 @@ const expected=createHash('md5').update(expression).digest('hex');
 const key=r=>r.schema+'.'+r.name;
 const krediyaRpcSignatures=new Map([
  ['cartera_operador_krediya_leer','p_dataset text, p_id uuid, p_after text, p_limit integer'],
- ['cartera_operador_krediya_importar','p_request uuid, p_hash text, p_cohort date, p_cutoff date, p_source_name text, p_rows jsonb']
+ ['cartera_operador_krediya_importar','p_request uuid, p_hash text, p_cohort date, p_cutoff date, p_source_name text, p_rows jsonb'],
+ ['cartera_operador_krediya_gestion','p_cut_id uuid, p_credit text, p_request uuid, p_type text, p_channel text, p_note text, p_promise_date date, p_promise_amount bigint, p_after bigint, p_limit integer']
 ]);
 // Mandatory upgrade/rebuild gate for every later permission release. Includes
 // managed relations without adding all provider-owned objects to the contract.

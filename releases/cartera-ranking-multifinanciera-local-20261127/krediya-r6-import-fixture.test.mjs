@@ -166,11 +166,12 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   const relationKeys=new Set(catalogBefore.relations.map(objectKey));
   const addedRelations=catalogAfter.relations.filter(r=>!relationKeys.has(objectKey(r)));
   assert.deepEqual(addedRelations.map(r=>r.name).sort(),[
-   'cartera_krediya_import_receipt','cartera_krediya_independent_cut',
+   'cartera_krediya_events','cartera_krediya_events_event_no_seq','cartera_krediya_import_receipt','cartera_krediya_independent_cut',
    'cartera_krediya_independent_retired','cartera_krediya_independent_row'
   ]);
   for(const table of addedRelations){
    assert.equal(table.schema,'kora_private');
+   if(table.kind==='S'){assert.ok(table.grants.every(g=>g.grantee===table.owner));continue;}
    assert.equal(table.rls,true);
    assert.equal(table.force_rls,true);
    assert.ok(table.grants.every(g=>g.grantee===table.owner||g.grantee==='kora_cartera_operator'));
@@ -178,9 +179,9 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   }
   const addedFunctions=catalogAfter.functions.filter(f=>!previous.has(objectKey(f)));
   assert.deepEqual(addedFunctions.map(f=>f.name).sort(),[
-   'cartera_krediya_calcular_costos','cartera_krediya_independent_immutable','cartera_krediya_independent_read',
+   'cartera_krediya_calcular_costos','cartera_krediya_gestion','cartera_krediya_independent_immutable','cartera_krediya_independent_read',
    'cartera_krediya_independent_save','cartera_krediya_independent_trim',
-   'cartera_operador_krediya_importar','cartera_operador_krediya_leer'
+   'cartera_operador_krediya_gestion','cartera_operador_krediya_importar','cartera_operador_krediya_leer'
   ]);
   for(const fn of addedFunctions.filter(f=>f.schema==='public')){
    assert.equal(fn.owner,'kora_cartera_operator');
@@ -238,6 +239,21 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   assert.equal(last.has_more,false);
   const known=await value(db,"select public.cartera_operador_krediya_leer('krediya_cuts',null,null,100)");
   assert.deepEqual(known.items.map(x=>[x.id,x.retired]),[[first.id,false]]);
+  const manage=(credit,note)=>db.query(
+   "select public.cartera_operador_krediya_gestion($1,$2,$3,'note','internal',$4) v",
+   [first.id,credit,'30000000-0000-4000-8000-000000000001',note]
+  ).then(r=>r.rows[0].v);
+  const canceled=await manage('credit_0000','Prueba ficticia');
+  assert.equal(canceled.__cartera_error.message,'cartera_credit_unavailable');
+  const event=await manage('credit_0002','Prueba ficticia');
+  assert.equal(event.duplicate,false);
+  assert.equal(event.payment_created,false);
+  assert.equal(event.message_sent,false);
+  assert.equal((await manage('credit_0002','Prueba ficticia')).duplicate,true);
+  assert.equal((await manage('credit_0002','Cambio ficticio')).__cartera_error.code,'23505');
+  const history=(await db.query('select public.cartera_operador_krediya_gestion($1,$2,p_limit=>100) v',[first.id,'credit_0002'])).rows[0].v;
+  assert.equal(history.items.length,1);
+  assert.equal(history.items[0].note,'Prueba ficticia');
   await db.exec('set session authorization postgres;reset role;');
   assert.deepEqual(await financialState(),financialBefore);
  }finally{

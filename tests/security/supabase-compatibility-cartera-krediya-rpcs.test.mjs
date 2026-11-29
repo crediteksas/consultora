@@ -7,14 +7,16 @@ const snapshot=JSON.parse(readFileSync(new URL('../fixtures/supabase-compat/cart
 const readName='cartera_operador_krediya_leer';
 const writeName='cartera_operador_krediya_importar';
 
-test('Cartera accepts the exact KrediYA pair and rejects partial or broadened coverage',()=>{
+test('Cartera accepts the exact KrediYA operations and rejects partial or broadened coverage',()=>{
  assert.deepEqual(checkCarteraCoverage(snapshot),[]);
  const after=structuredClone(snapshot);
  const contract=after.functions.find(f=>f.name==='cartera_operador_datos');
  const read={...structuredClone(contract),name:readName,identity:'p_dataset text, p_id uuid, p_after text, p_limit integer'};
  const write={...structuredClone(contract),name:writeName,identity:'p_request uuid, p_hash text, p_cohort date, p_cutoff date, p_source_name text, p_rows jsonb'};
- after.functions.push(read,write);
- after.cartera_coverage.rpc_returns.push(...[readName,writeName].map(name=>({name,returns:'jsonb',set:false})));
+ const management={...structuredClone(contract),name:'cartera_operador_krediya_gestion',
+  identity:'p_cut_id uuid, p_credit text, p_request uuid, p_type text, p_channel text, p_note text, p_promise_date date, p_promise_amount bigint, p_after bigint, p_limit integer'};
+ after.functions.push(read,write,management);
+ after.cartera_coverage.rpc_returns.push(...[readName,writeName,management.name].map(name=>({name,returns:'jsonb',set:false})));
  assert.deepEqual(checkCarteraCoverage(after),[]);
 
  for(const mutate of [

@@ -104,7 +104,7 @@ test('el cliente dedicado exige habilitación explícita, limita la lectura y co
 test('la transición y el importador se instalan juntos con Cartera desactivada',async()=>{
  const {db}=await fullSetup();
  try{
-  const {render,postflight}=require('./render-krediya-dedicated-release-fixture.cjs');
+  const {render,postflight}=require('./render-krediya-dedicated-migration.cjs');
   const old=await value(db,'select fingerprint from kora_private.cartera_contract');
   const before=await value(db,'select kora_private.cartera_catalog_fingerprint()');
   const definitions=(await db.query(`select
@@ -141,7 +141,11 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   assert.equal(bootstrap.krediya_independent,true);
   const input=Array.from({length:101},(_,i)=>row(i));
   const args=[req,hash,'2026-09-01','2026-11-27','septiembre-ficticio.xlsx',JSON.stringify(input)];
-  const save=()=>db.query('select public.cartera_operador_krediya_importar($1,$2,$3,$4,$5,$6::jsonb) v',args).then(r=>r.rows[0].v);
+  const saveArgs=x=>db.query('select public.cartera_operador_krediya_importar($1,$2,$3,$4,$5,$6::jsonb) v',x).then(r=>r.rows[0].v);
+  const conflicting=await saveArgs(['20000000-0000-4000-8000-000000000001',hash,'2026-10-01','2026-11-26',
+   'corte-historico-ficticio.xlsx',JSON.stringify([{...row(0),created:'2026-10-01'}])]);
+  assert.equal(conflicting.__cartera_error.message,'cartera_legacy_cut_already_exists');
+  const save=()=>saveArgs(args);
   const first=await save();
   assert.equal(first.row_count,101);
   assert.equal(first.payments_registered,false);
@@ -152,6 +156,8 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   const last=(await db.query("select public.cartera_operador_krediya_leer('krediya_cut',$1,$2,100) v",[first.id,firstPage.next_after])).rows[0].v;
   assert.equal(firstPage.observations.length+last.observations.length,101);
   assert.equal(last.has_more,false);
+  const known=await value(db,"select public.cartera_operador_krediya_leer('krediya_cuts',null,null,100)");
+  assert.deepEqual(known.items.map(x=>[x.id,x.retired]),[[first.id,false]]);
   await db.exec('set session authorization postgres;reset role;');
   assert.deepEqual(await financialState(),financialBefore);
  }finally{

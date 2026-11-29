@@ -4,7 +4,7 @@
  const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
  const CUT_COLUMNS='id,request_id,file_sha256,payload_sha256,cohort_month,cutoff,source_name,row_count,received_by,received_at,schema_version';
  const EVENT_COLUMNS='id,client_request_id,operation_id,obligation_id,event_type,channel,note,promise_date,promise_amount,created_by,created_at';
- function create({client,project,storage,locks,crypto=globalThis.crypto,onInvalidate=()=>{},timeoutMs=20000,now=()=>Date.now()}){
+ function create({client,project,storage,locks,crypto=globalThis.crypto,onInvalidate=()=>{},timeoutMs=20000,now=()=>Date.now(),rateDelay=signal=>new Promise((resolve,reject)=>{const timer=setTimeout(resolve,61000);signal.addEventListener('abort',()=>{clearTimeout(timer);reject(Error('La sesión cambió o venció.'));},{once:true});})}){
   if(!client?.auth||!client.from||!client.rpc||!/^https?:\/\/[^/]+$/.test(project))throw Error('Conexión KORA no disponible.');
   let generation=0,subject=null,disposed=false;const controllers=new Set(),uncertainIntents=new Set();
   const fail=()=>Error('La sesión cambió o venció. Vuelve a entrar y comprueba los pendientes.');
@@ -29,12 +29,20 @@
    const verified=await bounded(()=>client.auth.getUser(session.access_token));
    if(start!==generation)throw fail();
    if(verified.error||verified.data?.user?.id!==user||(subject!==null&&subject!==user)){subject=null;invalidate();throw fail();}
-   subject=user;return {user,token:session.access_token,generation:start};
+   subject=user;return {user,token:session.access_token,expiresAt:session.expires_at*1000,generation:start};
   }
   async function query(ctx,make){
-   assert(ctx);const response=await bounded(signal=>make().setHeader('Authorization','Bearer '+ctx.token).abortSignal(signal));assert(ctx);
+   assert(ctx);if(ctx.expiresAt<=Date.now()+30000){const renewed=await context();assert(ctx);if(renewed.user!==ctx.user||renewed.generation!==ctx.generation)throw fail();ctx.token=renewed.token;ctx.expiresAt=renewed.expiresAt;}
+   const response=await bounded(signal=>make().setHeader('Authorization','Bearer '+ctx.token).abortSignal(signal));assert(ctx);
    if(response.error){const error=Error('No se pudo confirmar la consulta. Revisa la sesión y reintenta sin cambiar la solicitud.');error.status=response.status;error.code=response.error.code;error.databaseMessage=response.error.message;throw error;}
    return response.data;
+  }
+  async function readWithRateLimit(ctx,make){
+   for(let attempt=0;attempt<4;attempt++){
+    const data=await query(ctx,make);if(data?.__cartera_error?.code!=='PT429')return data;
+    if(attempt===3)throw Error('La consulta sigue limitada. Espera un momento y vuelve a intentarla.');
+    const controller=new AbortController();controllers.add(controller);try{assert(ctx);await rateDelay(controller.signal);assert(ctx);}finally{controllers.delete(controller);}
+   }
   }
   async function permission(ctx,kind='operator'){
    if(await query(ctx,()=>client.rpc(kind==='cut'?'cobra_quality_importer':'cobra_quality_operator'))!==true)throw Error('Tu usuario no tiene permiso para esta acción.');
@@ -189,6 +197,59 @@
   function stableJSON(v){if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v))return '['+v.map(stableJSON).join(',')+']';return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stableJSON(v[k])).join(',')+'}';}
 
   async function fundCapabilities(){const ctx=await context();await permission(ctx);return {authorizer:await query(ctx,()=>client.rpc('cobra_provision_authorizer'))===true};}
+  // Bound to the same verified identity and JWT for the complete operation.
+  // The server independently checks the explicit Cartera allowlist.
+  async function withIndependent(handler){
+   if(typeof handler!=='function')throw Error('Acción inválida.');const ctx=await context();await permission(ctx);
+   const allowed=new Set(['cobra_krediya_independent_save','cobra_krediya_independent_read','cobra_krediya_independent_retire','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking','cobra_cobertura_mensual']);
+   const current=()=>{try{assert(ctx);return true;}catch{return false;}};
+   const gateway=Object.freeze({
+    async rpc(name,args){if(!allowed.has(name))throw Error('Acción inválida.');const make=()=>client.rpc(name,args);const data=['cobra_krediya_independent_read','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking'].includes(name)?await readWithRateLimit(ctx,make):await query(ctx,make);return {data,error:null};},
+    async listLegacy(){const all=[];let last=null;for(let page=0;page<6;page++){
+     const batch=await query(ctx,()=>{let q=client.from('cobra_krediya_cuts').select(CUT_COLUMNS).order('id').limit(page===5?1:100);return last?q.gt('id',last):q;});
+     if(!Array.isArray(batch)||batch.some((x,i)=>!uuid(x.id)||(last&&x.id<=last)||(i&&x.id<=batch[i-1].id)))throw Error('Lista de cortes incompleta.');if(page===5){if(batch.length)throw Error('Demasiados cortes para consultar el ranking completo.');return all;}all.push(...batch);if(batch.length<100)return all;last=batch.at(-1).id;
+    }throw Error('Demasiados cortes para consultar el ranking completo.');}
+   });
+   const value=await handler(gateway,current);assert(ctx);return value;
+  }
+  async function independentEventKey(ctx,cut,credit){if(!uuid(cut)||typeof credit!=='string'||!/^[a-z0-9_-]{3,80}$/.test(credit))throw Error('Crédito inválido.');const key='cobra-independent-event-v1:'+await hash(project+'|'+ctx.user+'|'+cut+'|'+credit);assert(ctx);return key;}
+  function readIndependentPending(key){let pending;try{const raw=storage.getItem(key);pending=raw?JSON.parse(raw):null;}catch{throw Error('No se pudo comprobar el envío pendiente.');}if(!pending)return null;
+   const fields=Object.keys(pending).sort().join(',');if(!uuid(pending.id)||!/^[a-f0-9]{64}$/.test(pending.digest)||!['digest,id','digest,id,sentAt'].includes(fields)||(Object.hasOwn(pending,'sentAt')&&(!Number.isSafeInteger(pending.sentAt)||pending.sentAt<0)))throw Error('El aviso pendiente requiere revisión.');
+   if(!Object.hasOwn(pending,'sentAt')){pending={...pending,sentAt:now()};write(key,pending);}return pending;
+  }
+  async function checkIndependentPending(ctx,key,cut,credit){
+   const pending=readIndependentPending(key);if(!pending)return {state:'none'};let after=null;
+   for(let page=0;page<100;page++){
+    const r=await readWithRateLimit(ctx,()=>client.rpc('cobra_krediya_independent_event_history',{p_cut_id:cut,p_credit:credit,p_after:after,p_limit:100}));
+    if(r?.__cartera_error||!Array.isArray(r?.items)||r.items.length>100||typeof r.has_more!=='boolean'||(r.has_more?!Number.isSafeInteger(r.next_after):r.next_after!==null))throw Error('No se pudo comprobar el historial.');
+    for(const e of r.items){if(!Number.isSafeInteger(e.id)||e.id<1||(after!==null&&e.id<=after)||!uuid(e.request_id))throw Error('Historial incompleto.');after=e.id;if(e.request_id===pending.id){assert(ctx);remove(key);return {state:'confirmed'};}}
+    if(r.has_more&&(!r.items.length||r.next_after!==after))throw Error('Historial incompleto.');if(!r.has_more)break;if(page===99)throw Error('Historial demasiado extenso.');
+   }
+   const reviewToken=await hash(JSON.stringify(pending));assert(ctx);return {state:'unconfirmed',canDiscard:now()-pending.sentAt>=60000,reviewToken};
+  }
+  async function recoverIndependentEvent({p_cut_id,p_credit}){const ctx=await context();await permission(ctx);const key=await independentEventKey(ctx,p_cut_id,p_credit);return exclusive(ctx,key,()=>checkIndependentPending(ctx,key,p_cut_id,p_credit));}
+  async function discardIndependentEvent({p_cut_id,p_credit,reviewToken,acknowledged}){if(acknowledged!==true||!/^[a-f0-9]{64}$/.test(reviewToken||''))throw Error('Revisa el historial antes de liberar el aviso.');const ctx=await context();await permission(ctx);const key=await independentEventKey(ctx,p_cut_id,p_credit);return exclusive(ctx,key,async()=>{const r=await checkIndependentPending(ctx,key,p_cut_id,p_credit);if(r.state!=='unconfirmed')return r;if(!r.canDiscard||r.reviewToken!==reviewToken)throw Error('Espera y vuelve a revisar el historial.');assert(ctx);remove(key);return {state:'discarded'};});}
+  async function saveIndependentEvent(request){
+   if(!request||!uuid(request.p_request)||!uuid(request.p_cut_id)||typeof request.p_credit!=='string'||!/^[a-z0-9_-]{3,80}$/.test(request.p_credit)||!['contact_attempt','contacted','note','promise'].includes(request.p_type)||!['call','whatsapp','email','platform','internal'].includes(request.p_channel)||typeof request.p_note!=='string'||!request.p_note.trim()||request.p_note.trim().length>600)throw Error('Completa la gestión.');
+   const captured={p_cut_id:request.p_cut_id,p_credit:request.p_credit,p_type:request.p_type,p_channel:request.p_channel,p_note:request.p_note.trim(),p_promise_date:request.p_promise_date??null,p_promise_amount:request.p_promise_amount??null},ctx=await context();await permission(ctx);
+   const digest=await hash(JSON.stringify(captured)),key=await independentEventKey(ctx,captured.p_cut_id,captured.p_credit);assert(ctx);
+   return exclusive(ctx,key,async()=>{
+    const pending=readIndependentPending(key);
+    if(pending&&pending.digest!==digest)throw Error('Hay una gestión sin confirmar. Revisa el historial y vuelve a intentar el mismo contenido.');
+    const id=pending?.id||request.p_request;write(key,{id,digest,sentAt:now()});
+    let receipt;try{receipt=await query(ctx,()=>client.rpc('cobra_krediya_independent_event_save',{p_request:id,...captured}));}catch{throw Error('No se confirmó la gestión. Reintenta con el mismo contenido.');}
+    if(receipt?.__cartera_error?.code==='PT429'){assert(ctx);if(!pending)remove(key);throw Error(pending?'Este intento no se guardó. El envío anterior sigue sin confirmar; revisa el historial.':'No se guardó la gestión. Espera un minuto y vuelve a intentarlo.');}
+    if(receipt?.__cartera_error||!Number.isSafeInteger(receipt?.id)||receipt.id<1||receipt.request_id!==id||receipt.cut_id!==captured.p_cut_id||receipt.credit!==captured.p_credit||receipt.event_type!==captured.p_type||receipt.payment_created!==false||receipt.message_sent!==false||typeof receipt.duplicate!=='boolean')throw Error('No se confirmó la gestión. Reintenta con el mismo contenido.');
+    let after=null,found=null;for(let page=0;page<100;page++){
+     const result=await readWithRateLimit(ctx,()=>client.rpc('cobra_krediya_independent_event_history',{p_cut_id:captured.p_cut_id,p_credit:captured.p_credit,p_after:after,p_limit:100}));
+     if(result?.__cartera_error||!Array.isArray(result?.items)||result.items.length>100||typeof result.has_more!=='boolean'||(result.has_more?!Number.isSafeInteger(result.next_after):result.next_after!==null))throw Error('No se pudo verificar la gestión. Reintenta con el mismo contenido.');
+     for(const e of result.items){if(!Number.isSafeInteger(e.id)||e.id<1||(after!==null&&e.id<=after))throw Error('Historial incompleto.');if(e.request_id===id)found=e;after=e.id;}
+     if(result.has_more&&(!result.items.length||result.next_after!==after))throw Error('Historial incompleto.');if(!result.has_more)break;if(page===99)throw Error('Historial demasiado extenso.');
+    }
+    if(!found||found.id!==receipt.id||found.cut_id!==captured.p_cut_id||found.event_type!==captured.p_type||found.channel!==captured.p_channel||found.note!==captured.p_note||(found.promise_date??null)!==captured.p_promise_date||(found.promise_amount??null)!==captured.p_promise_amount)throw Error('No se pudo verificar la gestión. Reintenta con el mismo contenido.');
+    assert(ctx);remove(key);return {saved:true,duplicate:receipt.duplicate,paymentCreated:false,messageSent:false};
+   });
+  }
   async function fundBook(){const ctx=await context();await permission(ctx);const book=await query(ctx,()=>client.rpc('cobra_provision_book'));if(!book||!Array.isArray(book.fundings)||!Array.isArray(book.actions)||book.fundings.length>10000||book.actions.length>10000||book.fundings.some(f=>!uuid(f.id))||book.actions.some(a=>!uuid(a.id)||!Number.isSafeInteger(a.event_no)||a.event_no<=0))throw Error('Libro de provisiones incompleto.');return book;}
   async function coverageBook(){const book=await fundBook();const result=book.coverage;if(result?.version!==1||result.invalid_dates!==0||!Array.isArray(result.months)||!Array.isArray(result.items)||result.months.length>1000||result.items.length>10000)throw Error('No fue posible verificar el cruce mensual.');return result;}
   async function fundSource(month){if(!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(month))throw Error('Mes inválido.');const ctx=await context();await permission(ctx);const result=await query(ctx,()=>client.rpc('cobra_provision_source',{p_month:month}));
@@ -224,7 +285,7 @@
     }
    });
   }catch(error){if(!submitted)error.resetIntent=true;throw error;}}
-  return Object.freeze({save,recover,discard,listCuts,listAllCuts,loadCut,history,fundCapabilities,fundBook,coverageBook,fundSource,customerHistory,recoverFund,discardFund,saveFund,async capabilities(){const ctx=await context();const operator=await query(ctx,()=>client.rpc('cobra_quality_operator'));const importer=operator===true?await query(ctx,()=>client.rpc('cobra_quality_importer')):false;return {operator:operator===true,importer:importer===true};},dispose(){disposed=true;invalidate();uncertainIntents.clear();subscription.unsubscribe();}});
+  return Object.freeze({save,recover,discard,listCuts,listAllCuts,loadCut,history,fundCapabilities,fundBook,coverageBook,fundSource,customerHistory,recoverFund,discardFund,saveFund,withIndependent,saveIndependentEvent,recoverIndependentEvent,discardIndependentEvent,async capabilities(){const ctx=await context();const operator=await query(ctx,()=>client.rpc('cobra_quality_operator'));const importer=operator===true?await query(ctx,()=>client.rpc('cobra_quality_importer')):false;return {operator:operator===true,importer:importer===true};},dispose(){disposed=true;invalidate();uncertainIntents.clear();subscription.unsubscribe();}});
  }
  const api={create,CUT_COLUMNS,EVENT_COLUMNS};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CobraQualityConnection=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -3,6 +3,10 @@ import {managedRelations} from './cartera-managed-inventory.mjs';
 const expression='(NOT ( SELECT kora_cartera_policy.cartera_principal_restringido() AS cartera_principal_restringido))';
 const expected=createHash('md5').update(expression).digest('hex');
 const key=r=>r.schema+'.'+r.name;
+const krediyaRpcSignatures=new Map([
+ ['cartera_operador_krediya_leer','p_dataset text, p_id uuid, p_after text, p_limit integer'],
+ ['cartera_operador_krediya_importar','p_request uuid, p_hash text, p_cohort date, p_cutoff date, p_source_name text, p_rows jsonb']
+]);
 // Mandatory upgrade/rebuild gate for every later permission release. Includes
 // managed relations without adding all provider-owned objects to the contract.
 export function checkCarteraCoverage(snapshot){
@@ -16,7 +20,15 @@ export function checkCarteraCoverage(snapshot){
  const memberships=c.session_memberships||[];
  if(memberships.length!==2||!memberships.some(m=>m.role==='kora_cartera_session'&&m.member==='postgres'&&m.bootstrap_grantor&&m.admin===true&&m.inherit===false&&m.set===false)||!memberships.some(m=>m.role==='kora_cartera_session'&&m.member==='authenticator'&&m.grantor==='postgres'&&m.admin===false&&m.inherit===false&&m.set===true))errors.push('Cartera dedicated session memberships changed');
  const names=['cartera_operador_inicio','cartera_operador_datos','cartera_operador_guardar_gestion','cartera_operador_solicitar_provision'];
- if(c.rpc_returns?.length!==4||names.some(name=>c.rpc_returns.filter(p=>p.name===name&&p.returns==='jsonb'&&p.set===false).length!==1))errors.push('Cartera dedicated RPC return/overload changed');
+ const krediyaRpcs=snapshot.functions.filter(f=>f.schema==='public'&&krediyaRpcSignatures.has(f.name));
+ if(krediyaRpcs.length||c.rpc_returns?.some(r=>krediyaRpcSignatures.has(r.name))){
+  names.push(...krediyaRpcSignatures.keys());
+  for(const [name,identity] of krediyaRpcSignatures){
+   const matches=krediyaRpcs.filter(f=>f.name===name);
+   if(matches.length!==1||matches[0].identity!==identity||JSON.stringify(matches[0].config)!==JSON.stringify(['search_path=""']))errors.push('Cartera KrediYA RPC signature/config changed: '+name);
+  }
+ }
+ if(c.rpc_returns?.length!==names.length||names.some(name=>c.rpc_returns.filter(p=>p.name===name&&p.returns==='jsonb'&&p.set===false).length!==1))errors.push('Cartera dedicated RPC return/overload changed');
  for(const name of names){
   const f=snapshot.functions.find(f=>f.schema==='public'&&f.name===name);
   const want=['kora_cartera_session',...(name==='cartera_operador_inicio'?['authenticated']:[])].sort();

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {checkCarteraCoverage} from '../../scripts/supabase-compat/cartera-coverage-gate.mjs';
+
+const snapshot=JSON.parse(readFileSync(new URL('../fixtures/supabase-compat/cartera-access/upgrade-after.json',import.meta.url)));
+const readName='cartera_operador_krediya_leer';
+const writeName='cartera_operador_krediya_importar';
+
+test('Cartera accepts the exact KrediYA pair and rejects partial or broadened coverage',()=>{
+ assert.deepEqual(checkCarteraCoverage(snapshot),[]);
+ const after=structuredClone(snapshot);
+ const contract=after.functions.find(f=>f.name==='cartera_operador_datos');
+ const read={...structuredClone(contract),name:readName,identity:'p_dataset text, p_id uuid, p_after text, p_limit integer'};
+ const write={...structuredClone(contract),name:writeName,identity:'p_request uuid, p_hash text, p_cohort date, p_cutoff date, p_source_name text, p_rows jsonb'};
+ after.functions.push(read,write);
+ after.cartera_coverage.rpc_returns.push(...[readName,writeName].map(name=>({name,returns:'jsonb',set:false})));
+ assert.deepEqual(checkCarteraCoverage(after),[]);
+
+ for(const mutate of [
+  s=>{s.functions=s.functions.filter(f=>f.name!==writeName);s.cartera_coverage.rpc_returns.pop();},
+  s=>s.functions.push({...read,identity:'p_dataset text'}),
+  s=>{s.functions.at(-1).config=[];},
+  s=>s.functions.at(-1).grants.push({grantee:'authenticated',privilege:'EXECUTE',grantable:false,grantor:'kora_cartera_operator'}),
+  s=>{s.cartera_coverage.rpc_returns.at(-1).set=true;}
+ ]){
+  const modified=structuredClone(after);
+  mutate(modified);
+  assert.ok(checkCarteraCoverage(modified).length>0);
+ }
+});

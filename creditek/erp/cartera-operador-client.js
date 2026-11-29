@@ -27,6 +27,9 @@
   function rpc(name,args={}){
    if(name==='cobra_quality_operator')return accessMap(b=>b.manage);
    if(krediyaRead){
+    if(name==='cobra_krediya_historical_costs'){
+     return new Request((h,s)=>call('cartera_operador_krediya_leer',{p_dataset:'historical_costs',p_id:null,p_after:null,p_limit:1},h,s));
+    }
     if(name==='cobra_krediya_legacy_rank_list'||name==='cobra_krediya_legacy_ranking'){
      const {p_id=null,p_after=null,p_limit}=args;
      const p_dataset=name==='cobra_krediya_legacy_rank_list'?'legacy_cuts':'legacy_cut';

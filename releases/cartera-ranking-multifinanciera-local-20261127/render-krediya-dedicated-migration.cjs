@@ -2,6 +2,7 @@
 
 // Candidate for review and isolated evidence. No database access or activation.
 const {render:renderPackage,postflight}=require('./render-krediya-dedicated-release-fixture.cjs');
+const {sql:coverage}=require('./krediya-dedicated-coverage.cjs');
 
 function replaceOnce(sql,from,to){
  if(sql.split(from).length!==2)throw Error('KrediYA migration source anchor changed: '+from);
@@ -64,7 +65,14 @@ function render(refs){
    if result is null then raise exception 'krediya_legacy_incomplete';end if;
    return result;
 `;
- sql=replaceOnce(sql,readAnchor,legacyRead+readAnchor);
+ const coverageRead=`  elsif p_dataset='historical_costs' then
+   if p_id is not null or p_after is not null then raise exception 'krediya_invalid_cursor';end if;
+   result:=kora_private.cartera_krediya_calcular_costos();
+   return jsonb_build_object('available',result is not null,'coverage',result);
+`;
+ const endpoint='create function public.cartera_operador_krediya_leer(';
+ sql=replaceOnce(sql,endpoint,coverage+endpoint);
+ sql=replaceOnce(sql,readAnchor,legacyRead+coverageRead+readAnchor);
  return sql;
 }
 module.exports={render,postflight};

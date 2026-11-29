@@ -107,6 +107,22 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
  const {db}=await fullSetup();
  try{
   const {render,postflight}=require('./render-krediya-dedicated-migration.cjs');
+  const {original:ordinaryCoverage}=require('./krediya-dedicated-coverage.cjs');
+  await db.exec(`
+   alter table public.aliados_reversiones add column if not exists original_operation_id uuid;
+   create table kora_private.cobra_cobertura_autorizados(user_id uuid primary key);
+   create table kora_private.cobra_cobertura_historica(id uuid primary key,credit_id text,cohort_month date,kind text,
+    amount_pesos bigint,effective_date date,recorded_at timestamptz,source_name text,source_row int,source_note text);
+   create table kora_private.cobra_cobertura_correcciones(target_id uuid);
+   alter table kora_private.cobra_cobertura_autorizados owner to fictional_installer;
+   alter table kora_private.cobra_cobertura_historica owner to fictional_installer;
+   alter table kora_private.cobra_cobertura_correcciones owner to fictional_installer;
+   insert into kora_private.cobra_cobertura_historica values(
+    '40000000-0000-4000-8000-000000000001','fiction001','2026-10-01','installments',
+    12500,'2026-11-27',now(),'ficticio.xlsx',1,'detalle de prueba');
+   ${ordinaryCoverage}
+   revoke execute on function kora_private.cobra_cobertura_calcular() from public;
+  `);
   const catalogQuery=readFileSync(new URL('../../scripts/supabase-compat/catalog-query.sql',import.meta.url),'utf8');
   const catalogBefore=await value(db,catalogQuery);
   const old=await value(db,'select fingerprint from kora_private.cartera_contract');
@@ -162,7 +178,7 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   }
   const addedFunctions=catalogAfter.functions.filter(f=>!previous.has(objectKey(f)));
   assert.deepEqual(addedFunctions.map(f=>f.name).sort(),[
-   'cartera_krediya_independent_immutable','cartera_krediya_independent_read',
+   'cartera_krediya_calcular_costos','cartera_krediya_independent_immutable','cartera_krediya_independent_read',
    'cartera_krediya_independent_save','cartera_krediya_independent_trim',
    'cartera_operador_krediya_importar','cartera_operador_krediya_leer'
   ]);
@@ -182,6 +198,19 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   await asActor(db);
   const bootstrap=await value(db,'select public.cartera_operador_inicio()');
   assert.equal(bootstrap.krediya_independent,true);
+  const getCosts=()=>value(db,"select public.cartera_operador_krediya_leer('historical_costs',null,null,1)");
+  assert.deepEqual(await getCosts(),{available:false,coverage:null});
+  await db.exec('set session authorization postgres;reset role;');
+  await db.query('insert into kora_private.cobra_cobertura_autorizados values($1)',[operator]);
+  await asActor(db);
+  const costs=await getCosts();
+  assert.equal(costs.available,true);
+  assert.equal(costs.coverage.items[0].amount_pesos,12500);
+  assert.equal(Object.hasOwn(costs.coverage.items[0],'source_note'),false);
+  await db.exec('set session authorization postgres;reset role;');
+  await db.query('delete from kora_private.cobra_cobertura_autorizados where user_id=$1',[operator]);
+  await asActor(db);
+  assert.deepEqual(await getCosts(),{available:false,coverage:null});
   const historical=await value(db,"select public.cartera_operador_krediya_leer('legacy_cuts',null,null,100)");
   assert.equal(historical.length,1);
   assert.equal(historical[0].cohort_month,'2026-10-01');

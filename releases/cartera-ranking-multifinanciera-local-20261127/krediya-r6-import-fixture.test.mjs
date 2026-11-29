@@ -100,3 +100,61 @@ test('el cliente dedicado exige habilitación explícita, limita la lectura y co
  await readOnly.rpc('cobra_krediya_independent_read',{p_dataset:'krediya_cuts'});
  assert.deepEqual(calls,['cartera_operador_krediya_leer']);
 });
+
+test('la transición y el importador se instalan juntos con Cartera desactivada',async()=>{
+ const {db}=await fullSetup();
+ try{
+  const {render,postflight}=require('./render-krediya-dedicated-release-fixture.cjs');
+  const old=await value(db,'select fingerprint from kora_private.cartera_contract');
+  const before=await value(db,'select kora_private.cartera_catalog_fingerprint()');
+  const definitions=(await db.query(`select
+    md5(pg_get_functiondef('public.kora_confirmacion_deuda_pre_request()'::regprocedure)) as entry,
+    md5(pg_get_functiondef('kora_private.exigir_confirmacion_deuda_api()'::regprocedure)) as debt,
+    md5(prosrc) as readiness from pg_proc where oid='kora_private.cartera_assert_ready()'::regprocedure`)).rows[0];
+  const forFixture=sql=>sql
+   .replaceAll('9bed256af7305c4752bdde1a865bcb6e',definitions.entry)
+   .replaceAll('a8aad0e67f70551625e9ede1937b92cd',definitions.debt)
+   .replace(/(where oid='kora_private\.cartera_assert_ready\(\)'::regprocedure\) is distinct from ')[a-f0-9]{32}/,(_match,prefix)=>prefix+definitions.readiness);
+  const refs={recordedFingerprint:old,beforeFingerprint:before,afterFingerprint:'a'.repeat(64)};
+  const draft=forFixture(render(refs));
+  await db.exec('set session authorization fictional_installer;');
+  await db.exec(draft.slice(0,draft.indexOf(postflight)));
+  const after=await value(db,'select kora_private.cartera_catalog_fingerprint()');
+  await db.exec('rollback;');
+  assert.notEqual(after,before);
+  await assert.rejects(db.exec(draft),/cartera_transition_after_catalog_mismatch/);
+  await db.exec('rollback;');
+  assert.equal(await value(db,'select kora_private.cartera_catalog_fingerprint()'),before);
+  assert.equal(await value(db,"select to_regprocedure('public.cartera_operador_krediya_importar(uuid,text,date,date,text,jsonb)') is null"),true);
+  await db.exec(forFixture(render({...refs,afterFingerprint:after})));
+
+  assert.equal(await value(db,'select enabled from kora_private.cartera_contract'),false);
+  assert.equal(await value(db,'select fingerprint from kora_private.cartera_contract'),after);
+  await enableFictional(db);
+  const financialState=()=>db.query(`select
+   (select jsonb_agg(to_jsonb(x) order by x.id) from public.liquidation_operations x) as liquidations,
+   (select jsonb_agg(to_jsonb(x) order by x.id) from public.credit_repayments x) as payments,
+   (select jsonb_agg(to_jsonb(x) order by x.codigo) from public.origenes x) as stores`).then(r=>r.rows[0]);
+  const financialBefore=await financialState();
+  await asActor(db);
+  const bootstrap=await value(db,'select public.cartera_operador_inicio()');
+  assert.equal(bootstrap.krediya_independent,true);
+  const input=Array.from({length:101},(_,i)=>row(i));
+  const args=[req,hash,'2026-09-01','2026-11-27','septiembre-ficticio.xlsx',JSON.stringify(input)];
+  const save=()=>db.query('select public.cartera_operador_krediya_importar($1,$2,$3,$4,$5,$6::jsonb) v',args).then(r=>r.rows[0].v);
+  const first=await save();
+  assert.equal(first.row_count,101);
+  assert.equal(first.payments_registered,false);
+  assert.equal((await save()).duplicate,true);
+  const firstPage=(await db.query("select public.cartera_operador_krediya_leer('krediya_cut',$1,null,100) v",[first.id])).rows[0].v;
+  assert.equal(firstPage.observations.filter(x=>x.status==='cancelled_approved'&&x.active_overdue===0).length,2);
+  assert.equal(firstPage.has_more,true);
+  const last=(await db.query("select public.cartera_operador_krediya_leer('krediya_cut',$1,$2,100) v",[first.id,firstPage.next_after])).rows[0].v;
+  assert.equal(firstPage.observations.length+last.observations.length,101);
+  assert.equal(last.has_more,false);
+  await db.exec('set session authorization postgres;reset role;');
+  assert.deepEqual(await financialState(),financialBefore);
+ }finally{
+  await db.close();
+ }
+});

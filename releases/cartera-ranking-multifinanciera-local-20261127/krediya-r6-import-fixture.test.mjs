@@ -1,0 +1,98 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{createRequire}from'node:module';
+import{fullSetup,asActor,enableFictional,value,operator,manager}from'../cartera-access-20261126/compatibility-session-role/r6-fixture.mjs';
+const require=createRequire(import.meta.url),{sql}=require('./krediya-r6-import-fixture.cjs');
+// Synthetic, from rolled-back fixture; not an authorization or production seal.
+const next='975279cb6dac04f60a1c4e4fb81ed5c6282f59e7566676dae21ff8e8166471a1';
+const req='10000000-0000-4000-8000-000000000001',hash='a'.repeat(64);
+const row=i=>({credit:'credit_'+String(i).padStart(4,'0'),store:'Aliado ficticio',created:'2026-09-01',customer:'Cliente ficticio',document:'12345678',financed_cents:30000000,fee_cents:5000000,total:12,cycled:2,paid:1,overdue:1,status:i<2?'cancelled_approved':'signed_approved'});
+async function install(db, candidate=sql, expectedNext=next){await enableFictional(db);await db.exec('set session authorization postgres;reset role;');const old=await value(db,'select fingerprint from kora_private.cartera_contract');await db.exec('set session authorization fictional_installer;');await db.query("select set_config('fixture.expected_old',$1,false),set_config('fixture.expected_next',$2,false)",[old,expectedNext]);await db.exec(candidate);await db.exec('set session authorization postgres;reset role;');}
+async function runImport(db,rows,name='fixture.xlsx',request=req,file=hash){return(await db.query('select public.cartera_operador_krediya_import_fixture($1,$2,$3,$4,$5,$6::jsonb) v',[request,file,'2026-09-01','2026-11-27',name,JSON.stringify(rows)])).rows[0].v;}
+test('operadora ficticia importa 101 observaciones y reintenta sin duplicar ni alterar finanzas',async()=>{const{db}=await fullSetup();try{
+ await install(db);const before=(await db.query("select (select jsonb_agg(to_jsonb(x) order by x.id) from public.liquidation_operations x) ops,(select jsonb_agg(to_jsonb(x) order by x.id) from public.credit_portfolio_obligations x) obligations,(select jsonb_agg(to_jsonb(x) order by x.id) from public.credit_repayments x) payments")).rows[0];
+ const rows=Array.from({length:101},(_,i)=>row(i));await asActor(db);assert.equal((await value(db,'select public.cartera_operador_inicio()')).profile.id,operator);
+ const first=await runImport(db,rows);assert.equal(first.row_count,101);assert.equal(first.duplicate,false);assert.equal(first.payments_registered,false);assert.equal(first.provider_verified,false);
+ const again=await runImport(db,rows);assert.equal(again.id,first.id);assert.equal(again.duplicate,true);
+ const bad=await runImport(db,rows,'otro-nombre.xlsx');assert.equal(bad.__cartera_error.message,'cartera_operation_not_confirmed');
+ const different=await runImport(db,[{...rows[0],fee_cents:7000000}]);assert.equal(different.__cartera_error.message,'cartera_operation_not_confirmed');
+ const invalid=await runImport(db,[{...rows[0],status:'unexpected'}],'invalid.xlsx','10000000-0000-4000-8000-000000000002','b'.repeat(64));assert.equal(invalid.__cartera_error.message,'cartera_operation_not_confirmed');
+ const page=(await db.query("select public.cartera_operador_krediya_experiment('krediya_cut',$1,null,100) v",[first.id])).rows[0].v;
+ assert.equal(page.observations.length,100);assert.equal(page.observations[0].status,'cancelled_approved');assert.equal(page.observations[0].active_overdue,0);
+ await assert.rejects(db.query('select observation from kora_private.krediya_independent_row_experiment'),/permission denied/);
+ await assert.rejects(db.query('select kora_private.krediya_independent_save_experiment(null,null,null,null,null)'),/permission denied/);
+ await db.query("select set_config('request.method','POST',false),set_config('request.path','/rpc/cartera_operador_krediya_import_fixture',false),set_config('request.headers','{}',false)");await db.exec('select public.kora_confirmacion_deuda_pre_request()');
+ await db.exec('set session authorization postgres;reset role;');assert.equal(await value(db,'select count(*)::integer from kora_private.krediya_import_receipt_fixture'),1);assert.equal(await value(db,'select count(*)::integer from kora_private.krediya_independent_cut_experiment'),1);
+ const after=(await db.query("select (select jsonb_agg(to_jsonb(x) order by x.id) from public.liquidation_operations x) ops,(select jsonb_agg(to_jsonb(x) order by x.id) from public.credit_portfolio_obligations x) obligations,(select jsonb_agg(to_jsonb(x) order by x.id) from public.credit_repayments x) payments")).rows[0];assert.deepEqual(after,before);
+ }finally{await db.close();}});
+test('roles ajenos y capacidad de lectura no pueden importar',async()=>{const{db}=await fullSetup();try{
+ await install(db);const sig='public.cartera_operador_krediya_import_fixture(uuid,text,date,date,text,jsonb)';
+ for(const role of ['anon','authenticated','service_role'])assert.equal(await value(db,`select has_function_privilege('${role}','${sig}','execute')`),false);
+ await asActor(db,manager);await assert.rejects(runImport(db,[row(0)]),/permission denied/);
+ await asActor(db,'33333333-3333-4333-8333-333333333333','authenticated');await assert.rejects(runImport(db,[row(0)]),/permission denied/);
+ await db.exec('set session authorization postgres;reset role;');await db.exec("update public.credit_portfolio_operators set capability='read'");await asActor(db);
+ const denied=await runImport(db,[row(0)]);assert.equal(denied.__cartera_error.message,'cartera_quality_capability_required');
+ await db.exec('set session authorization postgres;reset role;');assert.equal(await value(db,'select count(*)::integer from kora_private.krediya_independent_cut_experiment'),0);
+ }finally{await db.close();}});
+
+test('el cliente de KORA confirma las 101 observaciones a través de la sesión dedicada ficticia', async () => {
+ const {db}=await fullSetup();
+ try{
+  const {sql:endpointCandidate}=require('./krediya-dedicated-endpoints-fixture.cjs');
+  const endpointSeal='134371f7f2debeba0b22979235f334ca6142fd233e157ea2018145418c1c98f5';
+  await install(db,endpointCandidate,endpointSeal);
+  await asActor(db);
+  const {create}=require('../../creditek/erp/krediya-independent-client.js');
+  const {create:createPortfolioClient,resolveBootstrap}=require('../../creditek/erp/cartera-operador-client.js');
+  const bootstrap=await value(db,'select public.cartera_operador_inicio()');
+  const boot=resolveBootstrap({data:{...bootstrap,krediya_independent:true}},operator);
+  const reads=[];
+  const dedicated=createPortfolioClient({
+    auth:{},
+    async rpc(name,args){
+     if(name==='cartera_operador_krediya_importar'){
+      const result=await db.query(
+       'select public.cartera_operador_krediya_importar($1,$2,$3,$4,$5,$6::jsonb) v',
+       [args.p_request,args.p_hash,args.p_cohort,args.p_cutoff,args.p_source_name,JSON.stringify(args.p_rows)]
+      );
+      return {data:result.rows[0].v,error:null};
+     }
+     assert.equal(name,'cartera_operador_krediya_leer');
+     reads.push(args.p_after);
+     const result=await db.query(
+      'select public.cartera_operador_krediya_leer($1,$2,$3,$4) v',
+      [args.p_dataset,args.p_id,args.p_after,args.p_limit]
+     );
+     return {data:result.rows[0].v,error:null};
+    }
+  },boot);
+  const client=create({client:dedicated,sessionCurrent:()=>true});
+  const prepared={
+   p_request:req,p_hash:hash,p_cohort:'2026-09-01',p_cutoff:'2026-11-27',
+   p_source_name:'septiembre-ficticio.xlsx',p_rows:Array.from({length:101},(_,i)=>row(i))
+  };
+  const first=await client.save(prepared);
+  const repeated=await client.save(prepared);
+  assert.equal(first.rowCount,101);
+  assert.equal(first.paymentsRegistered,false);
+  assert.equal(repeated.id,first.id);
+  assert.equal(repeated.duplicate,true);
+  assert.deepEqual(reads,[null,'credit_0099',null,'credit_0099']);
+ }finally{
+  await db.close();
+ }
+});
+
+test('el cliente dedicado exige habilitación explícita, limita la lectura y conserva el permiso de escritura', async () => {
+ const {create:createPortfolioClient,resolveBootstrap}=require('../../creditek/erp/cartera-operador-client.js');
+ const base={restricted:true,read:true,manage:true,importer:false,authorizer:false,
+  profile:{id:operator,nombre:'Ficticia',rol:'operador_cartera',activo:true,tienda_codigo:null}};
+ const calls=[];
+ const transport={auth:{},rpc(name){calls.push(name);return Promise.resolve({data:[],error:null});}};
+ const disabled=createPortfolioClient(transport,resolveBootstrap({data:base},operator));
+ await assert.rejects(Promise.resolve(disabled.rpc('cobra_krediya_independent_read',{p_dataset:'krediya_cuts'})));
+ const readOnly=createPortfolioClient(transport,resolveBootstrap({data:{...base,manage:false,krediya_independent:true}},operator));
+ await assert.rejects(Promise.resolve(readOnly.rpc('cobra_krediya_independent_save',{})));
+ await assert.rejects(Promise.resolve(readOnly.rpc('cobra_krediya_independent_read',{p_dataset:'payments'})));
+ assert.deepEqual(calls,[]);
+ await readOnly.rpc('cobra_krediya_independent_read',{p_dataset:'krediya_cuts'});
+ assert.deepEqual(calls,['cartera_operador_krediya_leer']);
+});

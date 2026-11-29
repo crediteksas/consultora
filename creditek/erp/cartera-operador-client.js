@@ -6,11 +6,11 @@
   if(response?.error||!response?.data||Array.isArray(response.data)||typeof response.data!=='object')throw fail();
   const d=response.data;if(d.restricted===false)return{restricted:false};
   if(d.restricted!==true||!uuid(user)||d.profile?.id!==user||d.profile.rol!=='operador_cartera'||d.profile.activo!==true||typeof d.profile.nombre!=='string'||!(d.profile.tienda_codigo===null||typeof d.profile.tienda_codigo==='string')||d.read!==true||typeof d.manage!=='boolean'||d.importer!==false||d.authorizer!==false)throw fail();
-  return{restricted:true,read:true,manage:d.manage,importer:false,authorizer:false,profile:{id:user,nombre:d.profile.nombre,rol:'operador_cartera',activo:true,tienda_codigo:d.profile.tienda_codigo}};
+  return{restricted:true,read:true,manage:d.manage,importer:false,authorizer:false,...(d.krediya_independent===true?{krediyaIndependent:true}:{}),profile:{id:user,nombre:d.profile.nombre,rol:'operador_cartera',activo:true,tienda_codigo:d.profile.tienda_codigo}};
  }
  function create(client,boot){
   if(!boot?.restricted||!client?.auth||!client.rpc)throw fail();
-  const user=boot.profile.id,deny=()=>{throw Error('Esta acción no está habilitada para el perfil de Cartera.');};
+  const user=boot.profile.id,krediyaRead=boot.krediyaIndependent===true,krediyaWrite=krediyaRead&&boot.manage===true,deny=()=>{throw Error('Esta acción no está habilitada para el perfil de Cartera.');};
   class Request{
    constructor(factory){this.factory=factory;this.headers={};this.signal=null;this.promise=null;}
    setHeader(k,v){if(this.promise)throw fail();this.headers[k]=v;return this;}
@@ -26,6 +26,17 @@
   function accessMap(project){return new Request(async(h,s)=>{const r=await call('cartera_operador_inicio',undefined,h,s);if(r.error)return r;const b=resolveBootstrap(r,user);if(!b.restricted)throw fail();return{...r,data:project(b)};});}
   function rpc(name,args={}){
    if(name==='cobra_quality_operator')return accessMap(b=>b.manage);
+   if(krediyaRead){
+    if(name==='cobra_krediya_independent_read'){
+     const {p_dataset,p_id,p_after,p_limit}=args;
+     if(!['krediya_cuts','krediya_cut'].includes(p_dataset))return new Request(()=>deny());
+     return new Request((h,s)=>call('cartera_operador_krediya_leer',{p_dataset,p_id,p_after,p_limit},h,s));
+    }
+    if(name==='cobra_krediya_independent_save'&&krediyaWrite){
+     const {p_request,p_hash,p_cohort,p_cutoff,p_source_name,p_rows}=structuredClone(args);
+     return new Request((h,s)=>call('cartera_operador_krediya_importar',{p_request,p_hash,p_cohort,p_cutoff,p_source_name,p_rows},h,s));
+    }
+   }
    // These are unconditional denials for this adapter, so no permission read
    // or costly catalog fingerprint is needed to deny the action.
    if(name==='cobra_quality_importer'||name==='cobra_provision_authorizer')return new Request(async()=>({data:false,error:null,status:200}));

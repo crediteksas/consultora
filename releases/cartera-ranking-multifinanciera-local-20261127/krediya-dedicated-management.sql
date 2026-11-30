@@ -26,7 +26,7 @@ create function kora_private.cartera_krediya_gestion(
  p_cut_id uuid,p_credit text,p_request uuid,p_type text,p_channel text,p_note text,
  p_promise_date date,p_promise_amount bigint,p_after bigint,p_limit integer)
 returns jsonb language plpgsql volatile security definer set search_path='' as $management$
-declare cohort_date date;cut_date date;credit_status text;v_actor uuid;e kora_private.cartera_krediya_events;fresh bigint;items jsonb;more boolean;cursor_id bigint;
+declare retired_row kora_private.cartera_krediya_independent_retired; cohort_date date;cut_date date;credit_status text;v_actor uuid;e kora_private.cartera_krediya_events;fresh bigint;items jsonb;more boolean;cursor_id bigint;
 begin
  if current_setting('role',true) is distinct from 'kora_cartera_session'
  or not coalesce(kora_cartera_policy.cartera_principal_restringido(),false)
@@ -35,6 +35,28 @@ begin
  end if;
  perform kora_private.cartera_require_contract();
  v_actor:=public.cartera_subject();
+ if p_type='retire_cut' then
+  if v_actor is null or p_cut_id is null or p_request is null or p_credit is not null or p_channel is not null
+   or p_promise_date is not null or p_promise_amount is not null or p_after is not null or p_limit is not null
+   or p_note is null or length(btrim(p_note)) not between 5 and 600 then
+   raise sqlstate 'PT400' using message='cartera_invalid_retirement';
+  end if;
+  select c.cohort into cohort_date from kora_private.cartera_krediya_independent_cut c where c.id=p_cut_id;
+  if not found then raise sqlstate 'PT404' using message='cartera_cut_unavailable';end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('cartera:krediya:'||cohort_date::text,0));
+  insert into kora_private.cartera_krediya_independent_retired(cut_id,request_id,actor_id,reason)
+  values(p_cut_id,p_request,v_actor,btrim(p_note)) on conflict do nothing returning * into retired_row;
+  if found then
+   return jsonb_build_object('cut_id',p_cut_id,'retired',true,'duplicate',false,
+    'payments_changed',false,'stores_changed',false,'liquidations_changed',false);
+  end if;
+  select * into retired_row from kora_private.cartera_krediya_independent_retired where request_id=p_request;
+  if not found or (retired_row.cut_id,retired_row.actor_id,retired_row.reason) is distinct from (p_cut_id,v_actor,btrim(p_note)) then
+   raise sqlstate '23505' using message='cartera_retirement_request_conflict';
+  end if;
+  return jsonb_build_object('cut_id',p_cut_id,'retired',true,'duplicate',true,
+   'payments_changed',false,'stores_changed',false,'liquidations_changed',false);
+ end if;
  if v_actor is null or p_cut_id is null or p_credit is null or p_credit !~ '^[a-z0-9_-]{3,80}$' then
   raise sqlstate 'PT400' using message='cartera_invalid_credit';
  end if;

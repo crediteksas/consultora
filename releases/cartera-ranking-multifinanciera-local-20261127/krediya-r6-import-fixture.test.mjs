@@ -302,6 +302,20 @@ for(const scenario of ['upgrade','rebuild'])test(`la transición y el importador
   const history=(await db.query('select public.cartera_operador_krediya_gestion($1,$2,p_limit=>100) v',[first.id,'credit_0002'])).rows[0].v;
   assert.equal(history.items.length,1);
   assert.equal(history.items[0].note,'Prueba ficticia');
+  const retire=reason=>db.query(
+   "select public.cartera_operador_krediya_gestion($1,null,$2,'retire_cut',p_note=>$3) v",
+   [first.id,'50000000-0000-4000-8000-000000000001',reason]
+  ).then(r=>r.rows[0].v);
+  const retired=await retire('Corrección ficticia');
+  assert.equal(retired.retired,true);
+  assert.equal(retired.duplicate,false);
+  assert.equal(retired.payments_changed,false);
+  assert.equal((await retire('Corrección ficticia')).duplicate,true);
+  assert.equal((await retire('Otra corrección ficticia')).__cartera_error.code,'23505');
+  const retiredList=await value(db,"select public.cartera_operador_krediya_leer('krediya_cuts',null,null,100)");
+  assert.deepEqual(retiredList.items.map(x=>[x.id,x.retired]),[[first.id,true]]);
+  const previousNotes=(await db.query('select public.cartera_operador_krediya_gestion($1,$2,p_limit=>100) v',[first.id,'credit_0002'])).rows[0].v;
+  assert.equal(previousNotes.items.length,1);
   await db.exec('set session authorization postgres;reset role;');
   assert.deepEqual(await financialState(),financialBefore);
   const output=process.env.KORA_KREDIYA_FICTIONAL_EVIDENCE_DIR;

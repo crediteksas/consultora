@@ -39,7 +39,10 @@
   }
   async function readWithRateLimit(ctx,make){
    for(let attempt=0;attempt<4;attempt++){
-    const data=await query(ctx,make);if(data?.__cartera_error?.code!=='PT429')return data;
+    try{
+     const data=await query(ctx,make);
+     if(data?.__cartera_error?.code!=='PT429')return data;
+    }catch(error){if(error.code!=='PT429')throw error;}
     if(attempt===3)throw Error('La consulta sigue limitada. Espera un momento y vuelve a intentarla.');
     const controller=new AbortController();controllers.add(controller);try{assert(ctx);await rateDelay(controller.signal);assert(ctx);}finally{controllers.delete(controller);}
    }

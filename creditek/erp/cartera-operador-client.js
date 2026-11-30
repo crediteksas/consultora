@@ -27,6 +27,10 @@
   function rpc(name,args={}){
    if(name==='cobra_quality_operator')return accessMap(b=>b.manage);
    if(krediyaRead){
+    if(name==='cobra_krediya_independent_retire'&&krediyaWrite){
+     const {p_cut_id,p_request,p_reason}=args;
+     return new Request((h,s)=>call('cartera_operador_krediya_gestion',{p_cut_id,p_credit:null,p_request,p_type:'retire_cut',p_note:p_reason},h,s));
+    }
     if(name==='cobra_krediya_independent_event_history'){
      const {p_cut_id,p_credit,p_after,p_limit}=args;
      return new Request((h,s)=>call('cartera_operador_krediya_gestion',{p_cut_id,p_credit,p_after,p_limit},h,s));

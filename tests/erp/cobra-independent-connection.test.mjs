@@ -50,3 +50,25 @@ test('un aviso incierto solo se libera tras revisar el historial, esperar y conf
  await assert.rejects(c.discardIndependentEvent({p_cut_id:cut,p_credit:credit,reviewToken:review.reviewToken,acknowledged:false}),/Revisa/);
  assert.equal((await c.discardIndependentEvent({p_cut_id:cut,p_credit:credit,reviewToken:review.reviewToken,acknowledged:true})).state,'discarded');assert.equal(values.size,0);assert.equal(writes,2);
 });
+
+test('la lectura dedicada reintenta cuando el cliente presenta el límite como error HTTP',async()=>{
+ let reads=0,waits=0;
+ const client={auth:{
+  getSession:async()=>({data:{session:{user:{id:user},access_token:'fiction',expires_at:Math.floor(Date.now()/1000)+300}}}),
+  getUser:async()=>({data:{user:{id:user}}}),
+  onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})
+ },from(){throw Error('Acceso directo inesperado');},rpc(name){
+  const request={setHeader:()=>request,abortSignal:()=>request,then(resolve,reject){
+   const result=name==='cobra_quality_operator'?{data:true}:++reads===1
+    ?{error:{code:'PT429',message:'cartera_request_limit'},status:429}
+    :{data:{items:[]}};
+   return Promise.resolve(result).then(resolve,reject);
+  }};
+  return request;
+ }};
+ const connection=window.CobraQualityConnection.create({client,project:'https://fiction.invalid',storage:null,locks:null,rateDelay:async()=>{waits++;}});
+ const result=await connection.withIndependent(gateway=>gateway.rpc('cobra_krediya_independent_read',{}));
+ assert.equal(result.data.items.length,0);
+ assert.equal(reads,2);
+ assert.equal(waits,1);
+});

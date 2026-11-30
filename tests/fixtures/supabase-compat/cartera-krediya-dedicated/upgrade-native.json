@@ -1,0 +1,7 @@
+{
+  "scenario": "upgrade",
+  "checks": 34,
+  "production_operations": 0,
+  "catalog_source_sha256": "ba0e6519304d4de920c356e5e4c833f94e8863008813c0ed2740ac88eb005c84",
+  "fixture_sql_sha256": "72d15486c97e7a51fe03a8508e93da414bc7924d0d7d68db994cf4b92ee63766"
+}

@@ -8,24 +8,24 @@
     "sha256": "5d7cb4eb57ae3ee009fe1571b9d9858d3ac1bdf800e04d11b651d2afa7bd4dae"
   },
   "creditek/erp/sidebar.js": {
-    "source": "releases/tesoreria-ubicacion-20261127/candidate/sidebar.js",
-    "sha256": "e165fb55270cf29f5a8e85ad49646837c4736b508bb83dd730318ff5bdff5e2d"
+    "source": "releases/cartera-krediya-dedicada-20261129/candidate/sidebar.js",
+    "sha256": "c0885e30559f24cbda3b0990223468bdb58d2f7991d3d83c12b97aa482f5624a"
   },
   "creditek/erp/cobra-krediya-connection.js": {
-    "source": "releases/cartera-ranking-acumulado-20261127/candidate/cobra-krediya-connection.js",
-    "sha256": "a8c5befc2953ad37c3ad2413a23275838d77b4abab95803acd473858780e5a9c"
+    "source": "releases/cartera-krediya-dedicada-20261129/candidate/cobra-krediya-connection.js",
+    "sha256": "bdf19f5b0faf5eb40130d629b989f023ee482a9feb54b08129f6ba50466ee239"
   },
   "creditek/erp/creditos-cartera.html": {
-    "source": "releases/cartera-evolucion-cortes-20261127/candidate/creditos-cartera.html",
-    "sha256": "097a2d28613a58b5295a6dd920f63caecf04def94a66e426140677b0967d5c99"
+    "source": "releases/cartera-krediya-dedicada-20261129/candidate/creditos-cartera.html",
+    "sha256": "52ccc8e8ba0ddc4d7f87dfbf7b8c1605371255afab698852dd547647d88ae197"
   },
   "creditek/erp/cartera-presentacion.css": {
     "source": "releases/cartera-access-20261126/candidate/cartera-presentacion.css",
     "sha256": "35cd1c9bdf794c171d4a685177ba44def248d1b54c0020891c23652e8d5591e6"
   },
   "creditek/erp/cobra-evolution-ui.js": {
-    "source": "releases/cartera-evolucion-cortes-20261127/candidate/cobra-evolution-ui.js",
-    "sha256": "7c5eb127e7934c1e6739318a9600681018d53aa820b2a8b6461c0e08fc396b4e"
+    "source": "releases/cartera-krediya-dedicada-20261129/candidate/cobra-evolution-ui.js",
+    "sha256": "a61cd5cc02e84dff4f1b34519e22971d33caeb7bc13498914915b97bfe679e3b"
   },
   "creditek/erp/cobra-krediya-domain.js": {
     "source": "releases/cartera-access-20261126/candidate/cobra-krediya-domain.js",
@@ -40,8 +40,8 @@
     "sha256": "ce5987c8d9c9b05136204af2040ea098e979da00bdbf577f2917518990e82e78"
   },
   "creditek/erp/cartera-operador-client.js": {
-    "source": "releases/cartera-access-20261126/candidate/cartera-operador-client.js",
-    "sha256": "828ed28c3c841701b57931013c5518b96a87a1871b550bca0fe153d1bf6b3f5a"
+    "source": "releases/cartera-krediya-dedicada-20261129/candidate/cartera-operador-client.js",
+    "sha256": "06331b1579f71a52ddb6b12b796ca7863757b7017f0d5df4d6831a2129755954"
   },
   "creditek/erp/kora-access-control.js": {
     "source": "releases/tesoreria-ubicacion-20261127/candidate/kora-access-control.js",
@@ -52,7 +52,7 @@
     "sha256": "a108e969421f177e857d00644d1609ddc8d830f15b5a08a21ca1bc54950eca4f"
   },
   "creditek/erp/cobra-krediya-panel.js": {
-    "source": "releases/cartera-evolucion-cortes-20261127/candidate/cobra-krediya-panel.js",
-    "sha256": "9f100b14300ae288f87588a5a23929c47d2ef0ca5fddac4f2f8315d8dd61674a"
+    "source": "releases/cartera-krediya-dedicada-20261129/candidate/cobra-krediya-panel.js",
+    "sha256": "b4b4428a4d2e14ab93bbe7f1e7375aa21163b0983b08ccf820573860b9dc546f"
   }
 }

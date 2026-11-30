@@ -1,0 +1,7 @@
+{
+  "scenario": "rebuild",
+  "checks": 34,
+  "production_operations": 0,
+  "catalog_source_sha256": "ba0e6519304d4de920c356e5e4c833f94e8863008813c0ed2740ac88eb005c84",
+  "fixture_sql_sha256": "8658290232826c2b9c66fb76e5c85c9b75682d377a9d4c11b6980fbc631829db"
+}

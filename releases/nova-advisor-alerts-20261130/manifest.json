@@ -10,11 +10,11 @@
   },
   "candidate": {
     "creditek-clientes": {
-      "form.html": "71f7bf3eab92f9b7e5ca358addbe2a33660af4fab8e02ff419add7b4517cb266",
-      "index.mjs": "c534db415f4110a6f96458a2f6fa1c323629c5b62c188856eaa3b20d79b87c46"
+      "form.html": "2885e7b60ab32883d74fe9b802651090abccbf2dff4fbe92600cc759cb607044",
+      "index.mjs": "6b86e661ed5d5b06a14b10806ed84b617f8d9c94600137851caa9d1c4d7b20b0"
     },
     "creditek-nova": {
-      "index.mjs": "03c26dae16f9a5f1b31f211ee8a497884f7494b47d9818851ea6bbe2b3d8be02"
+      "index.mjs": "8e5f268e4e3c0e1ecbb5d21ed5547e9271025a220c6fbff40245cc624174644c"
     }
   }
 }

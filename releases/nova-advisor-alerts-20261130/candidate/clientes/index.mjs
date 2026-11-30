@@ -7338,6 +7338,17 @@ function commercialRegistrationProgress(progress,references=[]){
 
 // Read-only projection of the existing NOVA decision for the verified registration session.
 // Never returns personal data, references' identities, financial amounts or provider payloads.
+// Presentation only. This does not validate photos or change the saved decision.
+function novaPhotoTask(photo){
+ const type=photo?.type,labels={frente:'Foto del frente de la cédula',reverso:'Foto del reverso de la cédula',selfie:'Selfie sosteniendo la cédula'};
+ if(!Object.hasOwn(labels,type)||['auto_approved','andrea_approved'].includes(photo.status))return null;
+ const missing=photo.status==='missing',correct=photo.status==='needs_correction';
+ const messages={blur:'La imagen está borrosa. Limpia la cámara, apoya el celular y toma una foto nítida.',glare:'Los reflejos impiden leer el documento. Cambia el ángulo o la iluminación.',cropped:'El documento está cortado. Incluye sus cuatro esquinas.',dark:'La imagen está oscura. Busca mejor iluminación.',wrong_side:'La imagen corresponde a otra cara del documento. Revisa si se solicita frente o reverso.',no_document:'No se distingue la cédula. Fotografía el documento completo.',unreadable:'No se puede leer el documento. Acerca la cámara sin cortar la cédula.',selfie_incomplete:'Deben verse el rostro y la cédula sostenida en la misma foto.',document_mismatch:'El número leído no coincide con el registrado. Comprueba la cédula digitada y la foto del cliente.',name_mismatch:'El nombre leído no coincide con el escrito. Comprueba el nombre completo y la foto del cliente.',duplicate:'Esta imagen está repetida. Revisa el frente, el reverso y la selfie.',uncertain:'No se pudo comprobar esta imagen. Revisa la foto; si persiste, solicita revisión.'};
+ const known=[...new Set((Array.isArray(photo.issues)?photo.issues:[]).filter(x=>Object.hasOwn(messages,x)))];
+ const detail=missing?'Falta confirmar esta fotografía. Retoma la solicitud guardada y completa únicamente esta foto.':correct?(known.length?known.map(x=>messages[x]).join(' '):'Revisa esta fotografía: necesita una corrección.')+' Para corregirla, retoma la solicitud guardada con el mismo celular del cliente. Se conservan las demás fotos y validaciones.':photo.issues?.includes('service_error')?'NOVA no pudo terminar la revisión automática de esta foto. Creditek debe revisar el archivo recibido; la tienda conserva su solicitud.':'Esta fotografía está recibida y requiere revisión de Creditek. La tienda conserva los datos y las demás validaciones.';
+ return {kind:'photo',type,label:labels[type],owner:missing||correct?'Tienda':'Creditek',action:missing||correct?'correct_photo':null,detail};
+}
+
 function registrationProgress(row,now=Date.now()) {
  const waiting={schema:'nova-registration-progress-v1',state:'waiting',terminal:false,title:'En proceso',detail:'NOVA está comprobando las consultas, las fotos y las referencias.',pending:[],checks:[],updatedAt:null};
  if(!row)return waiting;
@@ -7355,7 +7366,7 @@ function registrationProgress(row,now=Date.now()) {
  for(const type of ['frente','reverso','selfie']){
   const photo=(Array.isArray(summary.photos)?summary.photos:[]).find(v=>v?.type===type);
   if(['auto_approved','andrea_approved'].includes(photo?.status))continue;
-  pending.push({kind:'photo',owner:(!photo||photo.status==='missing')?'Tienda':'Creditek',label:{frente:'Foto del frente',reverso:'Foto del reverso',selfie:'Selfie con cédula'}[type],action:'review',detail:(!photo||photo.status==='missing')?'Falta confirmar esta fotografía. Retoma la solicitud sin volver a registrarte.':'La fotografía requiere revisión. Se conserva el archivo recibido.'});
+  const task=novaPhotoTask(photo?{...photo,type}:{type,status:'missing'});if(task)pending.push(task);
  }
  const checks=['ALO','KREDIYA','PAYJOY'].map(platform=>{
   const p=(Array.isArray(summary.platforms)?summary.platforms:[]).find(v=>v?.platform===platform);

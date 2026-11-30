@@ -1,0 +1,23 @@
+ui=(root/'baseline/ui.html').read_text()
+ui=once(ui,"const $=id=>document.getElementById(id);let token=", "let detailEditDirty=false;\nconst $=id=>document.getElementById(id);let token=")
+ui=once(ui,"async function open(id){clearCommercialClosure();const d=await api({action:'detail',id});selected=id;detail=d.case||d;renderDetail(d);}","async function open(id,{discardConfirmed=false}={}){if(detailEditDirty&&!discardConfirmed&&!confirm('Hay datos sin guardar en el formulario. ¿Quieres descartarlos y abrir las acciones actualizadas?'))return false;clearCommercialClosure();const d=await api({action:'detail',id});selected=id;detail=d.case||d;renderDetail(d);return true;}")
+a=ui.index('function renderCaseNotice(previous,current){')
+b=ui.index('\nfunction renderList(',a)
+ui=ui[:a]+ui[b:]
+a=ui.index('function editingDetail(){')
+b=ui.index('</script>',a)
+ui=ui[:a]+(root/'staff-notices.js').read_text()+'\n'+ui[b:]
+ui=once(ui,"function renderDetail(d){const c=d.case||d,box=$('detail');","function renderDetail(d){detailEditDirty=false;const c=d.case||d,box=$('detail');")
+ui=once(ui,"function clearAlliedDetail(){\n selected=null;detail=null;","function clearAlliedDetail(){\n detailEditDirty=false;selected=null;detail=null;")
+ui=once(ui,"alliedLogin.show();token='';aura=null;actor=null;rows=[];selected=null;", "alliedLogin.show();detailEditDirty=false;token='';aura=null;actor=null;rows=[];selected=null;")
+ui=once(ui,"if(r.status===401)throw Error('Tu sesión venció. Vuelve a ingresar.');","if(r.status===401)throw Object.assign(Error('Tu sesión venció. Vuelve a ingresar.'),{status:401});")
+ui=once(ui,"if(r.status===403)throw Error('Tu usuario no tiene acceso a esta solicitud.');","if(r.status===403)throw Object.assign(Error('Tu usuario no tiene acceso a esta solicitud.'),{status:403});")
+ui=once(ui,"throw Error('No se pudo completar la acción. Actualiza la solicitud y revisa los pendientes.');","throw Object.assign(Error('No se pudo completar la acción. Actualiza la solicitud y revisa los pendientes.'),{status:r.status});")
+ui=once(ui,"()=>{const form=document.getElementById('reference-correction-'+p.type);if(form){form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector('input')?.focus();}else say('Actualiza la solicitud para cargar el formulario de cambio de referencia.');}","async()=>{if(document.getElementById('liveEditUpdate')||!document.getElementById('reference-correction-'+p.type)){if(!await refreshSelectedActions(selected))return;}const form=document.getElementById('reference-correction-'+p.type);if(form){form.scrollIntoView({behavior:'smooth',block:'center'});form.querySelector('input')?.focus();}else say('Esta corrección ya cambió. Consulta el siguiente paso actualizado.');}")
+(root/'candidate/ui.html').write_text(ui)
+nova=(root/'candidate/nova/index.mjs').read_text()
+var=(root/'ui-var.txt').read_text().strip()
+m=re.search(r'var '+var+r' = ("[^\n]+);',nova)
+if not m:raise RuntimeError('Embedded staff portal missing')
+nova=nova[:m.start(1)]+json.dumps(ui,ensure_ascii=True)+nova[m.end(1):]
+(root/'candidate/nova/index.mjs').write_text(nova)

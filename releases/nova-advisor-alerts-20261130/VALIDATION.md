@@ -1,6 +1,6 @@
 # NOVA advisor notices — 2026-11-30
 
-Status: 55 local tests passed; final Claude review APPROVED; production preflight passed; deployment pending.
+Status: PUBLISHED and verified in production. 55 local tests passed; final Claude review APPROVED; production preflight/postflight and exact HTTP artifact checks passed.
 
 The repair keeps document finalization and all original write authorization, OTP limits, financial decisions, consent rules, provider queries and reference mutation handlers unchanged. It adds clear corrective actions in the public follow-up and staff portal. The read-only follow-up is separately signed and fixed at eight hours per issuance; it is never accepted for writes. Only received/pending-synchronization responses can issue it, best-effort after original finalization.
 
@@ -27,3 +27,12 @@ Expired/failed public follow-up no longer conceals the advisor management route.
 Baseline code, bindings, settings, routes and cron schedules were captured from production. Preflight refuses concurrent changes. Postflight must verify exact candidate code and preserved configuration. Only creditek-nova and creditek-clientes are in scope. No KORA/AURA/Sofía Worker, database migration or browser connector is deployed.
 
 The production SQL function `kora_nova_reconcile` was read directly before publication: it selects eligible, non-revoked sources **without an existing outbox row** and invokes `kora_nova_finalize`. This covers cases whose original finalization never succeeded, as well as the existing every-five-minute delivery dispatcher. No SQL was executed other than catalog reads.
+
+## Published result
+
+- Product commit: `2dca5d88` on `fix/nova-advisor-alerts-release-20261130`, pushed before production. The release branch is based on current GitHub main and contains only this release; unrelated local canonical commits were not pushed.
+- creditek-nova: `60516e9c-da8c-43eb-b069-62f5a9e4dcfa` (100%).
+- creditek-clientes: `01675aaf-66c7-4fcb-b5f3-79e8324cd6d1` (100%).
+- Exact HTTP content hashes match the published public registration page and staff portal. Invalid fictional read/write credentials returned401 on the actual API configured in the form. The first negative check incorrectly targeted the registration host (404); the verification script was corrected to use the form's API host. No product change was required.
+- Code hashes and all bindings, settings, routes, schedules and subdomain settings match expected values. Canonical checkout remained untouched.
+- No customer action or outbound notification was executed as a test. Existing loaded pages require one normal reload to receive new JavaScript.

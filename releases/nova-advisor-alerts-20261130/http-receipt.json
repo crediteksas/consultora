@@ -1,0 +1,36 @@
+{
+  "checkedAt": "2026-11-30T23:57:27.330Z",
+  "status": "PASS",
+  "pages": [
+    {
+      "name": "public",
+      "url": "https://registro.crediteksas.com/nova/registro",
+      "status": 200,
+      "sha256": "1df74808a3199dc62bb67d821e95ebc11cc79859a971e31cb9a63e424c30ef5e",
+      "matchesCandidate": true,
+      "noStore": true
+    },
+    {
+      "name": "staff",
+      "url": "https://aura.crediteksas.com/creditek/agentes/nova-supervision.html",
+      "status": 200,
+      "sha256": "d99d55542ab853d5ba6fa8c5e9a84e4f38f5f33aefcedb73216c7d76f5884255",
+      "matchesCandidate": true,
+      "noStore": true
+    }
+  ],
+  "negativeAuthorization": [
+    {
+      "purpose": "tracking_session",
+      "status": 401,
+      "noStore": true,
+      "noCustomerTokenUsed": true
+    },
+    {
+      "purpose": "documentos_session",
+      "status": 401,
+      "noStore": true,
+      "noCustomerTokenUsed": true
+    }
+  ]
+}

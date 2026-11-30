@@ -9,7 +9,7 @@ const tables={
  liquidation_operations:'id,liquidation_id,plataforma,external_id,operation_at,establishment_name,cliente_documento,cliente_nombre,monto_credito',liquidations:'id,plataforma,fecha_corte,estado',
  financial_entries:'*',treasury_movements:'*',abonos_clientes_b2b_destino:'*',
  cobros_expected:'*',cobros_deposits:'*',cobros_allocations:'*',
- origenes:'codigo,nombre,tipo,activo',
+ origenes:'codigo,nombre,tipo,activo,aliases',
  creditos_historicos_plataforma:'id,plataforma,codigo_credito,fecha_credito,cliente_nombre,cliente_documento,monto_credito,estado,establecimiento,archivo_origen,pago_neto_historico,historico_inicial,pagado_antes_inicio,tipo_establecimiento,calculo_historico_estado,politica_historica_snapshot,datos_origen'
 };let report=null,raw=null,stamp='',busy=false;
 function disable(v){document.querySelectorAll('[data-export]').forEach(b=>b.disabled=v)}

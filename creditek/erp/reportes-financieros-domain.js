@@ -5,6 +5,7 @@ const cents=v=>{if(v===null||v===undefined||v==='')return null;const n=Number(v)
 const amount=v=>{const n=cents(v);return n===null?null:n/100};
 const date=v=>!v?'': /^\d{4}-\d{2}-\d{2}$/.test(v)?v:new Date(v).toLocaleDateString('en-CA',{timeZone:'America/Bogota'});
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const nameKey=v=>norm(v).replace(/[^a-z0-9]/g,'');
 const key=(p,c)=>norm(p)+'|'+String(c||'').trim();
 const paid=p=>['pagado','conciliado'].includes(p.estado||p.status);
 const inRange=(v,f,t)=>{const x=date(v);return !!x&&x>=f&&x<=t};
@@ -29,7 +30,7 @@ function build(d,from,to){
  const deposits=rows(d,'cobros_deposits').filter(a=>inRange(a.fecha,from,to)||relevantDep.has(a.id)).map(a=>{const applied=rows(d,'cobros_allocations').filter(x=>x.deposit_id===a.id&&x.estado==='activo').reduce((s,x)=>s+(cents(x.importe)||0),0)/100;return {ID:a.id,Plataforma:a.plataforma,Fecha:a.fecha,Estado:a.estado,Importe:amount(a.importe),'Aplicado todos los cortes':applied,'Sin aplicar':(cents(a.importe)-cents(applied))/100,Banco:a.banco||'No informado',Cuenta:a.cuenta_ultimos4||'No informada',Referencia:a.referencia,Soporte:a.soporte,Fuente:a.fuente_tipo,'Registro UTC':a.created_at,'En período por fecha':inRange(a.fecha,from,to)?'Sí':'No; vinculado a corte del período'}});
  const details=[],pending=[],excluded=[];
  const covered=new Set();
- for(const i of rows(d,'payment_items')) {const p=P.get(i.payment_order_id),o=O.get(i.operation_id);if(p&&paid(p)&&o)covered.add(key(o.plataforma,o.external_id));}
+ for(const i of rows(d,'payment_items')) {const p=P.get(i.payment_order_id),o=O.get(i.operation_id);if(p&&paid(p)&&p.payment_kind==='aliado'&&o)covered.add(key(o.plataforma,o.external_id));}
  const base=(source,id,when,who,value,evidence,extras={})=>({Fuente:source,ID:id,Fecha:date(when),...who,Valor:amount(value),Evidencia:evidence,...extras});
  for(const p of rows(d,'payment_orders')){
   if(!paid(p))continue;const when=p.fecha_pagada||p.cutoff_snapshot; if(when&&!inRange(when,from,to))continue;
@@ -47,7 +48,7 @@ function build(d,from,to){
   if(h.fecha_credito&&!inRange(h.fecha_credito,from,to))continue;
   const snap=h.politica_historica_snapshot||{},raw=h.datos_origen||{};
   const code=snap.origen_codigo||raw.origen_codigo||(typeof snap.origen_asociado==='string'?snap.origen_asociado:'');
-  const matches=origins.filter(o=>code?o.codigo===code:norm(o.nombre)===norm(h.establecimiento));const origin=matches.length===1?matches[0]:null;
+  const matches=origins.filter(o=>code?o.codigo===code:!!nameKey(h.establecimiento)&&[o.nombre,...(Array.isArray(o.aliases)?o.aliases.filter(a=>typeof a==='string'):[])].some(n=>nameKey(n)===nameKey(h.establecimiento)));const origin=matches.length===1?matches[0]:null;
   const bens=rows(d,'liquidation_beneficiaries').filter(b=>origin&&b.origen_codigo===origin.codigo&&b.activo);const b=bens.length===1?bens[0]:{};
   const r=base('creditos_historicos_plataforma',h.id,h.fecha_credito,{Tercero:b.nombre||'Tercero por identificar',Identificación:b.identificacion||'',Comercio:h.establecimiento,'Fuente identidad':b.id?'Ficha actual asociada; validar titular histórico':'Sin asociación inequívoca'},h.pago_neto_historico,'Histórico declarado por Gerencia; sin comprobante bancario',{'Crédito':h.codigo_credito,Plataforma:h.plataforma,'Fecha real pago':raw.fecha_real_pago||snap.fecha_pago_bancario||'No informada','Criterio fecha':'Fecha del crédito; no acredita fecha de giro',Archivo:h.archivo_origen,'Correo fuente':raw.gmail_message_id||'',Estado:h.estado,'Estado cálculo':h.calculo_historico_estado,'Liquidación fuente':raw.liquidacion_origen_id||''});
   let reason='';if(covered.has(key(h.plataforma,h.codigo_credito)))reason='Crédito ya vinculado a orden pagada; no duplicar';else if((h.tipo_establecimiento||origin?.tipo)==='propia')reason='Tienda propia; no presumir pago a tercero';else if(['anulado','cancelado','consulta'].includes(h.estado))reason='Estado requiere revisión; no presumir giro vigente';else if(!h.pagado_antes_inicio)reason='No está marcado pagado antes del inicio';

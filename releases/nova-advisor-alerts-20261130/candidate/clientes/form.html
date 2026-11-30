@@ -1746,7 +1746,7 @@ function createReceiptPoll({refresh,isVisible,setTimer=setTimeout,clearTimer=cle
 }
 
 let novaReceiptBusy=false;
-const novaReceiptPoll=createReceiptPoll({refresh:()=>consultarRecepcion({automatic:true}),isVisible:()=>!document.hidden&&navigator.onLine!==false&&document.getElementById('successScreen').classList.contains('show')});
+const novaReceiptPoll=createReceiptPoll({refresh:()=>consultarRecepcion({automatic:true}),isVisible:()=>Boolean(documentosSession)&&!document.hidden&&navigator.onLine!==false&&document.getElementById('successScreen').classList.contains('show')});
 document.addEventListener('visibilitychange',()=>{if(documentosSession&&novaReceiptPoll.state().pending&&!novaReceiptPoll.state().exhausted&&document.getElementById('successScreen').classList.contains('show')){const previous=document.getElementById('novaTracking');if(previous)previous.hidden=true;renderProgressRecovery('rechecking');}novaReceiptPoll.visibility();});
 window.addEventListener('online',()=>novaReceiptPoll.visibility());
 for(const event of ['pointerdown','keydown'])document.addEventListener(event,()=>novaReceiptPoll.activity(),{passive:true});
@@ -1762,14 +1762,14 @@ function renderRegistrationProgress(data){
  const recovery=document.getElementById('novaProgressRecovery');if(recovery)recovery.hidden=true;
  let section=document.getElementById('novaTracking');
  if(!section){section=document.createElement('section');section.id='novaTracking';section.className='nova-progress';section.setAttribute('aria-label','Estado de tu solicitud');document.getElementById('novaReceipt').after(section);}
- section.hidden=false;section.replaceChildren();
+ section.hidden=false;section.replaceChildren();section.setAttribute('role','status');section.setAttribute('aria-live','polite');
  const p=data?.progress,schema=p?.schema==='nova-registration-progress-v1',known=schema&&['authorized','rejected','review','correct','waiting','expired','delivered'].includes(p.state);
  const approved=known&&p.state==='authorized';setCommercialSuccess(approved);
  const title=document.createElement('h3'),detail=document.createElement('p'),list=document.createElement('ul');title.id='novaProgressTitle';title.setAttribute('aria-live','polite');
  title.textContent=known?p.title:'En proceso';detail.textContent=known?p.detail:'El registro ya llegó a NOVA. Estamos obteniendo el resultado y los pendientes; no vuelvas a registrarte.';
  section.dataset.state=known?p.state:'waiting';section.append(title,detail);if(approved){title.textContent='Puedes continuar';detail.textContent='¡Sigue vendiendo y ganando!';const icon=document.querySelector('#successScreen .check');if(icon)icon.textContent='✅';return true;}const icon=document.querySelector('#successScreen .check');if(icon)icon.textContent=known?({authorized:'✅',rejected:'⛔',correct:'⚠️',review:'🔎',waiting:'⏳',expired:'⚠️',delivered:'✅'}[p.state]):'⏳';
  if(known){
-  for(const item of (Array.isArray(p.pending)?p.pending:[]).filter(item=>!['Aló','Krediya','PayJoy'].includes(item.label))){const li=document.createElement('li'),label=document.createElement('strong'),text=document.createElement('p');label.textContent=item.label;text.textContent=item.detail;li.append(label,text);list.append(li);}
+  for(const item of (Array.isArray(p.pending)?p.pending:[]).filter(item=>!['Aló','Krediya','PayJoy'].includes(item.label))){const li=document.createElement('li'),label=document.createElement('strong'),text=document.createElement('p');label.textContent=item.label;text.textContent=item.detail;li.append(label,text);appendNovaPendingAction(item,li,data);list.append(li);}
   if(list.childElementCount)section.append(list);
 
  }
@@ -1783,22 +1783,77 @@ function renderRegistrationProgress(data){
  return known&&p.terminal===true;
 }
 
+// Page-memory only. A read token never replaces the document upload credential.
+let novaFollowup={document:null,token:null,readOnly:false,management:null,stale:[]};
+const NOVA_MANAGEMENT_BASE='https://aura.crediteksas.com/creditek/agentes/nova-supervision.html';
+function syncNovaFollowup(){
+ if(novaFollowup.document!==documentosSession)novaFollowup={document:documentosSession,token:null,readOnly:false,management:null,stale:[]};
+ return novaFollowup;
+}
+function safeNovaManagement(value){
+ try{const u=new URL(value);if(u.origin==='https://aura.crediteksas.com'&&u.pathname==='/creditek/agentes/nova-supervision.html'&&!u.hash&&[...u.searchParams.keys()].every(k=>k==='solicitud')&&u.searchParams.getAll('solicitud').length<=1&&(!u.searchParams.has('solicitud')||/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(u.searchParams.get('solicitud'))))return u.href;}catch{}
+ return null;
+}
+function rememberNovaFollowup(data,session){
+ if(session!==documentosSession)return;
+ const state=syncNovaFollowup();
+ if(typeof data.tracking_session==='string'&&data.tracking_session.length<=2048)state.token=data.tracking_session;
+ const url=safeNovaManagement(data.tracking_url);if(url)state.management=url;
+ if(data.progress_unavailable||data.progress?.schema!=='nova-registration-progress-v1')return;
+ const p=data.progress;
+ state.stale=p.terminal===true?[]:(Array.isArray(p.pending)?p.pending:[]).flatMap(item=>{
+  if(item.kind==='reference'&&item.action==='replace_reference'&&['family','personal'].includes(item.type))return ['Cambiar la referencia '+(item.type==='family'?'familiar':'personal')+'.'];
+  if(item.kind==='photo'&&['frente','reverso','selfie'].includes(item.type))return ['Revisar '+({frente:'la foto del frente',reverso:'la foto del reverso',selfie:'la selfie con cédula'}[item.type])+'.'];
+  return [];
+ });
+}
+async function fetchNovaFollowup(session){
+ const state=syncNovaFollowup();
+ const post=body=>fetch(API+'/api/registro/nova-estado',{signal:AbortSignal.timeout(15000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ // Keep idempotent finalization retries until the original write session expires.
+ let response=await post(state.readOnly&&state.token?{tracking_session:state.token}:{documentos_session:session});
+ if(response.status===401&&!state.readOnly&&state.token&&session===documentosSession){
+  await response.body?.cancel();
+  state.readOnly=true;
+  response=await post({tracking_session:state.token});
+ }
+ return response;
+}
+function novaManagementLink(text,url){
+ const link=document.createElement('a');link.className='nova-manage';link.textContent=text;link.href=safeNovaManagement(url)||NOVA_MANAGEMENT_BASE;link.target='_blank';link.rel='noopener noreferrer';return link;
+}
+function appendNovaPendingAction(item,container,data){
+ if(item.kind==='reference'&&item.action==='replace_reference'&&['family','personal'].includes(item.type))container.append(novaManagementLink('Cambiar referencia '+(item.type==='family'?'familiar':'personal'),data.tracking_url));
+ else if(item.kind==='photo'&&item.action==='correct_photo'){
+  const link=document.createElement('a');link.className='nova-manage';link.textContent='Retomar para revisar esta foto';link.href='https://registro.crediteksas.com/nova/registro-recuperar?t='+encodeURIComponent(enlaceToken||'');container.append(link);
+ }
+}
 function renderProgressRecovery(status){
+ const state=syncNovaFollowup(),denied=status==='access_denied';
+ if(denied){state.token=null;state.management=null;state.stale=[];}
  setCommercialSuccess(false);
- const title=document.querySelector('#successScreen h2');if(title)title.textContent=status==='auth_required'?'Retoma el seguimiento':status==='access_denied'?'Acceso pendiente de revisión':status==='rechecking'?'Comprobando estado':'Estado por actualizar';const icon=document.querySelector('#successScreen .check');if(icon)icon.textContent=status==='rechecking'?'⏳':'⚠️';
+ const tracking=document.getElementById('novaTracking');if(tracking){tracking.replaceChildren();tracking.hidden=true;}
+ const title=document.querySelector('#successScreen h2');if(title)title.textContent=denied?'Acceso pendiente de revisión':status==='rechecking'?'Comprobando estado':'Consulta el avance con tu tienda';
+ const icon=document.querySelector('#successScreen .check');if(icon)icon.textContent=status==='rechecking'?'⏳':'⚠️';
  let box=document.getElementById('novaProgressRecovery');
- if(!box){box=document.createElement('p');box.id='novaProgressRecovery';document.getElementById('novaReceipt').after(box);}
- box.replaceChildren();box.hidden=status!=='auth_required';
- if(status==='auth_required'){const link=document.createElement('a');link.textContent='Retomar solicitud guardada sin repetir datos ni fotos';link.href='https://registro.crediteksas.com/nova/registro-recuperar?t='+encodeURIComponent(enlaceToken||'');box.append(link);}
+ if(!box){box=document.createElement('section');box.id='novaProgressRecovery';document.getElementById('novaReceipt').after(box);}
+ box.replaceChildren();box.hidden=status==='rechecking';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
+ if(!denied&&state.stale.length){const heading=document.createElement('strong'),list=document.createElement('ul');heading.textContent='Últimos pendientes conocidos · sin actualizar';for(const task of state.stale){const li=document.createElement('li');li.textContent=task;list.append(li);}box.append(heading,list);}
+ const help=document.createElement('p');help.textContent=denied?'El equipo Creditek debe revisar el acceso. La solicitud se conserva.':'El asesor puede consultar el resultado actual y gestionar las correcciones con su acceso de tienda. La solicitud se conserva.';
+ box.append(help,novaManagementLink('Asesor: abrir gestión y corregir',denied?NOVA_MANAGEMENT_BASE:state.management));
+ if(status==='auth_required'){
+  const note=document.createElement('p'),link=document.createElement('a');note.textContent='Cliente: para recuperar el seguimiento o corregir fotos, verifica el mismo celular. Se conservan los datos y las fotos.';link.textContent='Retomar solicitud guardada';link.href='https://registro.crediteksas.com/nova/registro-recuperar?t='+encodeURIComponent(enlaceToken||'');box.append(note,link);
+ }
 }
 
 async function consultarRecepcion(options={}) {
-  if(novaReceiptBusy||!novaReceiptPoll.before({manual:options?.automatic!==true}))return;novaReceiptBusy=true;
+  if(novaReceiptBusy||!documentosSession||!novaReceiptPoll.before({manual:options?.automatic!==true}))return;novaReceiptBusy=true;syncNovaFollowup();const activeSession=documentosSession;
   const label = document.getElementById('novaReceipt');
   const button = document.getElementById('refreshReceipt');
   button.style.display='block'; button.disabled=true;let receiptStatus='temporarily_unavailable',retryAfterMs=0;const priorText=button.textContent;button.textContent='Actualizando estado…';
   try {
-    const r = await fetch(API+'/api/registro/nova-estado',{signal:AbortSignal.timeout(15000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({documentos_session:documentosSession})});
+    const r = await fetchNovaFollowup(activeSession);
+    if(activeSession!==documentosSession)return;
     retryAfterMs=receiptRetryAfter(r.headers.get('Retry-After'));
     if(r.status===401){receiptStatus='auth_required';throw Error('auth_required');}
     if(r.status===403||r.status===404){receiptStatus='access_denied';throw Error('access_denied');}
@@ -1811,6 +1866,7 @@ async function consultarRecepcion(options={}) {
       if(r.status===403||r.status===404){receiptStatus='access_denied';throw Error('access_denied');}
       if(r.status>=400||r.ok)receiptStatus='request_error';throw Error('unavailable');
     }
+    rememberNovaFollowup(data,activeSession);
     receiptStatus=data.nova_status;if(receiptStatus!=='received_by_nova')setCommercialSuccess(false);
     if(data.progress_unavailable===true){receiptStatus='temporarily_unavailable';throw Error('progress_unavailable');}
     const messages={received_by_nova:'Tu registro está completo y recibido en NOVA. Consulta el resultado y los pendientes aquí, sin iniciar otra solicitud.',pending_sync:'Documentos confirmados. Estamos comprobando automáticamente la recepción en NOVA. Conservamos tu registro.',pending_documents:'Tu solicitud está guardada, pero faltan fotografías por confirmar. Reintenta solo las fotos pendientes.',review_required:'Tu solicitud necesita revisión del equipo. Conservamos el registro; consulta el seguimiento con tu asesor.',legacy_authorization_required:'Tu registro y fotografías están guardados. Falta completar la autorización específica para NOVA; solicita ayuda a tu asesor.'};
@@ -1821,7 +1877,7 @@ async function consultarRecepcion(options={}) {
       void discardNovaDraft().catch(()=>{});
       const terminal=renderRegistrationProgress(data);if(terminal)receiptStatus='complete';const invitations=document.getElementById('referenceInvitations');if(data.progress?.schema==='nova-registration-progress-v1'){if(invitations)invitations.hidden=true;}else await cargarInvitaciones();
     }
-  } catch {const existing=document.getElementById('novaTracking');if(existing){existing.hidden=true;}renderProgressRecovery(receiptStatus);label.textContent=receiptStatus==='auth_required'?'La sesión de seguimiento venció. Retoma la solicitud guardada verificando el mismo celular.':receiptStatus==='access_denied'?'El acceso a esta solicitud no está disponible. El equipo de Creditek debe revisarlo; no vuelvas a registrar al cliente.':receiptStatus==='request_error'?'No pudimos comprobar esta solicitud. El equipo de Creditek debe revisar el acceso; conservamos tus datos y fotos.':'No pudimos actualizar el estado en este momento. Conservamos tu registro y volveremos a comprobarlo automáticamente.';}
+  } catch {if(activeSession!==documentosSession)return;const existing=document.getElementById('novaTracking');if(existing){existing.hidden=true;}renderProgressRecovery(receiptStatus);label.textContent=receiptStatus==='auth_required'?'Venció el acceso de esta pestaña al seguimiento. La solicitud está guardada. El asesor puede consultar el estado actual y gestionar las correcciones desde su acceso de tienda.':receiptStatus==='access_denied'?'El acceso a esta solicitud no está disponible. El equipo de Creditek debe revisarlo; no vuelvas a registrar al cliente.':receiptStatus==='request_error'?'No pudimos comprobar esta solicitud. El equipo de Creditek debe revisar el acceso; conservamos tus datos y fotos.':'No pudimos actualizar el estado en este momento. Conservamos tu registro y volveremos a comprobarlo automáticamente.';}
   finally {button.disabled=false;button.textContent='Actualizar estado de mi solicitud';novaReceiptBusy=false;novaReceiptPoll.after(receiptStatus,{retryAfterMs});}
 }
 

@@ -10,6 +10,27 @@ const key=(p,c)=>norm(p)+'|'+String(c||'').trim();
 const paid=p=>['pagado','conciliado'].includes(p.estado||p.status);
 const inRange=(v,f,t)=>{const x=date(v);return !!x&&x>=f&&x<=t};
 const sum=(rs,k)=>rs.reduce((s,r)=>s+(cents(r[k])||0),0)/100;
+// Resolve only a unique named destination from this credit's preserved source sheets.
+// These are historical instructions, not evidence of a bank payment.
+function sourceHistoricalParty(h){
+ const candidates=[];
+ for(const reconstruction of h.datos_origen?.reconstrucciones_correo_2026||[]){
+  for(const sheet of reconstruction.hojas_de_giro_originales||[]){
+   let columns=null;
+   for(const row of sheet.rows||[]){
+    const column=label=>Object.keys(row).find(k=>nameKey(row[k])===label);
+    const store=column('tienda'),holder=column('nombredeaquiengiramos'),document=column('cedula');
+    if(store&&holder&&document){columns={store,holder,document,bank:column('banco'),account:column('ctaahorros')};continue;}
+    if(!columns||!nameKey(h.establecimiento)||nameKey(row[columns.store])!==nameKey(h.establecimiento))continue;
+    const name=String(row[columns.holder]||'').trim(),doc=String(row[columns.document]||'').trim().replace(/\.0$/, '');
+    if(!name||!/^\d{5,15}$/.test(doc))continue;
+    candidates.push({Tercero:name,Identificación:doc,Banco:row[columns.bank]||'',Cuenta:String(row[columns.account]||'').trim().replace(/\.0$/, ''),'Fuente identidad':'Hoja de giro histórica; no acredita pago bancario','Archivo identidad':sheet.file||'','Correo identidad':sheet.mail||''});
+   }
+  }
+ }
+ const unique=new Map(candidates.map(p=>[JSON.stringify([nameKey(p.Tercero),p.Identificación,p.Cuenta]),p]));
+ return unique.size===1?[...unique.values()][0]:null;
+}
 function build(d,from,to){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)throw Error('Revisa el período');
  const P=index(d,'payment_orders'),B=index(d,'liquidation_beneficiaries'),V=index(d,'proveedores'),F=index(d,'financial_entries'),T=index(d,'treasury_movements'),A=index(d,'banco_creditek_cuentas'),D=index(d,'cobros_deposits'),S=index(d,'banco_creditek_pagos_proveedor'),O=index(d,'liquidation_operations'),L=index(d,'liquidations'),AB=index(d,'abonos_clientes_b2b_destino'),M=index(d,'banco_creditek_movimientos');
@@ -48,9 +69,12 @@ function build(d,from,to){
   if(h.fecha_credito&&!inRange(h.fecha_credito,from,to))continue;
   const snap=h.politica_historica_snapshot||{},raw=h.datos_origen||{};
   const code=snap.origen_codigo||raw.origen_codigo||(typeof snap.origen_asociado==='string'?snap.origen_asociado:'');
-  const matches=origins.filter(o=>code?o.codigo===code:!!nameKey(h.establecimiento)&&[o.nombre,...(Array.isArray(o.aliases)?o.aliases.filter(a=>typeof a==='string'):[])].some(n=>nameKey(n)===nameKey(h.establecimiento)));const origin=matches.length===1?matches[0]:null;
+  const matches=origins.filter(o=>code?o.codigo===code:!!nameKey(h.establecimiento)&&[o.nombre,...(Array.isArray(o.aliases)?o.aliases.filter(a=>typeof a==='string'):[])].some(n=>nameKey(n)===nameKey(h.establecimiento)));
+  const operationOrigins=[...new Set(rows(d,'liquidation_operations').filter(o=>norm(h.plataforma)&&norm(o.plataforma)===norm(h.plataforma)&&nameKey(h.establecimiento)&&nameKey(o.establishment_name)===nameKey(h.establecimiento)).map(o=>o.origen_codigo||''))];
+  const origin=matches.length===1?matches[0]:!code&&!matches.length&&operationOrigins.length===1&&operationOrigins[0]?origins.find(o=>o.codigo===operationOrigins[0]):null;
   const bens=rows(d,'liquidation_beneficiaries').filter(b=>origin&&b.origen_codigo===origin.codigo&&b.activo);const b=bens.length===1?bens[0]:{};
-  const r=base('creditos_historicos_plataforma',h.id,h.fecha_credito,{Tercero:b.nombre||'Tercero por identificar',Identificación:b.identificacion||'',Comercio:h.establecimiento,'Fuente identidad':b.id?'Ficha actual asociada; validar titular histórico':'Sin asociación inequívoca'},h.pago_neto_historico,'Histórico declarado por Gerencia; sin comprobante bancario',{'Crédito':h.codigo_credito,Plataforma:h.plataforma,'Fecha real pago':raw.fecha_real_pago||snap.fecha_pago_bancario||'No informada','Criterio fecha':'Fecha del crédito; no acredita fecha de giro',Archivo:h.archivo_origen,'Correo fuente':raw.gmail_message_id||'',Estado:h.estado,'Estado cálculo':h.calculo_historico_estado,'Liquidación fuente':raw.liquidacion_origen_id||''});
+  const identity=!b.id?sourceHistoricalParty(h):null;
+  const r=base('creditos_historicos_plataforma',h.id,h.fecha_credito,{Tercero:b.nombre||'Tercero por identificar',Identificación:b.identificacion||'',Comercio:h.establecimiento,'Fuente identidad':b.id?'Ficha actual asociada; validar titular histórico':'Sin asociación inequívoca',...(identity||{})},h.pago_neto_historico,'Histórico declarado por Gerencia; sin comprobante bancario',{'Crédito':h.codigo_credito,Plataforma:h.plataforma,'Fecha real pago':raw.fecha_real_pago||snap.fecha_pago_bancario||'No informada','Criterio fecha':'Fecha del crédito; no acredita fecha de giro',Archivo:h.archivo_origen,'Correo fuente':raw.gmail_message_id||'',Estado:h.estado,'Estado cálculo':h.calculo_historico_estado,'Liquidación fuente':raw.liquidacion_origen_id||''});
   let reason='';if(covered.has(key(h.plataforma,h.codigo_credito)))reason='Crédito ya vinculado a orden pagada; no duplicar';else if((h.tipo_establecimiento||origin?.tipo)==='propia')reason='Tienda propia; no presumir pago a tercero';else if(['anulado','cancelado','consulta'].includes(h.estado))reason='Estado requiere revisión; no presumir giro vigente';else if(!h.pagado_antes_inicio)reason='No está marcado pagado antes del inicio';
   if(reason)excluded.push({...r,Motivo:reason});else pending.push(r);
  }

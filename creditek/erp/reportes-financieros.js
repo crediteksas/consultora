@@ -6,7 +6,7 @@ const tables={
  proveedores:'id,nombre,nit',facturas_proveedor:'id,proveedor_id,numero,fecha,saldo',
  payment_orders:'*',payment_items:'*',liquidation_beneficiaries:'id,nombre,identificacion,origen_codigo,activo',
  payment_dispatch_items:'id,dispatch_id,snapshot',payment_dispatches:'id,consecutive',
- liquidation_operations:'id,liquidation_id,plataforma,external_id,operation_at,establishment_name,cliente_documento,cliente_nombre,monto_credito',liquidations:'id,plataforma,fecha_corte,estado',
+ liquidation_operations:'id,liquidation_id,plataforma,external_id,operation_at,establishment_name,origen_codigo,cliente_documento,cliente_nombre,monto_credito',liquidations:'id,plataforma,fecha_corte,estado',
  financial_entries:'*',treasury_movements:'*',abonos_clientes_b2b_destino:'*',
  cobros_expected:'*',cobros_deposits:'*',cobros_allocations:'*',
  origenes:'codigo,nombre,tipo,activo,aliases',

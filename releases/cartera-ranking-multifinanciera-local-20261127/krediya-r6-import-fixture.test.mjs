@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import{createRequire}from'node:module';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
@@ -130,7 +130,7 @@ for(const scenario of ['upgrade','rebuild'])test(`la transición y el importador
    ${ordinaryCoverage}
    revoke execute on function kora_private.cobra_cobertura_calcular() from public;
   `);
-  const catalogQuery=readFileSync(new URL('../../scripts/supabase-compat/catalog-query.sql',import.meta.url),'utf8');
+  const catalogQuery=require('./krediya-catalog-query.cjs').sql;
   const catalogBefore=await value(db,catalogQuery);
   const old=await value(db,'select fingerprint from kora_private.cartera_contract');
   const before=await value(db,'select kora_private.cartera_catalog_fingerprint()');

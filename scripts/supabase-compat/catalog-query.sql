@@ -16,7 +16,7 @@ SELECT jsonb_build_object(
     'session_schema_privilege',case when to_regrole('kora_cartera_session') is null then null else exists(select 1 from pg_namespace where nspname in('auth','kora_private','kora_cartera_policy','storage','realtime') and (has_schema_privilege('kora_cartera_session',oid,'USAGE') or has_schema_privilege('kora_cartera_session',oid,'CREATE'))) end,
     'session_settings',(select setconfig from pg_db_role_setting where setrole=to_regrole('kora_cartera_session') and setdatabase=0),
     'session_memberships',(select coalesce(jsonb_agg(jsonb_build_object('role',pg_get_userbyid(roleid),'member',pg_get_userbyid(member),'grantor',pg_get_userbyid(grantor),'bootstrap_grantor',grantor=10,'admin',admin_option,'inherit',inherit_option,'set',set_option) order by roleid,member,grantor),'[]') from pg_auth_members where roleid=to_regrole('kora_cartera_session') or member=to_regrole('kora_cartera_session')),
-    'rpc_returns',(select coalesce(jsonb_agg(jsonb_build_object('name',p.proname,'returns',format_type(p.prorettype,null),'set',p.proretset) order by p.proname),'[]') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in('cartera_operador_inicio','cartera_operador_datos','cartera_operador_guardar_gestion','cartera_operador_solicitar_provision','cartera_operador_krediya_leer','cartera_operador_krediya_importar','cartera_operador_krediya_gestion')),
+    'rpc_returns',(select coalesce(jsonb_agg(jsonb_build_object('name',p.proname,'returns',format_type(p.prorettype,null),'set',p.proretset) order by p.proname),'[]') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in('cartera_operador_inicio','cartera_operador_datos','cartera_operador_guardar_gestion','cartera_operador_solicitar_provision')),
 
     'tables',(select coalesce(jsonb_agg(jsonb_build_object('schema',n.nspname,'name',c.relname,'kind',c.relkind,'rls',c.relrowsecurity,'safe_message_partition',(c.relispartition and c.relkind in('r','p') and n.nspname='realtime'
  and c.oid in(select relid from pg_catalog.pg_partition_tree(to_regclass('realtime.messages')) where level>0)
@@ -35,14 +35,7 @@ SELECT jsonb_build_object(
         'using_md5',md5(pg_get_expr(p.polqual,p.polrelid)),'check_md5',md5(pg_get_expr(p.polwithcheck,p.polrelid)))
         from pg_policy p where p.polrelid=c.oid and p.polname='cartera_dedicated_deny')) order by n.nspname,c.relname),'[]')
       from pg_class c join pg_namespace n on n.oid=c.relnamespace where(n.nspname='public' and c.relkind in('r','p'))or(n.nspname in('storage','realtime') and c.relkind in('r','p','v','m','f'))),
-    'publications',(select coalesce(jsonb_agg(jsonb_build_object(
-     'publication',p.pubname,'schema',p.schemaname,'table',p.tablename,'all_tables',q.puballtables,
-     'session_select',pg_catalog.has_any_column_privilege('kora_cartera_session',c.oid,'SELECT'),
-     'operator_select',pg_catalog.has_any_column_privilege('kora_cartera_operator',c.oid,'SELECT')
-     ) order by p.pubname,p.schemaname,p.tablename),'[]')
-     from pg_catalog.pg_publication_tables p join pg_catalog.pg_publication q on q.pubname=p.pubname
-     left join pg_catalog.pg_namespace n on n.nspname=p.schemaname
-     left join pg_catalog.pg_class c on c.relnamespace=n.oid and c.relname=p.tablename)),
+    'publications',(select coalesce(jsonb_agg(jsonb_build_object('publication',pubname,'schema',schemaname,'table',tablename) order by pubname,schemaname,tablename),'[]') from pg_publication_tables)),
 
   'schema_grants',(
     SELECT coalesce(jsonb_agg(jsonb_build_object(

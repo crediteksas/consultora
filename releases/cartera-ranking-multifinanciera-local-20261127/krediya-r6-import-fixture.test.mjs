@@ -1,6 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';import{createRequire}from'node:module';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
+import {fullSetup as priorSetup} from '../cartera-access-20261126/compatibility-session-role/full-fixture.mjs';
+import {read as readPriorMigration} from '../cartera-access-20261126/compatibility-session-role/core-fixture.mjs';
+import {checkPermissionContract} from '../../scripts/supabase-compat/check-permission-contract.mjs';
 import{fullSetup,asActor,enableFictional,value,operator,manager}from'../cartera-access-20261126/compatibility-session-role/r6-fixture.mjs';
 const require=createRequire(import.meta.url),{sql}=require('./krediya-r6-import-fixture.cjs');
 // Synthetic, from rolled-back fixture; not an authorization or production seal.
@@ -103,10 +108,15 @@ test('el cliente dedicado exige habilitación explícita, limita la lectura y co
  assert.deepEqual(calls,['cartera_operador_krediya_leer']);
 });
 
-test('la transición y el importador se instalan juntos con Cartera desactivada',async()=>{
- const {db}=await fullSetup();
+for(const scenario of ['upgrade','rebuild'])test(`la transición y el importador se instalan juntos con Cartera desactivada (${scenario})`,async()=>{
+ const {db}=await priorSetup({install:false,bothOrigins:scenario==='upgrade'});
  try{
   const {render,postflight}=require('./render-krediya-dedicated-migration.cjs');
+  const priorMigration=readPriorMigration('candidate/scope-full.sql');
+  const grant='grant kora_cartera_session to authenticator with admin false,inherit false,set true;';
+  assert.equal(priorMigration.split(grant).length,2);
+  // The local superuser needs the explicit membership that Supabase grants on creation.
+  await db.exec(priorMigration.replace(grant,'grant kora_cartera_session to postgres with admin true,inherit false,set false;\n'+grant));
   const {original:ordinaryCoverage}=require('./krediya-dedicated-coverage.cjs');
   await db.exec(`
    alter table public.aliados_reversiones add column if not exists original_operation_id uuid;
@@ -114,9 +124,6 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
    create table kora_private.cobra_cobertura_historica(id uuid primary key,credit_id text,cohort_month date,kind text,
     amount_pesos bigint,effective_date date,recorded_at timestamptz,source_name text,source_row int,source_note text);
    create table kora_private.cobra_cobertura_correcciones(target_id uuid);
-   alter table kora_private.cobra_cobertura_autorizados owner to fictional_installer;
-   alter table kora_private.cobra_cobertura_historica owner to fictional_installer;
-   alter table kora_private.cobra_cobertura_correcciones owner to fictional_installer;
    insert into kora_private.cobra_cobertura_historica values(
     '40000000-0000-4000-8000-000000000001','fiction001','2026-10-01','installments',
     12500,'2026-11-27',now(),'ficticio.xlsx',1,'detalle de prueba');
@@ -137,7 +144,6 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
    .replace(/(where oid='kora_private\.cartera_assert_ready\(\)'::regprocedure\) is distinct from ')[a-f0-9]{32}/,(_match,prefix)=>prefix+definitions.readiness);
   const refs={recordedFingerprint:old,beforeFingerprint:before,afterFingerprint:'a'.repeat(64)};
   const draft=forFixture(render(refs));
-  await db.exec('set session authorization fictional_installer;');
   await db.exec(draft.slice(0,draft.indexOf(postflight)));
   const after=await value(db,'select kora_private.cartera_catalog_fingerprint()');
   await db.exec('rollback;');
@@ -146,7 +152,8 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   await db.exec('rollback;');
   assert.equal(await value(db,'select kora_private.cartera_catalog_fingerprint()'),before);
   assert.equal(await value(db,"select to_regprocedure('public.cartera_operador_krediya_importar(uuid,text,date,date,text,jsonb)') is null"),true);
-  await db.exec(forFixture(render({...refs,afterFingerprint:after})));
+  const fixtureSql=forFixture(render({...refs,afterFingerprint:after}));
+  await db.exec(fixtureSql);
 
   assert.equal(await value(db,'select enabled from kora_private.cartera_contract'),false);
   assert.equal(await value(db,'select fingerprint from kora_private.cartera_contract'),after);
@@ -190,6 +197,47 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
     ['kora_cartera_session','EXECUTE',false]
    ]);
   }
+  const reviewed=[...addedRelations,...addedFunctions.map(f=>({...f,kind:'function'})),
+   ...changed.map(key=>({...current.get(key),kind:'function'}))];
+  const newTables=new Set(addedRelations.filter(r=>r.kind==='r').map(r=>r.name));
+  const addedEntries=kind=>{
+   const isNew=x=>x.schema==='kora_private'&&newTables.has(x.table);
+   assert.deepEqual(catalogAfter[kind].filter(x=>!isNew(x)),catalogBefore[kind]);
+   return catalogAfter[kind].filter(isNew);
+  };
+  const policies=addedEntries('policies');
+  assert.deepEqual(policies.map(x=>x.name).sort(),[
+   'cartera_krediya_cut_allow','cartera_krediya_cut_bound','cartera_krediya_cut_insert','cartera_krediya_cut_insert_bound',
+   'cartera_krediya_receipt_allow','cartera_krediya_receipt_bound','cartera_krediya_retired_read',
+   'cartera_krediya_row_allow','cartera_krediya_row_bound','cartera_krediya_row_insert','cartera_krediya_row_insert_bound'
+  ]);
+  for(const policy of policies){
+   assert.deepEqual(policy.roles,['kora_cartera_operator']);
+   assert.equal(policy.permissive,!policy.name.endsWith('_bound'));
+   if(policy.name.includes('_insert'))assert.equal(policy.command,'a');
+   else if(policy.name.includes('_receipt'))assert.equal(policy.command,'*');
+   else assert.equal(policy.command,'r');
+  }
+  const triggers=addedEntries('triggers');
+  assert.deepEqual(triggers.map(x=>x.name).sort(),[
+   'cartera_krediya_events_immutable','cartera_krediya_events_no_truncate',
+   ...['cut','receipt','retired','row'].flatMap(k=>['immutable','no_truncate'].map(suffix=>'krediya_'+k+'_'+suffix))
+  ]);
+  assert.ok(triggers.every(x=>x.enabled==='O'&&x.function_schema==='kora_private'&&x.function_name==='cartera_krediya_independent_immutable'));
+  const stable=value=>JSON.stringify(value,(_,part)=>part&&typeof part==='object'&&!Array.isArray(part)
+   ?Object.fromEntries(Object.entries(part).sort(([a],[b])=>a.localeCompare(b))):part);
+  const contract={schema_version:1,project:'kora',
+   allow_catalog_changes:{policies:stable(catalogAfter.policies),triggers:stable(catalogAfter.triggers)},
+   objects:reviewed.map(object=>({
+    ...object,grants:object.grants.filter(grant=>grant.grantee!==object.owner),
+    column_acls:Object.fromEntries((object.columns||[]).filter(column=>column.acl).map(column=>[column.name,column.acl])),
+    justification:'Dedicated KrediYA migration with a fixed inventory and scoped execution.',
+    isolation_test:'tests/security/supabase-compatibility-cartera-catalog-transition.test.mjs'
+   }))};
+  const created=reviewed.map(({schema,name,identity,kind})=>({schema,name,identity,kind}));
+  const evidence=checkPermissionContract({before:catalogBefore,after:catalogAfter,contract,created});
+  assert.deepEqual(evidence.errors,[]);
+  assert.equal(evidence.ok,true);
   await enableFictional(db);
   const financialState=()=>db.query(`select
    (select jsonb_agg(to_jsonb(x) order by x.id) from public.liquidation_operations x) as liquidations,
@@ -256,6 +304,13 @@ test('la transición y el importador se instalan juntos con Cartera desactivada'
   assert.equal(history.items[0].note,'Prueba ficticia');
   await db.exec('set session authorization postgres;reset role;');
   assert.deepEqual(await financialState(),financialBefore);
+  const output=process.env.KORA_KREDIYA_FICTIONAL_EVIDENCE_DIR;
+  if(output){
+   const data={scope:'fictional PostgreSQL only',scenario,production_operations:0,
+    fixture_sql_sha256:createHash('sha256').update(fixtureSql).digest('hex'),permission_check:evidence,
+    before:catalogBefore,after:catalogAfter,contract,created};
+   writeFileSync(path.join(output,scenario+'.json'),JSON.stringify(data,null,2)+'\n',{flag:'wx',mode:0o600});
+  }
  }finally{
   await db.close();
  }

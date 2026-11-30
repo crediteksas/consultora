@@ -133,6 +133,15 @@ for(const scenario of ['upgrade','rebuild'])test(`la transición y el importador
   const catalogQuery=require('./krediya-catalog-query.cjs').sql;
   const catalogBefore=await value(db,catalogQuery);
   const old=await value(db,'select fingerprint from kora_private.cartera_contract');
+  const projection=require('./project-krediya-dedicated-release.cjs');
+  async function capturePreimage(){
+   const priorPath=await value(db,'show search_path');
+   await db.exec("set search_path=pg_catalog;");
+   try{return await value(db,projection.captureSql);}
+   finally{await db.query("select set_config('search_path',$1,false)",[priorPath]);}
+  }
+  const roleNames=await value(db,'select jsonb_object_agg(oid,rolname) from pg_catalog.pg_roles');
+  const beforeImage=await capturePreimage();
   const before=await value(db,'select kora_private.cartera_catalog_fingerprint()');
   const definitions=(await db.query(`select
     md5(pg_get_functiondef('public.kora_confirmacion_deuda_pre_request()'::regprocedure)) as entry,
@@ -146,7 +155,16 @@ for(const scenario of ['upgrade','rebuild'])test(`la transición y el importador
   const draft=forFixture(render(refs));
   await db.exec(draft.slice(0,draft.indexOf(postflight)));
   const after=await value(db,'select kora_private.cartera_catalog_fingerprint()');
+  const afterImage=await capturePreimage();
   await db.exec('rollback;');
+  const localModel=projection.delta({before:beforeImage,after:afterImage,roleNames,
+   fixtureGuards:{entry:'9bed256af7305c4752bdde1a865bcb6e',debt:'a8aad0e67f70551625e9ede1937b92cd'}});
+  const projectionSql=projection.renderProjection(localModel);
+  const statement=projectionSql.slice(projectionSql.indexOf(' with base'),projectionSql.indexOf(' rollback;'));
+  await db.exec('begin read only;set local search_path=pg_catalog;');
+  const projected=(await db.query(statement)).rows[0];
+  await db.exec('rollback;');
+  assert.deepEqual(projected,{unmatched_functions:[],hits:0,algorithm_matches:true,projected_fingerprint:after});
   assert.notEqual(after,before);
   await assert.rejects(db.exec(draft),/cartera_transition_after_catalog_mismatch/);
   await db.exec('rollback;');
@@ -324,6 +342,8 @@ for(const scenario of ['upgrade','rebuild'])test(`la transición y el importador
     fixture_sql_sha256:createHash('sha256').update(fixtureSql).digest('hex'),permission_check:evidence,
     before:catalogBefore,after:catalogAfter,contract,created};
    writeFileSync(path.join(output,scenario+'.json'),JSON.stringify(data,null,2)+'\n',{flag:'wx',mode:0o600});
+   const model=projection.delta({before:beforeImage,after:afterImage,roleNames,fixtureGuards:definitions});
+   writeFileSync(path.join(output,scenario+'-projection.sql'),projection.renderProjection(model),{flag:'wx',mode:0o600});
   }
  }finally{
   await db.close();

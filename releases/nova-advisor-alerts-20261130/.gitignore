@@ -1,0 +1,6 @@
+claude-final-payload*.txt
+claude-final-review*.txt
+*.log
+dry-*/
+*-preview.html
+*-script-*.mjs

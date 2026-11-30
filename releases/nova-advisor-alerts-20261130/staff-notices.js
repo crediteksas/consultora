@@ -1,3 +1,8 @@
+function clearExpiredAdvisorView(){
+ if(actor?.allied){clearAlliedSession();return;}
+ listGeneration++;clearCommercialClosure();clearAlliedDetail();actor=null;rows=[];token='';aura=null;
+ $('cases').replaceChildren();$('workspace').hidden=true;$('login').hidden=false;alliedLogin?.hide();
+}
 function markDetailEditing(event){if(['INPUT','TEXTAREA','SELECT'].includes(event.target?.tagName))detailEditDirty=true;}
 $('detail').addEventListener('input',markDetailEditing);
 $('detail').addEventListener('change',markDetailEditing);
@@ -15,7 +20,7 @@ function renderCaseNotice(previous,current){
 function editingDetail(){return detailEditDirty||$('photo').open;}
 async function refreshSelectedActions(id=selected){
  if(!actor||selected!==id)return false;
- if(detailEditDirty&&!confirm('NOVA tiene acciones actualizadas. Al abrirlas se descartará únicamente lo que aún no hayas guardado en este formulario. ¿Quieres continuar?'))return false;
+ if(editingDetail()&&!confirm('NOVA tiene acciones actualizadas. Al abrirlas se descartará únicamente lo que aún no hayas guardado en este formulario. ¿Quieres continuar?'))return false;
  return await open(id,{discardConfirmed:true});
 }
 function showLiveEditUpdate(data,id){
@@ -47,8 +52,8 @@ async function refreshLiveProgress(){
   if(revisionChanged){await load();if(actor&&selected===id&&!busy&&!editingDetail())await open(id);}
   else if(workflowChanged&&!$('liveWorkflow')?.contains(document.activeElement)){renderWorkflow($('detail'),d);detail={...detail,workflow:d.workflow};}
  }catch(error){
-  if(error.status===401){clearAlliedSession();say('Tu sesión de tienda venció. Ingresa de nuevo para ver el resultado actual. La solicitud está guardada.');}
-  else if(error.status===403){clearAlliedDetail();try{await load();if(actor?.allied&&id&&!selected)await showAlliedClosingReceipt(id);}catch{clearAlliedSession();}}
+  if(error.status===401){clearExpiredAdvisorView();say('Tu sesión venció. Ingresa de nuevo para ver el resultado actual. La solicitud está guardada.');}
+  else if(error.status===403){clearAlliedDetail();try{await load();if(actor?.allied&&id&&!selected)await showAlliedClosingReceipt(id);}catch{clearExpiredAdvisorView();}}
   else say('No pudimos actualizar el estado en este momento. Conservamos lo que estás escribiendo. Volveremos a comprobarlo automáticamente.');
  }finally{refreshingProgress=false;}
 }

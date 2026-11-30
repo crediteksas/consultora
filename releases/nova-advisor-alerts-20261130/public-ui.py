@@ -15,3 +15,10 @@ form=once(form,"section.hidden=false;section.replaceChildren();\n const p=data?.
 m=re.search(r'var pilot_form_default = ("[^\n]+);',clientes)
 if not m:raise RuntimeError('Embedded public form missing')
 clientes=clientes[:m.start(1)]+json.dumps(form,ensure_ascii=True)+clientes[m.end(1):]
+
+# A read-only follow-up must never assert receipt/document confirmation before it exists.
+form=once(form,"pending_sync:'Documentos confirmados. Estamos comprobando automáticamente la recepción en NOVA. Conservamos tu registro.'","pending_sync:'Tu solicitud está guardada. Estamos confirmando su recepción en NOVA. El asesor puede revisar el avance desde la gestión de la tienda.'")
+form=once(form,"let tracking=document.getElementById('novaTracking');if(tracking)tracking.hidden=receiptStatus!=='received_by_nova';","let tracking=document.getElementById('novaTracking');if(tracking)tracking.hidden=receiptStatus!=='received_by_nova';\n    const recovery=document.getElementById('novaProgressRecovery');if(recovery)recovery.hidden=true;\n    if(receiptStatus==='pending_sync')renderProgressRecovery('sync_pending');")
+(root/'candidate/clientes/form.html').write_text(form)
+m=re.search(r'var pilot_form_default = ("[^\n]+);',clientes)
+clientes=clientes[:m.start(1)]+json.dumps(form,ensure_ascii=True)+clientes[m.end(1):]

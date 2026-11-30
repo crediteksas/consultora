@@ -1,0 +1,30 @@
+{
+  "checkedAt": "2026-11-30T23:54:42.169345+00:00",
+  "tests": {
+    "passed": 55,
+    "failed": 0,
+    "outputSha256": "7894f32aa73d1031f1742e3bbb4e66c443cc4ccb3f072eac42c00cf2c146a5bb"
+  },
+  "claude": {
+    "verdict": "APPROVED",
+    "reviewSha256": "deb814738fb7466cf39ca2d68e020862160f026202d826a218186a4b56b43ddb"
+  },
+  "syntax": "PASS",
+  "dryUploads": {
+    "nova": "PASS",
+    "clientes": "PASS",
+    "artifactBytesMatchCandidate": true
+  },
+  "visual": {
+    "viewport": "390x844 and desktop",
+    "data": "fictional",
+    "checked": [
+      "personal reference correction",
+      "front photo correction",
+      "expired follow-up recovery",
+      "staff draft preservation notice",
+      "success title and slogan without providers"
+    ]
+  },
+  "productionReconciler": "catalog read confirms no-outbox source recovery"
+}

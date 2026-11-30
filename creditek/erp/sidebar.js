@@ -1207,7 +1207,7 @@ html.${SHELL_ERROR_CLASS} #creditekShellBootError button {
   if(response?.error||!response?.data||Array.isArray(response.data)||typeof response.data!=='object')throw fail();
   const d=response.data;if(d.restricted===false)return{restricted:false};
   if(d.restricted!==true||!uuid(user)||d.profile?.id!==user||d.profile.rol!=='operador_cartera'||d.profile.activo!==true||typeof d.profile.nombre!=='string'||!(d.profile.tienda_codigo===null||typeof d.profile.tienda_codigo==='string')||d.read!==true||typeof d.manage!=='boolean'||d.importer!==false||d.authorizer!==false)throw fail();
-  return{restricted:true,read:true,manage:d.manage,importer:false,authorizer:false,profile:{id:user,nombre:d.profile.nombre,rol:'operador_cartera',activo:true,tienda_codigo:d.profile.tienda_codigo}};
+  return{restricted:true,read:true,manage:d.manage,importer:false,authorizer:false,...(d.krediya_independent===true?{krediyaIndependent:true}:{}),profile:{id:user,nombre:d.profile.nombre,rol:'operador_cartera',activo:true,tienda_codigo:d.profile.tienda_codigo}};
  }
 
  return resolveBootstrap;
@@ -1319,7 +1319,7 @@ html.${SHELL_ERROR_CLASS} #creditekShellBootError button {
       if (experience === 'portfolio') {
         if (!window.KoraPortfolioClient) {
           await withBootTimeout(new Promise((resolve,reject)=>{
-            const script=document.createElement('script');script.src='/creditek/erp/cartera-operador-client.js?v=1.0.0';
+            const script=document.createElement('script');script.src='/creditek/erp/cartera-operador-client.js?v=1.0.1';
             script.onload=resolve;script.onerror=()=>reject(new Error('No se pudo cargar la conexión restringida de Cartera.'));document.head.appendChild(script);
           }));
         }

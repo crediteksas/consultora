@@ -1,0 +1,38 @@
+# Verdict: APPROVED, with binding conditions
+
+The Revision 2 design is sound. Its strongest choices are:
+- a separate derived key plus purpose allowlists, so the read token cannot become a write token, even after a rollback to the captured version;
+- a fixed, non-sliding TTL;
+- consent and revocation rechecked on every read;
+- strict response allowlists;
+- two bounded SELECTs per poll.
+
+This review covers the plan only. I did not read the captured code, so each condition below must be confirmed against the real `clientes`/`nova` sources before implementation (CLAUDE.md §4). If any condition cannot be met as written, treat this as **REJECTED** and bring it back for re-review instead of adapting it silently.
+
+## Blocking conditions
+
+1. **Don't drop the finalization retry the status path provides.** The plan says the public UI switches to the tracking token "after issuance". The token is issued on the *first* successful status call. If polling moves to the read-only branch right away, the original status path's idempotent finalization stops running for that page.
+   - That is only safe if the captured `uploadPilotDocument` fails the upload visibly when `finalizeDocumentUpload` fails. If it swallows or logs the error and returns success, status polling is the only recovery, and this change removes it.
+   - Required: keep polling the original write-token status path while the write token is valid. Fall back to the tracking token only on write-token expiry/401.
+   - Or prove from the captured code that a failed finalize cannot occur with a successful upload. Add a test for "finalize fails during upload → later recovered".
+
+2. **Use the effective tracking lifetime and constant-time verification.**
+   - Every status call during the 30-minute write window mints a fresh token. The real maximum lifetime is therefore about write-token expiry plus 8h, not 8h from the first issuance. That is acceptable, but tests and docs should state it.
+   - Verify with `crypto.subtle.verify`, not by comparing hex or base64 strings.
+   - Define the boundaries exactly: `now >= exp` rejects; `issuedAt > now + small skew` rejects.
+   - Reject `exp - issuedAt ≠ 8h` exactly, so a forged-but-valid-key token or a future bug can't carry a longer TTL.
+
+3. **Confirm "no PII" holds for `storeCode` and `tracking_url`.** Make sure the store code is a non-identifying code, not a name or phone. Make sure `tracking_url` already exposes the source UUID today, so this adds no new exposure. Fix both in the exact-keys test fixture.
+
+4. **The read branch must not touch the write path.** The tracking branch on `nova-estado` must be chosen by verified purpose, after signature verification with the tracking key. It must not be chosen by a request flag or parameter that could send a write token into the read branch, or a tracking token into the finalization branch. Test both directions on the real handler.
+
+## Non-blocking notes (report separately, don't mix into these commits)
+
+- **Staff edit-safe updates.** Showing a "fresh update" notice while not replacing the form avoids losing input. But if the save endpoint has no version check, an advisor can still overwrite a concurrent change with stale data. That is existing behavior and out of scope; flag it to Oscar as its own item.
+- **Rate limiting.** A tracking-token holder can poll faster than the UI does. Two SELECTs per request is cheap, but confirm that existing Worker or Cloudflare rate limiting covers `nova-estado`.
+- **Reload behavior.** Because the token lives only in memory, a reload after 30 minutes falls back to the expired view with the staff link. That matches the stated design; just make sure Oscar knows it.
+- **Commit split.** Four commits matches CLAUDE.md §3. Keep the reference-completion and webhook scheduling observation as a separate report, as planned.
+
+## Deployment
+
+The order (`nova` then `clientes`), the concurrent-version check before rollback, the stop-instead-of-overwrite rule, and the SHA/config preflight and postflight are all adequate. Rollback is safe for tracking tokens already issued: the old `clientes` verifies with the original key, so it rejects them and returns a 401. New-UI pages then show the protected staff link.

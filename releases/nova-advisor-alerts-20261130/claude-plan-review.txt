@@ -1,0 +1,43 @@
+# Verdict: **REJECTED** (revise and resubmit)
+
+The core design is sound and close to approvable: a separate purpose-scoped read token, fixed TTL, server-side recheck on every read, memory-only storage and fail-closed handling. The rejection is for a few internal contradictions and gaps in the security-relevant behavior. Each needs a one-line fix in the plan, not a redesign.
+
+I reviewed only the plan text, not the code. Every point below still needs checking against the captured 05dc38c3 / 4f14b828 sources.
+
+## Blocking issues
+
+1. **Expiry and revocation handling contradict each other.** Step 2 says that on auth failure the UI keeps a nonterminal correction as stale text. The tests say "401 and revoked clear sensitive results." The plan must define:
+   - Whether the server distinguishes expiry from revocation (for example 401 `expired` vs 403 `revoked`) or returns one status for both.
+   - What the client does in each case. Recommended: on revocation, clear everything. On expiry or network failure, keep only stale text that is already non-sensitive (category-level, such as "foto del documento: borrosa"). Never keep reference PII.
+   - If the client checks expiry locally from `exp`, say so, and make sure the token payload holds nothing beyond what is listed.
+
+2. **The read response's data scope is not defined.** Step 1 says the read branch returns the "existing sanitized commercial progress." Step 2 then shows "the specific reference/photo correction and owner." That is either new data on the response or proof that the existing response already contains it. The plan needs an explicit field allowlist for the tracking response:
+   - No reference names or phone numbers.
+   - No raw quality scores, provider codes or provider names. Map quality codes to commercial copy on the server.
+   - Add a test asserting the exact response keys.
+
+3. **The token issuance trigger is ambiguous and may never fire.** Step 1 issues the token "at a successful status call." The later text says "returns tracking token once read is available." If "once read is available" means after processing completes, and that takes longer than the 30-minute write token, the customer never gets a tracking token, which is the original bug. Required:
+   - Mint the token on the first successful status call after submission, regardless of processing state.
+   - State whether the token is minted once or on every call. Either is acceptable, since each requires a valid write token and the worst case is about 30 minutes plus 8 hours, but it must be explicit and tested.
+
+4. **There is no rollback plan.** Preflight captures the versions, but the plan does not say what happens if postflight fails. Add a rollback to the exact captured versions (`wrangler rollback` or redeploying the captured artifacts) with the same SHA and config verification.
+
+5. **Deploy order across two Workers is unspecified.** State which Worker owns `nova-estado` and the embedded HTML, and the deploy order. Each intermediate state (new clientes with old nova, or the reverse) must degrade to current behavior, not break tracking.
+
+## Required hardening (small)
+
+6. **Domain-separate the signing key.** Derive the tracking key as `HMAC(existing_secret, "nova_tracking_read_v1")` instead of relying only on the `purpose` claim. Then even a validator that forgets to check `purpose` cannot accept a tracking token. This needs no new secret or binding. Also confirm in code that the existing validators use a strict purpose allowlist; the planned test covers one verifier, so cover all of them.
+
+7. **Token hygiene beyond URLs and localStorage:**
+   - Set `Cache-Control: no-store` on any response carrying a token.
+   - Make sure Worker error paths and `console.*` never log the Authorization header or the request body.
+
+8. **Limit the cost of rechecking on every poll.** A 5-second poll for up to 8 hours means about 5,760 bounded SELECTs per open tab. State the query count per read and keep polling paused while the tab is hidden or offline, as planned. Consider backing off to 15–30 seconds once the state is terminal.
+
+## Scope and process (per CLAUDE.md rules 2 and 3)
+
+9. **Split the work into commits.** The four items are separate changes: read token, public tracking UI, staff list UI, and photo copy. Each should be its own commit that can be described in one sentence.
+
+10. **Drop or pin down "only shorten selected-case polling if useful."** It is open-ended. Either fix a value with a reason, or leave the interval unchanged.
+
+Once items 1–5 are written into the plan and 6–7 are accepted, I expect to approve.

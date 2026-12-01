@@ -1,0 +1,255 @@
+Peer review no tools. Prior blocker was based on incorrect placement: response/decline/contradiction checks come BEFORE the wait. Exact code below. New regression has futurewait + respondedtrue and passes. User means advisor filling request; public link opens advisor. Existing scope authenticated, consent, terminal. No direct customer write.
+function referenceProgress2(reference, now = Date.now()) {
+  if (reference?.contactDeclined === true || reference?.refusedToAnswer === true)
+    return { state: "replace", reason: reference.contactDeclined ? "contact_declined" : "refused_to_answer", mayContactAgain: false };
+  if (reference?.type === "personal" && reference.responded === true &&
+      reference.reportedRelationship === "family" && reference.responseOutcome === "response_collected" &&
+      reference.knowsCustomer === true &&
+      reference.contactConfirmed === true && reference.contactMismatch === false)
+    return { state: "replace", reason: "personal_reference_is_family", mayContactAgain: false };
+  if(reference?.type==='family'&&reference.responded===true&&['friend','coworker','other'].includes(reference.reportedRelationship)&&reference.responseOutcome==='response_collected'&&reference.knowsCustomer===true&&reference.contactConfirmed===true&&reference.contactMismatch===false)return {state:'replace',reason:'family_reference_not_family',mayContactAgain:false};
+  if (reference?.knowsCustomer === false || reference?.contradictory === true)
+    return { state: "review", reason: reference.knowsCustomer === false ? "does_not_know_customer" : reference.contactMismatch && !reference.responded ? "contact_mismatch" : "contradictory_information", mayContactAgain: false };
+  if (reference?.responded === true)
+    return reference.knowsCustomer === true && reference.relationshipConfirmed === true && reference.contactConfirmed === true ? { state: "approved" } : { state: "review", reason: reference.contactConfirmed !== true ? "contact_unconfirmed" : reference.relationshipConfirmed !== true ? "relationship_unconfirmed" : "incomplete_response" };
+  if (reference?.deliveryFailed === true) return { state: "replace", reason: "delivery_failed" };
+  const extension=timestamp(reference?.waitUntil);if(Number.isFinite(extension)&&extension>now)return {state:'waiting',reason:'awaiting_response',remainingMs:extension-now};
+  const delivered = timestamp(reference?.deliveredAt);
+  if (!Number.isFinite(delivered) || delivered > now) return { state: "awaiting_delivery", reason: "awaiting_delivery" };
+  return now - delivered >= REFERENCE_WAIT_MS ? { state: "replace", reason: "response_timeout" } : { state: "waiting", reason: "awaiting_response", remainingMs: REFERENCE_WAIT_MS - (now - delivered) };
+}
+async function evidence(env, s, { recoverQueries = true } = {}) {
+    const id = s.solicitud_id;
+    const [photoRows, documents, receipts, caseRows] = await Promise.all([
+      db(env, "kora", "nova_retail_photo_reviews?otp_id=eq." + s.otp_id + "&select=results,hashes,failures,updated_at&limit=1"),
+      db(env, "kora", "documentos_solicitud?solicitud_id=eq." + id + "&select=tipo,sha256,storage_path,created_at"),
+      db(env, "aura", "nova_registration_receipts?source_application_id=eq." + id + "&select=application_id,source_application_id,payload_hash&limit=1"),
+      db(env, "kora", "nova_retail_cases?source_id=eq." + id + "&select=*")
+    ]);
+    const app = receipts[0]?.application_id, reg = s.registration;
+
+    const [jobs, refs, dialogs, deliveries] = app ? await Promise.all([
+      db(env, "aura", "nova_platform_jobs?application_id=eq." + app + "&select=id,application_id,source_application_id,payload_hash,platform,status,attempts,observation,reason_code,checked_at,created_at,updated_at,consent,inputs,retail_batch_id"),
+      db(env, "aura", "nova_reference_verifications?superseded_at=is.null&application_id=eq." + app + "&select=id,reference_type,contact_hash,consent_status,verification_status"),
+      db(env, "aura", "nova_reference_dialogues?application_id=eq." + app + "&select=reference_id,state,status,outcome,updated_at"),
+      db(env, "aura", "nova_retail_reference_dispatch?source_id=eq." + id + "&select=reference_id,state,attempts,delivered_at,updated_at")
+    ]) : [[], [], [], []];
+    const recoveryBatch = caseRows[0]?.query_request_id;
+    if(recoverQueries&&app&&s.generalConsentActive===true&&recoveryBatch&&!jobs.some(j=>j.retail_batch_id===recoveryBatch)){
+      await db(env,'aura','rpc/nova_retail_requery',{method:'POST',body:{p_source:id,p_request:recoveryBatch}});
+      jobs.push(...await db(env,'aura','nova_platform_jobs?application_id=eq.'+app+'&select=id,application_id,source_application_id,payload_hash,platform,status,attempts,observation,reason_code,checked_at,created_at,updated_at,consent,inputs,retail_batch_id'));
+    }
+
+    if (recoverQueries && s.generalConsentActive === true && recoveryBatch && jobs.some((j) => j.retail_batch_id === recoveryBatch && j.status === "queued" && ["ALO", "PAYJOY"].includes(j.platform) && !j.inputs)) {
+      try {
+        const context = await prepareRetailRequery(id, env);
+        await restoreRetailRequery(context, recoveryBatch, env, db);
+      } catch (error) {
+        if (!["PLATFORM_CONSENT_REQUIRED", "SOURCE_AUTHORIZATION_NOT_CURRENT"].includes(error.message)) throw error;
+      }
+    }
+    jobs.sort((a, b) => a.platform.localeCompare(b.platform));
+    refs.sort((a, b) => a.reference_type.localeCompare(b.reference_type) || a.id.localeCompare(b.id));
+    const declined = refs.length ? await db(env, "aura", "nova_reference_dialogues?status=eq.declined&contact_hash=in.(" + refs.map((r) => r.contact_hash).join(",") + ")&select=contact_hash") : [];
+    const quality = photoRows[0];
+    const photos = Object.fromEntries(TYPES.map((type) => {
+      const found = documents.find((d) => d.tipo === type), q = quality?.results?.[type];
+      return [type, { status: found && q && quality.hashes?.[type] === found.sha256 ? q.status : found ? "manual_pending" : "missing", attempts: quality?.failures?.[type] || 0, issues: q?.issues || ["quality_evidence_missing"], hash: found?.sha256 || null }];
+    }));
+    const waits=await db(env,'kora','nova_retail_case_events?source_id=eq.'+id+'&action=eq.reference_wait_extended&select=payload,at&order=at.asc&limit=100');
+    const referenceEvidence = [];
+    for (const r of refs) {
+      const expected = s.effectiveReferences?.find((x) => x.type === r.reference_type), dialog = dialogs.find((d) => d.reference_id === r.id), a = dialog?.state?.answers, delivery = deliveries.find((d) => d.reference_id === r.id);
+      const matches = expected && await sha(env.NOVA_PII_HASH_PEPPER + ":" + expected.telefono) === r.contact_hash;
+      referenceEvidence.push({ id: r.id, type: r.reference_type, phone: expected?.telefono || "", name: expected?.nombre || "", reportedRelationship: a?.relationship || null, responseOutcome: dialog?.outcome || null, responded: dialog?.status === "completed", knowsCustomer: a?.knows, relationshipConfirmed: matches && (r.reference_type === "family" && a?.relationship === "family" || r.reference_type === "personal" && a?.relationship && a.relationship !== "family"), contactConfirmed: a?.contact_confirmed === true, contactMismatch: !matches, contradictory: !matches || dialog?.outcome === "does_not_know" || referenceRelationshipContradicts(r.reference_type,dialog), contactDeclined: dialog?.status === "declined" || declined.some((d) => d.contact_hash === r.contact_hash), deliveryFailed: delivery?.state === "failed" && delivery?.attempts >= 5, refusedToAnswer: dialog?.outcome === "refused", deliveredAt: delivery?.delivered_at || null, deliveryStatus: delivery?.state || null, dialogUpdatedAt: dialog?.updated_at || null, answerSnapshot: referenceAnswerSnapshot(dialog,expected) });
+    }
+    for(const r of referenceEvidence){const w=waits.find(w=>w.payload?.reference===r.id);if(w){r.waitUsed=true;const t=Date.parse(w.payload.until),at=Date.parse(w.at);if(Number.isFinite(t)&&Number.isFinite(at)&&t<=at+610000&&t>at)r.waitUntil=w.payload.until;}}
+    const existing = caseRows[0];
+    const observations = jobs.map(j=>projectSavedPlatform(j,{sourceId:id,receipt:receipts[0],currentBatch:existing?.query_request_id||null,authorizationAtCapture:validPlatformConsent2(j.consent,Date.parse(j.checked_at)),now:now()}));
+    const queryAt = Date.parse(existing?.query_requested_at);
+    const forDelivery = existing?.delivery_requested === true;
+    // Evaluate prior authorizations under the policy that was in place before this release.
+    const requireAllPlatforms = forDelivery || existing?.state !== "authorized" || existing.decision?.policyVersion === THREE_PLATFORM_POLICY;
+    const evaluationTime = now();
+    const queryAttempted = Number.isFinite(queryAt) && jobs.filter((j) => j.retail_batch_id === existing.query_request_id && (!["queued", "running"].includes(j.status) || now() - Date.parse(j.updated_at) >= 12e4)).length >= (requireAllPlatforms ? platforms.length : 2);
+    const input = { requireAllPlatforms, storeCode: reg.p_origen_codigo, customerPhone: reg.p_celular, photos, references: referenceEvidence, platforms: observations, deliveryRequested: forDelivery, queriesMadeForDelivery: !forDelivery || queryAttempted };
+    let decision = evaluateApplication(input, evaluationTime);
+    const verification=observations.filter(p=>p.requiresResultReview).map(p=>({platform:p.platform,identityRequired:p.identityReviewRequired,historyRequired:p.historyReviewRequired}));
+    if(verification.length&&decision.state!=='rejected')decision={...decision,state:'review',canProcess:false,requiresAndrea:true,reasons:[...new Set([...decision.reasons,'platform_result_verification_required',...verification.some(p=>p.historyRequired)?['incomplete_payment_history']:[]])],platformVerification:verification};
+
+    if (s.revoked_at || s.generalConsentActive !== true) decision = { ...decision, state: "review", canProcess: false, requiresAndrea: true, reasons: ["consent_revoked"] };
+    const querying = jobs.some((j) => ["queued", "running"].includes(j.status) && now() - Date.parse(j.updated_at) < 12e4 && (j.platform !== "KREDIYA" || env.NOVA_KREDIYA_EXECUTOR_ENABLED === "true")) || Boolean(existing?.query_request_id && !jobs.some((j) => j.retail_batch_id === existing.query_request_id));
+    const waitingForKrediya = jobs.some(j => j.platform === "KREDIYA" && j.status === "blocked" &&
+      j.attempts === 0 && j.reason_code === "YABOT_TRANSPORT_NOT_VERIFIED");
+    if ((querying || (requireAllPlatforms && waitingForKrediya)) && decision.state === "review" && decision.reasons.every((x) => ["three_platform_results_required", "fewer_than_two_platforms", "incomplete_obligations", "incomplete_payment_history"].includes(x))) decision = { ...decision, state: "waiting", canProcess: false, requiresAndrea: false, reasons: ["platform_queries_in_progress"] };
+    if (requireAllPlatforms) {
+      const platformsReady = platforms.every(platform => observations.some(o =>
+        o.platform === platform && o.resultReceived && fresh(o.checkedAt, evaluationTime)));
+      decision = { ...decision, policyVersion: THREE_PLATFORM_POLICY, platformsReady };
+    }
+    const summary = { editVersion:s.editVersion||null,name: reg.p_nombre_completo, storeCode: reg.p_origen_codigo, photos: TYPES.map((t) => ({ type: t, ...photos[t] })), references: referenceEvidence.map((r) => ({ id: r.id, type: r.type, status: referenceProgress2(r, now()).state, name: r.name, reportedRelationship: r.reportedRelationship, knowsCustomer: r.knowsCustomer ?? null, contactConfirmed: r.contactConfirmed, responded: r.responded, deliveredAt: r.deliveredAt })), platforms: jobs.map((j,i) => ({ platform: j.platform, status: j.status, attempts: j.attempts, checkedAt: j.checked_at, fresh: Number.isFinite(Date.parse(j.checked_at)) && now() - Date.parse(j.checked_at) < 864e5, reason: j.reason_code, observation: j.observation, validated: observations[i].resultReceived })), deliveryRequested: forDelivery, queriesMadeForDelivery: queryAttempted };
+    const fingerprint = await sha(JSON.stringify({ source: s.input_hash, revoked: s.revoked_at, ...(s.generalConsentActive === true ? {} : { generalConsentActive: false }), photoHashes: quality?.hashes, photoResults: quality?.results, documents: documents.map((d) => ({ type: d.tipo, hash: d.sha256 })).sort((a, b) => a.type.localeCompare(b.type)), summary, decision, queryRequestedAt: existing?.query_requested_at || null, renewedAt: existing?.renewed_at || null, policy: POLICY_VERSION }));
+    return { decision, summary, fingerprint, documents, referenceEvidence, jobs, receipt:receipts[0] };
+  }
+  __name(evidence, "evidence");
+  async function api(request, env) {
+    const origin = request.headers.get("origin");
+    const cors = origin && ALLOWED_ORIGINS.has(origin) ? { "access-control-allow-origin": origin, "vary": "Origin", "access-control-allow-headers": "authorization,content-type", "access-control-allow-methods": "POST,OPTIONS" } : {};
+    const reply = /* @__PURE__ */ __name((b, status = 200) => Response.json(b, { status, headers: { ...cors, "cache-control": "no-store" } }), "reply");
+    if (request.method === "OPTIONS") return new Response(null, { status: ALLOWED_ORIGINS.has(origin) ? 204 : 403, headers: cors });
+    if (request.method !== "POST" || origin && !ALLOWED_ORIGINS.has(origin)) return reply({ error: "NOT_ALLOWED" }, 403);
+    if (env.NOVA_RETAIL_ENABLED !== "true") return reply({ error: "PILOT_NOT_ACTIVE" }, 503);
+    try {
+      const actor = await authenticate(request, env);
+      const raw = await readText(request, 8192);
+      if (raw.length > 8192) return reply({ error: "BODY_TOO_LARGE" }, 413);
+      const b = JSON.parse(raw);
+      if (b.action === "list") {
+        const listing=novaCaseListQuery(actor,b,now());
+        const pageRows=await db(env,"kora",listing.path),hasMore=pageRows.length>100,rows2=pageRows.slice(0,100);
+        if (!actor.global && rows2.some((c2) => c2.store_code !== actor.store)) throw Error("FORBIDDEN");
+        const stores = await db(env, "kora", "origenes?codigo=in.(" + [...RETAIL_STORES,...alliedPilotStores(env)].join(",") + ")&select=codigo,nombre");
+        const storeName = /* @__PURE__ */ __name((code) => stores.find((s) => s.codigo === code)?.nombre || "Tienda sin nombre", "storeName");
+        const contact = novaStoreEnabled(env, actor.store) ? await db(env, "kora", "nova_retail_store_contacts?store_code=eq." + actor.store + "&select=recipient,confirmed_at&limit=1") : [];
+        const proposed = novaStoreEnabled(env, actor.store) ? await db(env, "aura", "tiendas?id=eq." + actor.store + "&select=telefono&limit=1") : [];
+        let entry=null;
+        if(actor.allied){
+          const response=await env.NOVA_RETAIL_DATABASE.fetch(new Request("https://registration.internal/internal/retail-db",{
+            method:"POST",headers:{authorization:"Bearer "+env.NOVA_REGISTRATION_INTAKE_TOKEN,"content-type":"application/json"},
+            body:JSON.stringify({kind:"alliedRegistrationEntry",store:actor.store}),signal:AbortSignal.timeout(12000)}));
+          if(response.ok)entry=await bounded2(response,2048);
+          else await response.body?.cancel();
+        }
+        return reply({ listWindow:{period:listing.window.period,day:listing.window.day,offset:listing.window.offset,hasMore},registrationUrl:entry?.url||null, proposedPhone: proposed[0]?.telefono || null, actor: { name: actor.name, global: actor.global, allied:actor.allied===true, canReview: actor.canReview, store: actor.store, storeName: storeName(actor.store) }, contact: contact[0] || null, cases: rows2.map((c2) => ({ id: c2.source_id, store: c2.store_code, storeName: storeName(c2.store_code), name: c2.summary?.name, ...storeResult(c2,now(),actor.global), state: c2.state, revision: c2.revision, validUntil: c2.valid_until, updatedAt: c2.updated_at, submittedAt:c2.source?.submitted_at||null,...actor.global ? { summary: c2.summary } : {} })) });
+      }
+      if (b.action === "contact") {
+        const store = actor.global ? b.store : actor.store;
+        if (!novaStoreEnabled(env, store) || !/^573\d{9}$/.test(b.phone)) throw Error("INVALID_CONTACT");
+        await db(env, "kora", "nova_retail_store_contacts?on_conflict=store_code", { method: "POST", prefer: "resolution=merge-duplicates,return=minimal", body: { store_code: store, recipient: b.phone, confirmed_by: actor.id, confirmed_at: new Date(now()).toISOString() } });
+        return reply({ ok: true });
+      }
+      if (!UUID6.test(b.id)) throw Error("INVALID_CASE");
+      const rows = await db(env, "kora", "nova_retail_cases?source_id=eq." + b.id + "&select=*&limit=1");
+      const c = rows[0];
+      if(b.action==='outcome'){
+        const receipt=alliedClosingReceipt(actor,c,now());
+        if(!receipt||await rpc(env,"nova_retail_consent_current",{p_source:b.id})!==true)throw Error("NOT_FOUND");
+        return reply(receipt);
+      }
+      assertScope(actor, c);
+      if (["review", "requery", "deliver", "replaceReference", "waitReference", "document"].includes(b.action) && await rpc(env, "nova_retail_consent_current", { p_source: b.id }) !== true) throw Error("CONSENT_REVOKED");
+      if (b.action === "detail" || b.action === "progress") {
+        const s = await source(env, b.id);
+        const e = await evidence(env, s, { recoverQueries: false });
+        const official = s.revoked_at || s.generalConsentActive !== true
+          ? { ...c, state: "review", decision: e.decision }
+          : c;
+        const fresh2 = withReferenceDiagnostics({ ...official, summary: e.summary }, e.referenceEvidence, now());
+        fresh2.liveJobs=novaLiveDelays({source:s,caseRow:official,receipt:e.receipt,jobs:e.jobs},now());
+        assertScope(actor, fresh2);
+        if (b.action === "progress") {
+          return reply({ ...storeResult(fresh2,now(),actor.global), state: fresh2.state, revision: fresh2.revision, ...(actor.global?{referenceResponses:referenceResponseDetails(e.referenceEvidence,now())}:{}) });
+        }
+        if (actor.global) {
+          const corrections = fresh2.state === "rejected" ? [] : (fresh2.summary?.references || []).filter((r) => r.status === "replace" && (fresh2.state !== "authorized" || r.reason !== "personal_reference_is_family")).map((r) => ({type:r.type,id:r.id,action:'replace_reference',canWait:e.referenceEvidence.some(x=>x.id===r.id&&!x.waitUsed&&referenceProgress2(x,now()).reason==='response_timeout')}));
+          const history = await historyPage(env, b.id);
+          return reply({ case: {...fresh2,...storeResult(fresh2,now(),actor.global),referenceResponses:referenceResponseDetails(e.referenceEvidence,now())}, ...history, corrections });
+        }
+        return reply({ id: c.source_id, name: s.registration.p_nombre_completo, state: fresh2.state, ...storeResult(fresh2,now(),actor.global), revision: fresh2.revision, deliveredAt: fresh2.delivered_at, deliveryRequested: fresh2.summary?.deliveryRequested === true, queriesMadeForDelivery: fresh2.summary?.queriesMadeForDelivery === true, queryRequestedAt: fresh2.query_requested_at, reevaluateAfter: fresh2.rejected_at ? new Date(Date.parse(fresh2.rejected_at) + 15 * 864e5).toISOString() : null, corrections: fresh2.state === "rejected" ? [] : e.referenceEvidence.filter((r) => { const p = referenceProgress2(r, now()); return p.state === "replace" && (fresh2.state !== "authorized" || p.reason !== "personal_reference_is_family"); }).map((r) => ({type:r.type,id:r.id,action:'replace_reference',canWait:e.referenceEvidence.some(x=>x.id===r.id&&!x.waitUsed&&referenceProgress2(x,now()).reason==='response_timeout')})) });
+      }
+      if (b.action === "history") {
+        if (!actor.global) throw Error("FORBIDDEN");
+        return reply(await historyPage(env, b.id, b.cursors || {}));
+      }
+      if (b.action === "review") {
+        if (!actor.canReview) throw Error("FORBIDDEN");
+        const current = await reconcileOne(env, b.id);
+        if (b.decision === "approve" && current.decision?.platformsReady === false)
+          throw Error("THREE_PLATFORM_RESULTS_REQUIRED");
+        if (b.decision === "approve" && (current.decision?.reasons || []).some(r => ["zero_payments", "more_than_two_overdue", "overdue_with_less_than_four_paid"].includes(r)))
+          throw Error("RESTRICTED_CONDITIONS");
+        const reviewed = await rpc(env, "nova_retail_review", { p_source: b.id, p_revision: b.revision, p_actor: actor.id, p_action: b.decision, p_note: b.note });
+        return reply({ ok: true, state: reviewed.state });
+      }
+      if (b.action === "requery") {
+        const context = await prepareRetailRequery(b.id, env);
+        const requested = await rpc(env, "nova_retail_request_queries", { p_source: b.id, p_actor: actor.id, p_delivery: b.delivery === true });
+        const accepted = await db(env, "aura", "rpc/nova_retail_requery", { method: "POST", body: { p_source: b.id, p_request: requested.query_request_id } });
+        if (accepted !== true) throw Error("QUERY_IN_PROGRESS");
+        await restoreRetailRequery(context, requested.query_request_id, env, db);
+        return reply({ ok: true, status: "Consultando nuevamente las plataformas" });
+      }
+      if (b.action === "deliver") {
+        await reconcileOne(env, b.id);
+        const delivered = await rpc(env, "nova_retail_confirm_delivery", { p_source: b.id, p_actor: actor.id, p_revision: b.revision });
+        return reply({ ok: delivered === true });
+      }
+      if(b.action==='waitReference'){
+        if(!UUID6.test(b.reference)||!['family','personal'].includes(b.type)||['authorized','rejected'].includes(c.state)||c.delivered_at)throw Error('REFERENCE_NOT_WAITABLE');
+        const s=await source(env,b.id),e=await evidence(env,s,{recoverQueries:false}),r=e.referenceEvidence.find(r=>r.id===b.reference&&r.type===b.type);
+        if(!r||r.waitUsed||referenceProgress2(r,now()).reason!=='response_timeout')throw Error('REFERENCE_NOT_WAITABLE');
+        await db(env,'kora','nova_retail_case_events',{method:'POST',prefer:'return=minimal',body:{source_id:b.id,revision:c.revision,actor_id:actor.id,actor_name:actor.name,action:'reference_wait_extended',payload:{reference:r.id,type:r.type,until:new Date(now()+600000).toISOString()}}});
+        await reconcileOne(env,b.id,{recoverQueries:false});return reply({ok:true});
+      }
+      if (b.action === "replaceReference") {
+        if (!UUID6.test(b.reference) || !["family", "personal"].includes(b.type) || typeof b.name !== "string" || b.name.trim().length < 2 || b.name.length > 120 || !/^3\d{9}$/.test(b.phone)) throw Error("INVALID_REFERENCE");
+        const s = await source(env, b.id), e = await evidence(env, s), ref = e.referenceEvidence.find((r) => r.id === b.reference && r.type === b.type);
+        const progress = referenceProgress2(ref, now());
+        if (c.state === "rejected" || c.delivered_at || progress.state !== "replace" ||
+            (c.state === "authorized" && progress.reason === "personal_reference_is_family")) throw Error("REFERENCE_NOT_REPLACEABLE");
+        if (b.phone === s.registration.p_celular || s.effectiveReferences.some((r) => r.telefono === b.phone)) throw Error("DUPLICATE_REFERENCE");
+        const pending = await db(env, "kora", "nova_retail_reference_replacements?source_id=eq." + b.id + "&superseded_reference_id=eq." + b.reference + "&applied_at=is.null&select=id,source_id,reference_type,superseded_reference_id,nombre,telefono&limit=2");
+        if (pending.length > 1 || pending.length === 1 && (pending[0].telefono !== b.phone || pending[0].nombre !== b.name.trim() || pending[0].reference_type !== b.type)) throw Error("REFERENCE_REPLACEMENT_PENDING");
+        const replacement = pending[0] || { id: crypto.randomUUID(), source_id: b.id, reference_type: b.type, superseded_reference_id: b.reference, nombre: b.name.trim(), telefono: b.phone, parentesco: typeof b.relationship === "string" ? b.relationship.slice(0, 120) : null, actor_id: actor.id };
+        if (!pending.length) await db(env, "kora", "nova_retail_reference_replacements", { method: "POST", prefer: "return=minimal", body: replacement });
+        await completeReplacement(env, replacement);
+        await reconcileOne(env, b.id);
+        await sendReferences(env, b.id);
+        return reply({ ok: true });
+      }
+      if (b.action === "document") {
+        if (!actor.global || !TYPES.includes(b.type)) throw Error("FORBIDDEN");
+        const docs = await db(env, "kora", "documentos_solicitud?solicitud_id=eq." + b.id + "&tipo=eq." + b.type + "&select=storage_path&limit=1");
+        const path = docs[0]?.storage_path;
+        if (typeof path !== "string" || !path.startsWith(c.cliente_id + "/" + b.id + "/") || path.includes("..")) throw Error("NOT_FOUND");
+        const r = env.NOVA_RETAIL_DATABASE?.fetch ? await env.NOVA_RETAIL_DATABASE.fetch(new Request("https://registration.internal/internal/retail-db", { method: "POST", headers: { authorization: "Bearer " + env.NOVA_REGISTRATION_INTAKE_TOKEN, "content-type": "application/json" }, body: JSON.stringify({ kind: "document", path }) })) : await fetcher(KORA3 + "/storage/v1/object/cedulas/" + path.split("/").map(encodeURIComponent).join("/"), { headers: headers(env.KORA_SUPABASE_SERVICE_ROLE_KEY), redirect: "manual", signal: AbortSignal.timeout(1e4) });
+        if (!r.ok) {
+          await r.body?.cancel();
+          throw Error("DOCUMENT_UNAVAILABLE");
+        }
+        return new Response(r.body, { headers: { ...cors, "content-type": r.headers.get("content-type") || "image/jpeg", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
+      }
+      return reply({ error: "UNKNOWN_ACTION" }, 400);
+    } catch (e) {
+      if (["CONSENT_REVOKED", "PLATFORM_CONSENT_REQUIRED", "SOURCE_AUTHORIZATION_NOT_CURRENT", "QUERY_IN_PROGRESS", "QUERY_INPUT_CONFLICT", "THREE_PLATFORM_RESULTS_REQUIRED", "RESTRICTED_CONDITIONS"].includes(e.message)) return reply({ error: e.message }, 409);
+      const denied2 = ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"].includes(e.message);
+      return reply({ error: denied2 ? e.message : "ACTION_UNAVAILABLE" }, e.message === "UNAUTHENTICATED" ? 401 : denied2 ? 403 : 409);
+    }
+  }
+  __name(api, "api");
+  const sendDelayAlerts=env=>novaScanDelayAlerts(env,{db,rpc,source,fetcher,now,templateHealth,bounded:bounded2});
+  return { api, phoneLogin, reconcile, reconcileOne, authenticate, evidence, db, rpc, sendReferences, sendNotices, statuses, repairReplacements, sendDelayAlerts };
+}
+__name(createRetailRuntime, "createRetailRuntime");
+
+import test from'node:test';import assert from'node:assert/strict';import vm from'node:vm';import fs from'node:fs';const s=fs.readFileSync(new URL('candidate/nova/index.mjs',import.meta.url),'utf8');const id='00000000-0000-4000-8000-000000000001',ref='00000000-0000-4000-8000-000000000002';
+function f(){let writes=[];const r={id:ref,type:'personal',deliveredAt:new Date(0).toISOString()},c=vm.createContext({Date,timestamp:Date.parse,UUID6:/^[a-f0-9-]{36}$/,env:{},now:()=>1000000,source:async()=>({}),evidence:async()=>({referenceEvidence:[r]}),reply:x=>x,db:async(...args)=>writes.push(args),reconcileOne:async()=>({})});vm.runInContext('var REFERENCE_WAIT_MS=900000;'+s.slice(s.indexOf('function referenceProgress2('),s.indexOf('__name(referenceProgress2')),c);const a=s.indexOf("      if(b.action==='waitReference')"),b=s.indexOf('      if (b.action === "replaceReference")',a);vm.runInContext('async function act(b,c,actor){'+s.slice(a,b)+'}',c);return{c,r,writes};}
+test('normal and late acceptance unaffected by wait',()=>{const{c}=f();const r={waitUntil:new Date(10000000).toISOString(),responded:true,knowsCustomer:true,relationshipConfirmed:true,contactConfirmed:true};assert.equal(c.referenceProgress2(r,1000000).state,'approved');});
+test('wait survives in evidence',()=>{const{c,r}=f();r.waitUntil=new Date(1600000).toISOString();assert.equal(c.referenceProgress2(r,1000000).state,'waiting');});
+test('wait validation',async()=>{const{c,writes}=f();await c.act({action:'waitReference',id,reference:ref,type:'personal'},{state:'correct',revision:3},{id,name:'Asesor'});assert.equal(writes.length,1);assert.equal(writes[0][3].body.payload.until,new Date(1600000).toISOString());});
+test('cannot extend again',async()=>{const{c,r,writes}=f();r.waitUsed=true;await assert.rejects(c.act({action:'waitReference',id,reference:ref,type:'personal'},{state:'correct'},{id}),/NOT_WAITABLE/);assert.equal(writes.length,0);});
+test('terminal and wrong reference denied',async()=>{for(const state of ['authorized','rejected']){const{c}=f();await assert.rejects(c.act({action:'waitReference',id,reference:ref,type:'personal'},{state},{id}),/NOT_WAITABLE/);}});
+test('friend cannot be extended',async()=>{const{c,r}=f();Object.assign(r,{type:'family',responded:true,reportedRelationship:'friend',responseOutcome:'response_collected',knowsCustomer:true,contactConfirmed:true,contactMismatch:false});await assert.rejects(c.act({action:'waitReference',id,reference:ref,type:'family'},{state:'correct'},{id}),/NOT_WAITABLE/);});
+
+import test from'node:test';import assert from'node:assert/strict';import vm from'node:vm';import fs from'node:fs';import * as modules from'node:module';
+const code=fs.readFileSync(new URL('candidate/nova/index.mjs',import.meta.url),'utf8'),id='00000000-0000-4000-8000-000000000001',edit='00000000-0000-4000-8000-000000000006';
+async function fixture(version=null,{pendingBatch=false}={}){const calls=[],source={solicitud_id:id,cliente_id:id,otp_id:id,input_hash:'hash',registration:{p_origen_codigo:'CK-01',p_nombre_completo:'ORIGINAL FICTICIO',p_celular:'3000000001'}},effective={version,...version?{data:{name:'CORREGIDO FICTICIO',email:null,city:'Ciudad',address:null,product:null}}:{}};let ctx;const bridge=async req=>{const b=await req.json();calls.push(b);const path=b.path;let result;
+if(path.startsWith('kora_nova_sources?'))result=[source];else if(path==='rpc/kora_nova_effective_references')result=[];else if(path==='rpc/nova_retail_consent_current')result=true;else if(path==='rpc/nova_pending_edit_effective')result=effective;else if(path==='rpc/nova_retail_save'){assert.equal(b.body.p_summary.editVersion,version);result={state:'correct',revision:2,summary:b.body.p_summary,decision:b.body.p_decision};}else if(path.startsWith('nova_retail_cases?'))result=b.method==='PATCH'?null:pendingBatch?[{query_request_id:id,query_requested_at:new Date().toISOString(),state:'waiting'}]:[];else if(path.startsWith('nova_retail_case_events?'))result=[];else if(path.startsWith('nova_retail_photo_reviews?')||path.startsWith('documentos_solicitud?'))result=[];else throw Error('unexpected path '+path);return Response.json(result);};
+const context=vm.createContext({console,crypto,TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,Request,Response,Headers,URL,URLSearchParams,AbortSignal,AbortController,btoa,atob,setTimeout,clearTimeout,setInterval,clearInterval,Buffer,process,fetch:(url)=>{if(String(url).includes('/nova_registration_receipts?'))return Response.json(pendingBatch?[{application_id:id}]:[]);if(String(url).includes('ditiwpndvmyuqcagupea.supabase.co/rest/v1/')){calls.push({path:String(url).split('/rest/v1/')[1]});return Response.json([]);}throw Error('unexpected external fetch '+url);}});const m=new vm.SourceTextModule(code+'\nexport {retail as testRetail, createRetailRuntime as testRuntime};',{context});await m.link(async name=>{const vals=name==='node:module'?modules:name==='cloudflare:workers'?{WorkerEntrypoint:class{},DurableObject:class{}}:null;if(!vals)throw Error(name);return new vm.SyntheticModule(Object.keys(vals),function(){for(const k of Object.keys(vals))this.setExport(k,vals[k]);},{context});});await m.evaluate();const env={SUPABASE_SERVICE_ROLE_KEY:'fictional-only',NOVA_RETAIL_ENABLED:'true',NOVA_REGISTRATION_PILOT_ORIGINS:'CK-01',NOVA_PII_HASH_PEPPER:'fictional-only',NOVA_REGISTRATION_INTAKE_TOKEN:'test-service-only',NOVA_RETAIL_DATABASE:{fetch:bridge}};
+return{worker:m.namespace.default,retail:m.namespace.testRetail,env,calls,effective};}
+test('real NOVA source/evidence/save path keeps correct name and editVersion with and without correction',async()=>{for(const v of [null,edit]){const f=await fixture(v);const r=await f.retail.reconcileOne(f.env,id,{recoverQueries:false});assert.equal(r.summary.name,v?'CORREGIDO FICTICIO':'ORIGINAL FICTICIO');assert.equal(r.summary.editVersion,v);assert.equal(f.calls.filter(x=>x.path==='rpc/nova_retail_save').length,1);assert.equal(f.calls.filter(x=>x.path==='rpc/nova_retail_requery'||x.method==='POST'&&x.path.includes('reference_dispatch')).length,0);}});
+test('real NOVA internal route rejects bad credentials/stale version and reconciles without provider/references',async()=>{const f=await fixture(edit,{pendingBatch:true}),url='https://nova.internal/internal/retail-edit-reconcile';const req=(token,version=edit)=>new Request(url,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({sourceId:id,editId:version})});assert.equal((await f.worker.fetch(req('wrong'),f.env,{})).status,401);assert.equal((await f.worker.fetch(req('test-service-only',id),f.env,{})).status,409);const r=await f.worker.fetch(req('test-service-only'),f.env,{});assert.equal(r.status,200,JSON.stringify(await r.clone().json()));assert.equal((await r.json()).revision,2);assert.equal(f.calls.filter(x=>x.path==='rpc/nova_retail_save').length,1);assert.equal(f.calls.filter(x=>x.path==='rpc/nova_retail_requery'||x.method==='POST'&&x.path.includes('reference_dispatch')).length,0);});
+test('non-edit route still reaches existing handler',async()=>{const f=await fixture();const r=await f.worker.fetch(new Request('https://nova.internal/pilot/retail-preview'),f.env,{});assert.equal(r.status,200);assert.match(await r.text(),/NOVA|Solicitudes/);assert.equal(f.calls.length,0);});
+test('only authoritative save callsite passes the generated evidence summary',()=>{assert.equal((code.match(/nova_retail_save/g)||[]).length,1);const sites=code.match(/rpc\(env,\s*"nova_retail_save"[^;]+/g)||[];assert.equal(sites.length,1);assert.match(sites[0],/p_summary: e\.summary/);assert.match(code,/const summary = \{ editVersion:s\.editVersion\|\|null/);});
+
+test('fixture positive control reaches provider recovery on ordinary reconcile, so edit-route suppression is meaningful',async()=>{const f=await fixture(edit,{pendingBatch:true});await f.retail.reconcileOne(f.env,id);assert.equal(f.calls.filter(x=>x.path==='rpc/nova_retail_requery').length,1);});

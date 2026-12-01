@@ -1,0 +1,45 @@
+Review only exact diff semantics: waiting with no other pending now says Actualizando not human. Review still manual. No rule changes. APPROVE or REJECT.
+function commercialStoreWorkflow(workflow,state,references=[],verification=[]){
+ const closed=['authorized','rejected'].includes(state)||workflow.nextAction?.title==='Entrega registrada';
+ const pending=closed?[]:(workflow.pending||[]).filter(p=>['reference','photo'].includes(p.kind)).map(p=>({...p}));
+ const delayed=!closed&&(workflow.checks||[]).some(p=>p.status==='delayed');
+ const technical=!closed&&(workflow.checks||[]).some(p=>p.status==='technical');
+ if(delayed)pending.push({kind:'validation',label:'Validación demorada',owner:'Creditek',action:null,detail:'La validación está tardando más de dos minutos. El equipo de Creditek debe revisar el procesamiento. Conservamos los resultados recibidos; no vuelvas a registrar al cliente.'});
+ if(technical)pending.push({kind:'validation',label:'Validación técnica pendiente',owner:'Creditek',action:null,detail:'No se ha podido completar la verificación automática de NOVA. El equipo de Creditek debe restablecer el procesamiento. Conservamos tu solicitud; no vuelvas a registrarla.'});
+ const querying=(workflow.checks||[]).some(p=>['pending','running','outside_hours'].includes(p.status));
+ const internalReview=!closed&&(verification.length>0||!querying&&(workflow.pending||[]).some(p=>p.kind==='platform'));
+ const verificationTasks=[verification.some(p=>p.identityRequired===true)?'confirmar que la obligación corresponde al solicitante':null,verification.some(p=>p.historyRequired===true)?'completar la validación del historial y las cuotas pagadas':null].filter(Boolean);
+ if(internalReview)pending.push({kind:'validation',label:'Validación pendiente de Creditek',owner:'Creditek',action:null,detail:verificationTasks.length?'Falta '+verificationTasks.join(' y ')+'. La consulta recibida se conserva.':'El equipo de Creditek debe completar las validaciones pendientes. La tienda no debe registrar al cliente de nuevo.'});
+ if(!closed)for(const p of pending){if(p.kind==='reference'&&p.owner==='Andrea'){p.owner='Creditek';const ref=references.find(r=>r.type===p.type);const mismatch=referenceFamilyMismatch(ref);p.detail=mismatch?'Se registró como referencia familiar, pero indicó que no es familiar del cliente. Creditek debe aclarar la relación con la tienda antes de continuar. Conservamos la respuesta recibida.':'El equipo de Creditek debe revisar la respuesta de esta referencia y confirmar que corresponde al tipo solicitado. Conservamos la respuesta recibida.';}}
+ const action=state==='authorized'?{owner:'Tienda',title:'Puedes continuar',detail:'¡Sigue vendiendo y ganando!'}:
+  state==='rejected'?{owner:'Creditek',title:'No puedes continuar',detail:'Esta solicitud no permite continuar. Consulta con el equipo de Creditek si necesitas ayuda.'}:
+  {owner:state==='correct'?'Tienda':'Creditek',title:'No puedes continuar por ahora',detail:'Revisa los pendientes y el responsable indicado abajo. Espera a que NOVA muestre «Puedes continuar»; no registres al cliente de nuevo.'};
+ if(technical)Object.assign(action,{owner:'Creditek',title:'Validación técnica pendiente',detail:'La validación está detenida por un problema técnico de NOVA. No hay que volver a registrar al cliente. Revisa los pendientes específicos y su responsable abajo.'});
+ if(delayed&&!technical)Object.assign(action,{owner:'Creditek',title:'Validación demorada',detail:'La validación está tardando más de dos minutos. Conservamos tu solicitud. Creditek debe revisar el procesamiento; no tienes que registrarla de nuevo.'});
+ if(workflow.nextAction?.title==='Entrega registrada')Object.assign(action,{title:'Entrega registrada',detail:'La entrega ya quedó registrada.'});
+ const waiting=!closed?referenceWaitingNotice(references):null;
+ if(waiting){action.detail=(technical?action.detail+' ':'')+waiting.title+'. '+waiting.detail;if(!internalReview&&!pending.some(p=>p.owner==='Tienda'||p.owner==='Creditek'))action.owner='Referencias';}
+ if(!closed&&!pending.length&&!waiting){const automatic=state==='waiting';if(automatic)Object.assign(action,{owner:'NOVA',title:'Actualizando el resultado',detail:'NOVA está validando los cambios. Se actualiza automáticamente aquí.'});pending.push({kind:'validation',label:automatic?'Actualizando el resultado':'Validación pendiente de Creditek',owner:automatic?'NOVA':'Creditek',action:null,detail:automatic?'NOVA está validando los cambios. Se actualiza automáticamente aquí.':'Creditek debe completar la revisión de esta solicitud. Espera el resultado en esta misma pantalla.'});}
+ const running=!closed&&(workflow.checks||[]).some(p=>['pending','running','outside_hours'].includes(p.status));
+ if(!closed)Object.assign(action,commercialNextStep(pending,{running,technical,delayed}));
+ if(!closed&&workflow.renewalRequired)Object.assign(action,{owner:'Cliente',title:'Renueva la autorización de esta solicitud',detail:'El cliente debe renovar el permiso desde su solicitud guardada. Se conservan los datos y las fotos; no repitas el registro.'});
+ if(!closed&&workflow.nextAction?.title?.startsWith('Autorización revocada')){Object.assign(action,{owner:'Creditek',title:'Autorización revocada',detail:'Creditek debe revisar la autorización antes de continuar. Se conserva el expediente.'});for(const p of pending)p.action=null;}
+ const attention=!closed;
+ return {...workflow,checks:[],received:0,total:0,pending,nextAction:action,notice:{attention,title:action.title,detail:action.detail}};
+}
+
+// Minimal short-lived closing receipt. It never reopens a closed client record.
+function alliedClosingReceipt(actor,c,at=Date.now()){
+ if(actor?.allied!==true||actor.global===true||!c||c.store_code!==actor.store)return null;
+ const updated=Date.parse(c.updated_at),age=at-updated;
+ if(!Number.isFinite(updated)||age<0||age>=300000||c.decision?.state!==c.state)return null;
+ const common={schema:'nova-commercial-closure-v1',validForMs:300000-age};
+ if(c.delivered_at||c.deliveredAt)return {...common,state:'delivered',title:'Entrega registrada',detail:'La entrega ya quedó registrada.'};
+ if(c.state==='authorized'&&c.decision.canProcess===true&&Date.parse(c.valid_until)>at)
+  return {...common,state:'authorized',title:'Puedes continuar',detail:'¡Sigue vendiendo y ganando!'};
+ if(c.state==='rejected')return {...common,state:'rejected',title:'No puedes continuar',detail:'Esta solicitud no permite continuar.'};
+ return null;
+}
+
+function storeResult(decision, at = Date.now(), internal = false) {
+  const expired=!(decision.delivered_at||decision.deliveredAt)&&decision.state==='authorized'&&(decision.decision?.canPr

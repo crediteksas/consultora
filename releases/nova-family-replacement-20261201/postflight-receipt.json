@@ -1,0 +1,21 @@
+{
+  "project": "AURA",
+  "projectRef": "ditiwpndvmyuqcagupea",
+  "migrationName": "nova_family_reference_replacement",
+  "appliedVersion": "20261201225435",
+  "codeCommit": "dc603332",
+  "expectedAndLiveDefinitionMd5": "867c49fae25582b6ac53d2ad140d6814",
+  "owner": "postgres",
+  "acl": "{postgres=X/postgres,service_role=X/postgres}",
+  "securityDefiner": false,
+  "searchPath": "",
+  "claudeVerdict": "APPROVED",
+  "nativeChecks": 19,
+  "existingReplacementRecoveredAutomatically": true,
+  "replacementAppliedAt": "2026-12-01T22:55:15.146Z",
+  "reconciledAt": "2026-12-01T22:55:35.150807Z",
+  "caseState": "waiting",
+  "referenceDelivery": "not_yet_confirmed",
+  "providerQueriesRepeated": false,
+  "photosOrExistingReferenceModified": false
+}

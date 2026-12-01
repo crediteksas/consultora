@@ -9,3 +9,5 @@ No grants, owner, RLS, search_path, financial rules or provider results are chan
 Validation: native PostgreSQL 17.6 synthetic fixtures reproduce the original error, exercise the exact guarded migration, and check allowed and denied cases. Claude approved the original 16-check package; additional guard/type assertions cover his non-blocking suggestions.
 
 Publication: commit/push before applying the exact AURA migration. Verify live function/ACL metadata afterward, then observe normal automatic pending-replacement recovery and delivery status. Do not confuse accepted/sent/delivered with a reference response or a final credit decision.
+
+Production verification: applied through Supabase MCP to AURA as version `20261201225435`. Live function MD5 `867c49fae25582b6ac53d2ad140d6814`; owner, ACL, INVOKER and empty search_path unchanged. The scheduled Worker recovered the preexisting replacement at 22:55:15 UTC and reconciled the case to waiting for the replacement family reference. No manual data fix or platform requery was used. Delivery is tracked separately from applying the replacement.

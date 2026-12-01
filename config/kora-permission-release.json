@@ -105,7 +105,7 @@
     },
     {
       "path": "tests/fixtures/supabase-compat/cartera-krediya-dedicated/release.json",
-      "sha256": "671f0c4ff9008070882f4b6045d960d166457dff699cd30edb938c6897b87828"
+      "sha256": "9aebe5ecd644640b630a487e75b27d1ae732305c3b2641f65b53cde03f70e753"
     }
   ],
   "upgrade": {

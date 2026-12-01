@@ -553,11 +553,11 @@ revoke create on schema public from kora_cartera_operator;
 select kora_private.cartera_assert_ready();
 do $cartera_reviewed_transition$
 begin
- if kora_private.cartera_catalog_fingerprint() is distinct from 'bc9861ecf82ed6516bd808d1f6729d6c90ed58de67388ee5d92826e8e00389b7' then
+ if kora_private.cartera_catalog_fingerprint() is distinct from '376660330a59ae15b7bfe43e175ecf73e1d7492859a59dd6414955b9e445e4f8' then
   raise exception 'cartera_transition_after_catalog_mismatch';
  end if;
  update kora_private.cartera_contract
- set fingerprint='bc9861ecf82ed6516bd808d1f6729d6c90ed58de67388ee5d92826e8e00389b7'
+ set fingerprint='376660330a59ae15b7bfe43e175ecf73e1d7492859a59dd6414955b9e445e4f8'
  where singleton and not enabled and fingerprint='e79c128affbe35d9182fc8fad6573a236c6148a7a11ba81f745cb36cc24e9517';
  if not found then raise exception 'cartera_transition_recorded_catalog_mismatch';end if;
 end $cartera_reviewed_transition$;

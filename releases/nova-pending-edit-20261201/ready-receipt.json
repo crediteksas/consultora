@@ -1,0 +1,25 @@
+{
+  "status": "READY_NOT_PUBLISHED",
+  "workers": [
+    "creditek-clientes",
+    "creditek-nova"
+  ],
+  "worker_settings_unchanged": true,
+  "artifact_matches_dry_run": true,
+  "handler_ui_runtime_tests": 33,
+  "native_checks_per_scenario": 28,
+  "concurrency_cases": 3,
+  "permission_isolation_tests": 5,
+  "claude_final_approval": false,
+  "claude_quota_reset": "2026-12-01T16:10:00-05:00",
+  "publication_order": [
+    "new SQL migration only",
+    "clientes bridge-only",
+    "nova",
+    "clientes full editor"
+  ],
+  "migration_sha256": "db2d7f3b3023c9d8c4c0b5885fe72e4f6949aac4f0f31ae972165010a091af75",
+  "manifest_sha256": "e0bf0d99b2164e209eabcbccfee6ae5959bc97910c7d795bbe5fc8a51c8cac56",
+  "user_authorized_publication_without_final_claude": true,
+  "authorization": "Usuario: Autorizado !"
+}

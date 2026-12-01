@@ -92,10 +92,6 @@
       "sha256": "03f5631ff65e1e49184a662a1a86c3c16acb3c5a0b0f5f3940738c7900320797"
     },
     {
-      "path": "tests/fixtures/supabase-compat/prior-nova-auto-alerts/release.json",
-      "sha256": "4052fe2b672b241310078e64121d642ac69b3b61f7c97d54db4ee7b9a4ff4b49"
-    },
-    {
       "path": "tests/fixtures/supabase-compat/rectificacion-soporte-aliados/release.json",
       "sha256": "26c1af4a00ba789ac0c0c3a6b870dbb25924e9372672695c45ea2af90d6bdfd5"
     },
@@ -106,6 +102,10 @@
     {
       "path": "tests/fixtures/supabase-compat/cobra-cobertura/release.json",
       "sha256": "bed7e689d90cfa6348294ef3c507778747998da45df076a2fc92cd50f1b943b6"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/release.json",
+      "sha256": "cdf5c0aa7b2756c83dee2ae4063c19e7041a787267d9197f8630b747a47006a8"
     }
   ],
   "upgrade": {

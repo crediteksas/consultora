@@ -1,0 +1,13 @@
+✔ NOVA pending edit evidence binds the exact guarded migration and unchanged runner (2.1325ms)
+✔ NOVA pending editing upgrade preserves API permissions and denies browser access (3.323958ms)
+✔ NOVA pending editing rebuild preserves API permissions and denies browser access (2.031333ms)
+✔ native PostgreSQL proof records audit, terminal, stale-creation and document preservation checks (0.241334ms)
+✔ flattened combined evidence retains and validates prior exact proof without changing baseline or runner (3.709542ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 57.35575

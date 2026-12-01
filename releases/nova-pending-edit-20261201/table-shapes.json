@@ -1,0 +1,1382 @@
+[
+  {
+    "table_name": "clientes",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "default": "gen_random_uuid()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "cedula",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "nombre_completo",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "celular",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "celular_verificado",
+        "type": "boolean",
+        "default": "false",
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "email",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "ciudad",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "direccion",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "fecha_nacimiento",
+        "type": "date",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "origen_codigo",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "fuente",
+        "type": "text",
+        "default": "'formulario'::text",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "autorizacion_datos",
+        "type": "boolean",
+        "default": "false",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "autorizacion_comercial",
+        "type": "boolean",
+        "default": "false",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "autorizacion_timestamp",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "autorizacion_version",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "foto_cedula_path",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "foto_cedula_frente_path",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "foto_cedula_reverso_path",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "selfie_cedula_path",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "clientes_cedula_key",
+        "type": "u",
+        "definition": "UNIQUE (cedula)"
+      },
+      {
+        "name": "clientes_fuente_check",
+        "type": "c",
+        "definition": "CHECK ((fuente = ANY (ARRAY['formulario'::text, 'sofia'::text, 'base_historica'::text, 'importacion_financiera'::text])))"
+      },
+      {
+        "name": "clientes_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      }
+    ]
+  },
+  {
+    "table_name": "documentos_solicitud",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "default": "gen_random_uuid()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "solicitud_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "cliente_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "tipo",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "storage_path",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "mime",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "tamano_bytes",
+        "type": "integer",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "sha256",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "documentos_solicitud_mime_check",
+        "type": "c",
+        "definition": "CHECK ((mime = ANY (ARRAY['image/jpeg'::text, 'image/png'::text])))"
+      },
+      {
+        "name": "documentos_solicitud_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "documentos_solicitud_solicitud_id_tipo_key",
+        "type": "u",
+        "definition": "UNIQUE (solicitud_id, tipo)"
+      },
+      {
+        "name": "documentos_solicitud_tamano_bytes_check",
+        "type": "c",
+        "definition": "CHECK (((tamano_bytes >= 1) AND (tamano_bytes <= 4194304)))"
+      },
+      {
+        "name": "documentos_solicitud_tipo_check",
+        "type": "c",
+        "definition": "CHECK ((tipo = ANY (ARRAY['frente'::text, 'reverso'::text, 'selfie'::text])))"
+      }
+    ]
+  },
+  {
+    "table_name": "enlaces_registro",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "default": "gen_random_uuid()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "token_hash",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "token_sufijo",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "origen_codigo",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "captador_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "activo",
+        "type": "boolean",
+        "default": "true",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "revoked_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "ultima_utilizacion_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "enlaces_registro_check",
+        "type": "c",
+        "definition": "CHECK ((activo = (revoked_at IS NULL)))"
+      },
+      {
+        "name": "enlaces_registro_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "enlaces_registro_token_hash_key",
+        "type": "u",
+        "definition": "UNIQUE (token_hash)"
+      },
+      {
+        "name": "enlaces_registro_token_sufijo_check",
+        "type": "c",
+        "definition": "CHECK ((token_sufijo ~ '^[A-Za-z0-9_-]{4,12}$'::text))"
+      }
+    ]
+  },
+  {
+    "table_name": "kora_nova_outbox",
+    "columns": [
+      {
+        "name": "solicitud_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "snapshot",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "snapshot_hash",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "default": "'pending'::text",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "attempts",
+        "type": "integer",
+        "default": "0",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "next_attempt_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "lease_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "lease_until",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "last_code",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "application_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "receipt_hash",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "delivered_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "kora_nova_outbox_attempts_check",
+        "type": "c",
+        "definition": "CHECK (((attempts >= 0) AND (attempts <= 8)))"
+      },
+      {
+        "name": "kora_nova_outbox_check",
+        "type": "c",
+        "definition": "CHECK (((state = 'delivered'::text) = ((application_id IS NOT NULL) AND (receipt_hash IS NOT NULL) AND (delivered_at IS NOT NULL))))"
+      },
+      {
+        "name": "kora_nova_outbox_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (solicitud_id)"
+      },
+      {
+        "name": "kora_nova_outbox_receipt_hash_check",
+        "type": "c",
+        "definition": "CHECK (((receipt_hash IS NULL) OR (receipt_hash ~ '^[0-9a-f]{64}$'::text)))"
+      },
+      {
+        "name": "kora_nova_outbox_snapshot_hash_check",
+        "type": "c",
+        "definition": "CHECK ((snapshot_hash ~ '^[0-9a-f]{64}$'::text))"
+      },
+      {
+        "name": "kora_nova_outbox_state_check",
+        "type": "c",
+        "definition": "CHECK ((state = ANY (ARRAY['pending'::text, 'inflight'::text, 'delivered'::text, 'held'::text])))"
+      }
+    ]
+  },
+  {
+    "table_name": "kora_nova_sources",
+    "columns": [
+      {
+        "name": "solicitud_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "cliente_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "otp_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "input_hash",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "registration",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "consent",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "submitted_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "next_check_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "revoked_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "kora_nova_sources_input_hash_check",
+        "type": "c",
+        "definition": "CHECK ((input_hash ~ '^[0-9a-f]{64}$'::text))"
+      },
+      {
+        "name": "kora_nova_sources_otp_id_key",
+        "type": "u",
+        "definition": "UNIQUE (otp_id)"
+      },
+      {
+        "name": "kora_nova_sources_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (solicitud_id)"
+      }
+    ]
+  },
+  {
+    "table_name": "nova_photo_quality_consents",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "otp_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "enlace_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "subject_hash",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "text_version",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "consent_text",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "provider",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "model",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "photo_hashes",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "accepted_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "nova_photo_quality_consents_consent_text_check",
+        "type": "c",
+        "definition": "CHECK (((length(consent_text) >= 20) AND (length(consent_text) <= 1000)))"
+      },
+      {
+        "name": "nova_photo_quality_consents_photo_hashes_check",
+        "type": "c",
+        "definition": "CHECK ((jsonb_typeof(photo_hashes) = 'object'::text))"
+      },
+      {
+        "name": "nova_photo_quality_consents_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "nova_photo_quality_consents_provider_check",
+        "type": "c",
+        "definition": "CHECK ((provider = 'Cloudflare Workers AI'::text))"
+      },
+      {
+        "name": "nova_photo_quality_consents_subject_hash_check",
+        "type": "c",
+        "definition": "CHECK ((subject_hash ~ '^[0-9a-f]{64}$'::text))"
+      },
+      {
+        "name": "nova_photo_quality_consents_text_version_check",
+        "type": "c",
+        "definition": "CHECK ((text_version = ANY (ARRAY['nova-photo-quality-v2'::text, 'nova-photo-quality-v3'::text])))"
+      }
+    ]
+  },
+  {
+    "table_name": "nova_retail_case_events",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "default": null,
+        "notnull": true,
+        "identity": "a"
+      },
+      {
+        "name": "source_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "revision",
+        "type": "integer",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "actor_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "actor_name",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "action",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "payload",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "nova_retail_case_events_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      }
+    ]
+  },
+  {
+    "table_name": "nova_retail_cases",
+    "columns": [
+      {
+        "name": "source_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "cliente_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "store_code",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "fingerprint",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "revision",
+        "type": "integer",
+        "default": "1",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "decision",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "summary",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "rejected_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "valid_until",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "manual_actor",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "manual_note",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "delivered_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "renewed_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "query_requested_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "delivery_requested",
+        "type": "boolean",
+        "default": "false",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "query_request_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "last_checked_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "nova_retail_cases_fingerprint_check",
+        "type": "c",
+        "definition": "CHECK ((fingerprint ~ '^[a-f0-9]{64}$'::text))"
+      },
+      {
+        "name": "nova_retail_cases_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (source_id)"
+      },
+      {
+        "name": "nova_retail_cases_state_check",
+        "type": "c",
+        "definition": "CHECK ((state = ANY (ARRAY['authorized'::text, 'rejected'::text, 'review'::text, 'waiting'::text, 'correct'::text])))"
+      },
+      {
+        "name": "nova_retail_cases_store_code_check",
+        "type": "c",
+        "definition": "CHECK ((store_code ~ '^(CK-0[1-9]|distritoys|club-seven|ALIADO-D7750CF7-6CBE-4F64-A2DC-D319941AAD3C|ALIADO-5D608D3F-BDE6-45FB-B736-F5040577C63B)$'::text))"
+      }
+    ]
+  },
+  {
+    "table_name": "nova_retail_notifications",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "default": "gen_random_uuid()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "source_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "revision",
+        "type": "integer",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "audience",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "state",
+        "type": "text",
+        "default": "'queued'::text",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "recipient",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "provider_message_id",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "attempts",
+        "type": "integer",
+        "default": "0",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "attempted_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "error_code",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "next_attempt_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "attempt_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "nova_retail_notifications_audience_check",
+        "type": "c",
+        "definition": "CHECK ((audience = ANY (ARRAY['andrea'::text, 'store'::text])))"
+      },
+      {
+        "name": "nova_retail_notifications_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "nova_retail_notifications_source_id_revision_audience_key",
+        "type": "u",
+        "definition": "UNIQUE (source_id, revision, audience)"
+      },
+      {
+        "name": "nova_retail_notifications_state_check",
+        "type": "c",
+        "definition": "CHECK ((state = ANY (ARRAY['queued'::text, 'sending'::text, 'accepted'::text, 'delivered'::text, 'read'::text, 'failed'::text, 'uncertain'::text, 'cancelled'::text])))"
+      }
+    ]
+  },
+  {
+    "table_name": "nova_retail_photo_events",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "default": null,
+        "notnull": true,
+        "identity": "a"
+      },
+      {
+        "name": "otp_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "results",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "failures",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "hashes",
+        "type": "jsonb",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "nova_retail_photo_events_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      }
+    ]
+  },
+  {
+    "table_name": "nova_retail_photo_reviews",
+    "columns": [
+      {
+        "name": "otp_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "subject_hash",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "results",
+        "type": "jsonb",
+        "default": "'{}'::jsonb",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "failures",
+        "type": "jsonb",
+        "default": "'{\"frente\": 0, \"selfie\": 0, \"reverso\": 0}'::jsonb",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "hashes",
+        "type": "jsonb",
+        "default": "'{}'::jsonb",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "lease_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "lease_until",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "pending_hashes",
+        "type": "jsonb",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "pending_subject",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": true,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "nova_retail_photo_reviews_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (otp_id)"
+      },
+      {
+        "name": "nova_retail_photo_reviews_subject_hash_check",
+        "type": "c",
+        "definition": "CHECK ((subject_hash ~ '^[a-f0-9]{64}$'::text))"
+      }
+    ]
+  },
+  {
+    "table_name": "nova_retail_reviewers",
+    "columns": [
+      {
+        "name": "actor_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "can_review",
+        "type": "boolean",
+        "default": "false",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "recipient",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "nova_retail_reviewers_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (actor_id)"
+      },
+      {
+        "name": "nova_retail_reviewers_recipient_check",
+        "type": "c",
+        "definition": "CHECK (((recipient IS NULL) OR (recipient ~ '^573[0-9]{9}$'::text)))"
+      }
+    ]
+  },
+  {
+    "table_name": "otp_codigos",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "default": "gen_random_uuid()",
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "celular",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "codigo",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "expira_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "verificado",
+        "type": "boolean",
+        "default": "false",
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "intentos",
+        "type": "integer",
+        "default": "0",
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "cedula",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "enlace_registro_id",
+        "type": "uuid",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "codigo_hash",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "registro_consumido_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "envio_aceptado_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "envio_fallido_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "verification_recovery_hash",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "verification_session_expires_at",
+        "type": "timestamp with time zone",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "otp_codigos_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "otp_codigos_registro_seguro_check",
+        "type": "c",
+        "definition": "CHECK (((enlace_registro_id IS NULL) OR ((codigo_hash IS NOT NULL) AND (codigo_hash ~ '^[A-Za-z0-9_-]{43}$'::text) AND (codigo = 'HASHED'::text))))"
+      }
+    ]
+  },
+  {
+    "table_name": "perfiles",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "nombre",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "rol",
+        "type": "text",
+        "default": null,
+        "notnull": true,
+        "identity": ""
+      },
+      {
+        "name": "tienda_codigo",
+        "type": "text",
+        "default": null,
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "activo",
+        "type": "boolean",
+        "default": "true",
+        "notnull": false,
+        "identity": ""
+      },
+      {
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "notnull": false,
+        "identity": ""
+      }
+    ],
+    "constraints": [
+      {
+        "name": "perfiles_pkey",
+        "type": "p",
+        "definition": "PRIMARY KEY (id)"
+      },
+      {
+        "name": "perfiles_rol_check",
+        "type": "c",
+        "definition": "CHECK ((rol = ANY (ARRAY['gerencia'::text, 'auditoria'::text, 'admin_tienda'::text, 'asesor'::text, 'operador_cartera'::text])))"
+      }
+    ]
+  }
+]

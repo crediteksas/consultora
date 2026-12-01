@@ -1,0 +1,13 @@
+# Correcciones de la misma solicitud antes de su cierre
+
+Autorización: el usuario pidió habilitar edición de nombre, datos ordinarios y fotos por la misma persona que diligencia, hasta la primera autorización/rechazo. Ante el agotamiento de cuota de Claude en la última revisión del puente, autorizó expresamente publicar con revisión propia y pruebas: «Autorizado !». Los rechazos técnicos anteriores se conservan; no se presentan como aprobación de Claude.
+
+Validación: 33 comprobaciones JS de handlers, interfaz y módulos completos; 28 comprobaciones nativas PostgreSQL17.6 en actualización y otras28 en reconstrucción; tres carreras de conexiones reales; cinco comprobaciones de permisos. Total97. La comprobación visual local usó datos ficticios, mostró error preciso de frente borroso conservando el nombre y terminó con Puedes continuar; no prueba una aprobación real. Los resultados y evidencias están en este directorio.
+
+No se reescriben registros originales firmados ni outbox, tampoco maestros financieros. Se agrega evidencia privada inmutable de antes/después; NOVA consume los datos corregidos. Cédula/celular siguen siendo anclas verificadas. Las fotos antiguas y consultas/referencias existentes se conservan. La edición revalida nombre/fotos, no repite consultas ni invitaciones. Se bloquean escrituras terminales y decisiones calculadas antes de la edición.
+
+Orden de publicación: aplicar SOLO nueva migración de correcciones, sin reaplicar la de avisos ya existente; publicar clientes puente únicamente (misma base/HTML, una adición al Set privado RPC); publicar NOVA; publicar clientes con edición. Así el nuevo consumidor nunca encuentra un puente que aún no conoce el RPC. Verificar hashes, configuraciones, rutas y cron.
+
+Certificado de permisos: se aplanó el certificado previo combinado de NOVA para conservar el control oficial, que prohíbe cadenas de supersedes. Las cuatro migraciones previas conservan sus hashes; sus pruebas y el certificado anterior no se cambian, el nuevo test vuelve a verificarlos. Corrida nativa conserva las trece declaraciones compatibles previas en el mismo catálogo y ejecuta completas las dos migraciones recientes de avisos/correcciones únicamente en fixtures. No se modifican gate, runner ni baseline ni se afirma reconstrucción completa del ERP. El gate oficial pasa con25 objetos en cada escenario.
+
+Limitaciones: pruebas aisladas y lectura real de metadatos; no se realizó edición de una persona real ni se alteró una decisión real de crédito durante pruebas. Las advertencias globales de Supabase no pudieron obtenerse por error temporal de su herramienta; se verifican explícitamente catálogo, ACL/RLS y funciones objeto de este cambio. No se garantiza disponibilidad de proveedores externos.

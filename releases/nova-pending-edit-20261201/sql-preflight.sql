@@ -1,0 +1,1 @@
+select proname,md5(pg_get_functiondef(oid)) definition_md5,pg_get_userbyid(proowner) owner,proacl::text acl,prosecdef,proconfig from pg_proc where pronamespace='public'::regnamespace and proname in ('nova_retail_save','nova_retail_review','nova_retail_confirm_delivery','nova_retail_request_queries','kora_nova_finalize');

@@ -1,0 +1,20 @@
+✔ verified document session opens same-source bounded edit with no raw photo/provider data (24.849917ms)
+✔ old document sessions only use original OTP through native fresh-verification gate (3.919125ms)
+✔ domain separated purpose rejects forged/expired/edit-as-document and document-as-edit tokens (2.466ms)
+✔ origin, source scope, store and terminal gates deny without saves (6.90175ms)
+✔ name correction revalidates three stored photos and keeps source OTP/evidence and references (2.943042ms)
+✔ photo replacement is content addressed, retains old object, and only selected upload changes (2.158666ms)
+✔ data-only correction does not rerun photo AI or upload any file (1.710584ms)
+✔ a recorded same-input receipt avoids all AI and uploads on retry (1.970708ms)
+✔ mismatch, blur, malformed AI, model failure and deadline never commit or upload (9.677042ms)
+✔ consent, changed snapshot, duplicate photo and rate limit give actionable errors (6.058166ms)
+✔ upload failure, invalid existing stored bytes and commit conflict retain authoritative old evidence (4.867583ms)
+✔ field allowlist rejects identity swaps and reports invalid name/email precisely (2.107041ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 121.843

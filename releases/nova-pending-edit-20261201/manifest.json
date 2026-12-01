@@ -1,0 +1,26 @@
+{
+  "baseline": {
+    "creditek-clientes": {
+      "form.html": "3d3c743d4b1b01c07bf98f674ae7af9526b21f2e9968cbccf1da30abec794743",
+      "index.mjs": "712e03623d0cb07401201f714502d0cfa79f3ec5249f9b71b4c772bbd40644c4"
+    },
+    "creditek-nova": {
+      "index.mjs": "fa00cd2083ca0f959d862e816a2452db53f3567c860a337859c33cc2682dd1df"
+    }
+  },
+  "candidate": {
+    "creditek-nova": {
+      "index.mjs": "5eb467457b8e324215a2b88cd1b3216f42826e72bd76982a28a97f12fc48e8d9"
+    },
+    "creditek-clientes": {
+      "form.html": "f3b73db58e81feb949807dc688a18205cab46286a2b9742dbab1fce0eabf9bfb",
+      "index.mjs": "0cebc33d74133a063060a68b213ddff73d0b555ee67b9c9b9419e926640abb0d"
+    }
+  },
+  "bridge": {
+    "creditek-clientes": {
+      "form.html": "3d3c743d4b1b01c07bf98f674ae7af9526b21f2e9968cbccf1da30abec794743",
+      "index.mjs": "458abdb4aaa1e6421fbe2e4aa378e6ddc20218e76450c41dc406cc56bdbf2156"
+    }
+  }
+}

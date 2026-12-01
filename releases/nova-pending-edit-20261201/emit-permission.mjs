@@ -1,0 +1,25 @@
+import fs from'node:fs';import path from'node:path';import crypto from'node:crypto';import assert from'node:assert/strict';
+import{checkPermissionContract}from'../../scripts/supabase-compat/check-permission-contract.mjs';
+const r=new URL('.',import.meta.url).pathname,repo=path.resolve(r,'../..'),folder='tests/fixtures/supabase-compat/nova-pending-edit',dest=path.join(repo,folder),testPath='tests/security/supabase-compatibility-nova-pending-edit.test.mjs',migration='supabase/migrations/20261201172901_nova_pending_self_corrections.sql';
+const hash=s=>crypto.createHash('sha256').update(s).digest('hex'),read=p=>fs.readFileSync(p),stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x),key=o=>o.schema+'.'+o.name+(o.identity===undefined?'':'('+o.identity+')');
+fs.mkdirSync(dest,{recursive:true});const put=(name,data)=>{const p=path.join(dest,name);fs.writeFileSync(p,JSON.stringify(data,null,2)+'\n');return{path:folder+'/'+name,sha256:hash(read(p))};};
+const previous=JSON.parse(read(path.join(repo,'tests/fixtures/supabase-compat/prior-nova-auto-alerts/release.json')));
+const targets=new Set([...JSON.parse(read(r+'previous-release-functions.json')).map(x=>x.proname),'nova_retail_save','nova_retail_review','nova_retail_confirm_delivery','nova_retail_request_queries','kora_nova_finalize','nova_retail_notification_claim']);
+const report=JSON.parse(read(r+'native-receipt.json'));assert.equal(report.engine,'PostgreSQL 17.6 native ARM64');
+const release={schema_version:1,project:'kora',scope:report.scope+'; both new/previous-notice exact migrations executed natively in upgrade/rebuild; prior thirteen current-compatible declarations preserved in same native catalog, earlier isolated migration proofs retained without reapplying old production drift guards; new private audit, service-only invoker RPCs and old-writer ACL preservation. No full production-RLS or real-customer certification.',migration_sha256:{...previous.migration_sha256,[migration]:hash(read(path.join(repo,migration))),['supabase/migrations/20261201163501_nova_claim_only_routable_notifications.sql']:hash(read(path.join(repo,'supabase/migrations/20261201163501_nova_claim_only_routable_notifications.sql')))},isolation_tests:[{path:testPath,sha256:hash(read(path.join(repo,testPath)))}],test_runner_sha256:hash(read(path.join(repo,'scripts/run-kora-local-tests.mjs'))),prior_combined_release:{path:'tests/fixtures/supabase-compat/prior-nova-auto-alerts/release.json',sha256:hash(read(path.join(repo,'tests/fixtures/supabase-compat/prior-nova-auto-alerts/release.json')))},supersedes:[{path:'tests/fixtures/supabase-compat/prior-nova-main/release.json',sha256:hash(read(path.join(repo,'tests/fixtures/supabase-compat/prior-nova-main/release.json')))}]};
+for(const scenario of ['upgrade','rebuild']){
+ const before=JSON.parse(read(r+'native-'+scenario+'-before.json')),after=JSON.parse(read(r+'native-'+scenario+'-after.json')),old=new Map([...before.relations,...before.functions.map(x=>({...x,kind:'function'}))].map(x=>[key(x),x]));
+ const all=[...after.relations,...after.functions.map(x=>({...x,kind:'function'}))],changed=all.filter(x=>!old.has(key(x))||x.kind==='function'&&targets.has(x.name));
+ assert.equal(changed.length,25);
+ const objects=changed.map(x=>{
+  let grants;if(old.has(key(x))){grants=old.get(key(x)).grants;assert.deepEqual(x.grants,grants);}
+  else {const expected=x.name==='nova_pending_edits_immutable'?[]:x.kind==='r'?['INSERT','SELECT']:x.kind==='S'?['SELECT','USAGE']:['EXECUTE'];const actual=x.grants.filter(g=>g.grantee!==x.owner);assert.deepEqual(actual.map(g=>g.grantee+':'+g.privilege).sort(),expected.map(p=>'service_role:'+p).sort());grants=x.grants;}
+  return{...x,grants:grants.filter(g=>g.grantee!==x.owner),justification:old.has(key(x))?'Preserve exact existing owner and API ACL; add correction-version/lock or audited-intake comparison guard.':'Private append-only correction audit and verified-source service-only invoker endpoint; no browser role access.',isolation_test:testPath,column_acls:Object.fromEntries((x.columns||[]).filter(c=>c.acl).map(c=>[c.name,c.acl]))};
+ });
+ const contract={schema_version:1,project:'kora',objects,allow_catalog_changes:{triggers:stable(after.triggers)}};
+ for(const k of ['defaults','policies','role_config','schema_grants'])assert.deepEqual(after[k],before[k],k+' changed');
+ const created=changed.map(x=>({schema:x.schema,name:x.name,kind:x.kind,...x.identity!==undefined?{identity:x.identity}:{}}));
+ const gate=checkPermissionContract({before,after,contract,created});assert.equal(gate.ok,true,JSON.stringify(gate.errors));
+ release[scenario]={before:put(scenario+'-before.json',before),after:put(scenario+'-after.json',after),contract:put(scenario+'-contract.json',contract),created:put(scenario+'-created.json',created),gate:put(scenario+'-gate.json',gate)};
+}
+release.native_receipt=put('native-receipt.json',report);const result=put('release.json',release);console.log(JSON.stringify(result));

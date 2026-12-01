@@ -1,0 +1,12 @@
+[
+  {
+    "proname": "nova_retail_request_queries",
+    "definition": "CREATE OR REPLACE FUNCTION public.nova_retail_request_queries(p_source uuid, p_actor uuid, p_delivery boolean)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare r public.nova_retail_cases;p public.perfiles;\nbegin\n select * into strict p from public.perfiles where id=p_actor and activo;\n if public.nova_retail_consent_current(p_source) is not true then raise exception 'CONSENT_REVOKED' using errcode='P0001';end if;\n select * into strict r from public.nova_retail_cases where source_id=p_source for update;\n if not exists(select 1 from public.nova_retail_reviewers where actor_id=p_actor) and (p.rol<>'admin_tienda' or p.tienda_codigo<>r.store_code) then raise exception 'FORBIDDEN';end if;\n if r.delivered_at is not null or r.rejected_at>now()-interval '15 days' then raise exception 'CANNOT_RENEW';end if;\n update public.nova_retail_cases set query_request_id=gen_random_uuid(),query_requested_at=now(),delivery_requested=p_delivery,renewed_at=case when valid_until<=now() or valid_until is null then now() else renewed_at end,state='waiting',decision=jsonb_build_object('state','waiting','canProcess',false,'requiresAndrea',false,'reasons',jsonb_build_array('platform_queries_in_progress')),valid_until=null,manual_actor=null,manual_note=null,revision=revision+1,updated_at=now() where source_id=p_source returning * into r;\n insert into public.nova_retail_case_events(source_id,revision,actor_id,actor_name,action,payload) values(p_source,r.revision,p.id,p.nombre,case when p_delivery then 'delivery_queries_requested' else 'renewal_requested' end,jsonb_build_object('query_request_id',r.query_request_id));\n return to_jsonb(r);\nend $function$\n",
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres,service_role=X/postgres}",
+    "prosecdef": false,
+    "proconfig": [
+      "search_path=\"\""
+    ]
+  }
+]

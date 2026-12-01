@@ -1,0 +1,45 @@
+✔ verified document session opens same-source bounded edit with no raw photo/provider data (20.411041ms)
+✔ old document sessions only use original OTP through native fresh-verification gate (4.54125ms)
+✔ domain separated purpose rejects forged/expired/edit-as-document and document-as-edit tokens (2.302375ms)
+✔ origin, source scope, store and terminal gates deny without saves (7.509333ms)
+✔ name correction revalidates three stored photos and keeps source OTP/evidence and references (3.197042ms)
+✔ photo replacement is content addressed, retains old object, and only selected upload changes (2.482958ms)
+✔ data-only correction does not rerun photo AI or upload any file (1.597375ms)
+✔ a recorded same-input receipt avoids all AI and uploads on retry (1.770917ms)
+✔ mismatch, blur, malformed AI, model failure and deadline never commit or upload (9.238458ms)
+✔ consent, changed snapshot, duplicate photo and rate limit give actionable errors (6.218667ms)
+✔ upload failure, invalid existing stored bytes and commit conflict retain authoritative old evidence (5.104ms)
+✔ field allowlist rejects identity swaps and reports invalid name/email precisely (1.837041ms)
+✔ data-only changes share the source rate limit and never reconcile on exhaustion (1.415125ms)
+✔ legacy stored paths and PNG originals remain usable when correcting a name (2.83025ms)
+✔ Storage duplicate HTTP 400 is accepted only after exact persisted-byte confirmation (3.087833ms)
+✔ whitespace and empty optional fields are no-op and consume no review (1.407083ms)
+✔ real inline editor opens same request and exact pending photo without editing identity anchors (17.89525ms)
+✔ photo error preserves selected file, written name, token and retry button (0.902042ms)
+✔ unknown network response retains same edit for idempotent retry (0.877625ms)
+✔ successful save closes editor and refreshes existing source, never registers again (0.632042ms)
+✔ changed-state response enables refresh while retaining local edits and selected photos (0.989417ms)
+✔ expired editing access keeps files through same-customer verification and renewed context (0.782084ms)
+✔ different registration cannot inherit photos or fields from old editor (0.539166ms)
+✔ changed document session blocks saving old editor without any network mutation (0.746625ms)
+✔ terminal response closes editor and shows current outcome, preserving server authority (0.523334ms)
+✔ cancel hides only local editor and does not send changes (0.433958ms)
+(node:16140) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ real clientes fetch dispatches edit paths, wraps CORS and handles preflight before handler (31.628583ms)
+✔ real service bridge forwards only allowlisted effective-edit RPC with service auth (10.741667ms)
+(node:16141) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ real NOVA source/evidence/save path keeps correct name and editVersion with and without correction (94.799667ms)
+✔ real NOVA internal route rejects bad credentials/stale version and reconciles without provider/references (33.134334ms)
+✔ non-edit route still reaches existing handler (30.668708ms)
+✔ only authoritative save callsite passes the generated evidence summary (1.679542ms)
+✔ fixture positive control reaches provider recovery on ordinary reconcile, so edit-route suppression is meaningful (32.810958ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 258.363542

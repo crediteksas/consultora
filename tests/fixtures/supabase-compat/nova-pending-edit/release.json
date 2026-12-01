@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Isolated reconstruction of captured table columns/checks/keys and exact target function definitions; fixture dependencies for consent/snapshot, not full ERP reconstruction or live customer test; both new/previous-notice exact migrations executed natively in upgrade/rebuild; prior thirteen current-compatible declarations preserved in same native catalog, earlier isolated migration proofs retained without reapplying old production drift guards; new private audit, service-only invoker RPCs and old-writer ACL preservation. No full production-RLS or real-customer certification.",
+  "migration_sha256": {
+    "supabase/migrations/20261125233814_nova_retail_restrictive_approval_guard.sql": "866fffe8bcf848045632b9602f45bfc5c663dffc3d9311949273cf6e8661cb75",
+    "supabase/migrations/20261126002712_nova_three_allied_kora_flow.sql": "310944798a8f57a182756a23dc949438263852d343bbc9632f6ab441bd534f68",
+    "supabase/migrations/20261126153311_nova_lujored_registration_scope.sql": "f0270c99b61ad78ee8c149ef9620c09c81692f867698a05b3bfa8eb79066b093",
+    "supabase/migrations/20261126191212_nova_automatic_review_notices.sql": "6f78d5552f684b30a1065acbedea472311f100a35f441b2ef181d7a145c6ad28",
+    "supabase/migrations/20261201172901_nova_pending_self_corrections.sql": "db2d7f3b3023c9d8c4c0b5885fe72e4f6949aac4f0f31ae972165010a091af75",
+    "supabase/migrations/20261201163501_nova_claim_only_routable_notifications.sql": "8c879d932ea79cad490a7d8996aa6b89fa01323040393f0ac33c21c0e204dfa4"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-nova-pending-edit.test.mjs",
+      "sha256": "0ac8107af804bc2b4d5944c0fd4432ebffdfe70519a6154ca3d08e0027624deb"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "prior_combined_release": {
+    "path": "tests/fixtures/supabase-compat/prior-nova-auto-alerts/release.json",
+    "sha256": "4052fe2b672b241310078e64121d642ac69b3b61f7c97d54db4ee7b9a4ff4b49"
+  },
+  "supersedes": [
+    {
+      "path": "tests/fixtures/supabase-compat/prior-nova-main/release.json",
+      "sha256": "d7e1bd550cfa84edb08ff597f68caf9d182e571212f002b334cd16b8534b5435"
+    }
+  ],
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/upgrade-before.json",
+      "sha256": "b0a89383afef1cdefabcf2fc453417342dda9c464aca0f8252507e3985d10e87"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/upgrade-after.json",
+      "sha256": "c37f0a7d7de65e892e61eae6730c4d5dd96c06187950171ce2a1de0b59041bc8"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/upgrade-contract.json",
+      "sha256": "5c600cf463c92bae748ae6b4af5abfe4c06e5c93ddf1d4ab8c5013ab318a0ddb"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/upgrade-created.json",
+      "sha256": "72752c15649b81bc7c4b53a83b6cb9e3054ae68ddae9ac752ee2b4035b1c4a63"
+    },
+    "gate": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/upgrade-gate.json",
+      "sha256": "f28335af14ec4cc6a280921ffab1bf8b5cf606d7dc9163e63f23e01fffa692aa"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/rebuild-before.json",
+      "sha256": "c445bc633a48a9d3a1d7937e0640fd4d370dc4e14354c5ca68b7699b1aec7730"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/rebuild-after.json",
+      "sha256": "78dc12f98267f0b60627125f445bf84997e55df58980eb74f164d6ec7e81b9d5"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/rebuild-contract.json",
+      "sha256": "5c600cf463c92bae748ae6b4af5abfe4c06e5c93ddf1d4ab8c5013ab318a0ddb"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/rebuild-created.json",
+      "sha256": "72752c15649b81bc7c4b53a83b6cb9e3054ae68ddae9ac752ee2b4035b1c4a63"
+    },
+    "gate": {
+      "path": "tests/fixtures/supabase-compat/nova-pending-edit/rebuild-gate.json",
+      "sha256": "f28335af14ec4cc6a280921ffab1bf8b5cf606d7dc9163e63f23e01fffa692aa"
+    }
+  },
+  "native_receipt": {
+    "path": "tests/fixtures/supabase-compat/nova-pending-edit/native-receipt.json",
+    "sha256": "64ad597786a4bb128b369fbe5b3c388b416cdb3efa8205a8a700fb2901c31858"
+  }
+}

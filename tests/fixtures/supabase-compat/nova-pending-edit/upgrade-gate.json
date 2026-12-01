@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "errors": [],
+  "checked_objects": 25,
+  "scope": "isolated-catalog-contract-only",
+  "limitations": [
+    "Requires independently verified role/project mapping and full update/reconstruction tests.",
+    "Function bodies and RLS business semantics require review and negative tests.",
+    "This check does not grant publication approval or modify a database."
+  ]
+}

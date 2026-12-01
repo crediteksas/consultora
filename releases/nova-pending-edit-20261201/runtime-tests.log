@@ -1,0 +1,19 @@
+(node:15332) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ real clientes fetch dispatches edit paths, wraps CORS and handles preflight before handler (21.382792ms)
+✔ real service bridge forwards only allowlisted effective-edit RPC with service auth (9.854125ms)
+(node:15333) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ real NOVA source/evidence/save path keeps correct name and editVersion with and without correction (81.83075ms)
+✔ real NOVA internal route rejects bad credentials/stale version and reconciles without provider/references (32.512958ms)
+✔ non-edit route still reaches existing handler (30.666875ms)
+✔ only authoritative save callsite passes the generated evidence summary (1.678791ms)
+✔ fixture positive control reaches provider recovery on ordinary reconcile, so edit-route suppression is meaningful (31.415791ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 227.656291

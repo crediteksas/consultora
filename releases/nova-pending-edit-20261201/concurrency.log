@@ -1,0 +1,1 @@
+{"engine":"native PostgreSQL 17.6","checks":["terminal writer wins: blocked edit rejected without changes","edit wins: concurrent old manual approval rejected","pre-intake edit wins: concurrent stale first authorization rejected"],"status":"PASS"}

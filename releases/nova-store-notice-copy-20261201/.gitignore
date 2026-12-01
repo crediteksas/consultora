@@ -1,0 +1,4 @@
+*.log
+review-payload*.txt
+review-output*.txt
+dry*/

@@ -1,0 +1,11 @@
+{
+  "tests": {
+    "passed": 9,
+    "failed": 0,
+    "sha256": "fd4a7761e6c5a3c75c0d3ee9105e495a43fa086d2b99807c780d0be0463b535e"
+  },
+  "claude": "APPROVED",
+  "syntax": "PASS",
+  "dryRun": "PASS",
+  "scope": "store notice presentation only; no decisions, recipients, queries or permissions changed"
+}

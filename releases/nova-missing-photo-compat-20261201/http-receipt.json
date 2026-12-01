@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-01T17:02:18.995Z",
+  "htmlMatches": true,
+  "url": "https://registro.crediteksas.com/nova/registro",
+  "negativeAuthorization": [
+    {
+      "purpose": "tracking_session",
+      "status": 401
+    },
+    {
+      "purpose": "documentos_session",
+      "status": 401
+    }
+  ]
+}

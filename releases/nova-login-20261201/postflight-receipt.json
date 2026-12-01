@@ -1,0 +1,32 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-01T21:38:42.562807+00:00",
+  "codeMatches": true,
+  "configurationPreserved": true,
+  "routesPreserved": true,
+  "workers": {
+    "creditek-clientes": {
+      "modules": {
+        "form.html": "dce679d17b131017345c022669501cd4b3a1d980f3293fdb85eb16eb17181a02",
+        "index.mjs": "cdded90ec5465c251d7c2d01d002ec70dfee6bd75481aceca35e46254f702630"
+      },
+      "versions": [
+        {
+          "version_id": "70e450ad-989e-4044-aab3-25e516f934fd",
+          "percentage": 100
+        }
+      ]
+    },
+    "creditek-nova": {
+      "modules": {
+        "index.mjs": "28ca5d9ca9cc3e1049b5dd61638dbaab85a3590a576182cf1d39d7d5b46ab1a1"
+      },
+      "versions": [
+        {
+          "version_id": "97caa4dd-bd10-4113-a1cd-5322e6967117",
+          "percentage": 100
+        }
+      ]
+    }
+  }
+}

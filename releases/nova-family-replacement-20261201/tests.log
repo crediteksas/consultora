@@ -1,0 +1,19 @@
+PASS baseline reproduces completed family coworker failure
+PASS exact migration and repeated-apply drift protection
+PASS family friend
+PASS family coworker
+PASS family other
+PASS existing personal-family replacement
+PASS personal coworker stays unchanged
+PASS valid family answer preserved
+PASS unknown relation requires review
+PASS unconfirmed contact remains blocked
+PASS unknown customer remains blocked
+PASS mismatched contact remains blocked
+PASS wrong source remains blocked
+PASS wrong store remains blocked
+PASS same contact remains blocked
+PASS customer number remains blocked
+PASS superseded reference remains blocked
+PASS unanswered young reference remains waiting
+19 isolated checks passed (migration equality, drift protection, 17 native behavior checks); no production rows touched

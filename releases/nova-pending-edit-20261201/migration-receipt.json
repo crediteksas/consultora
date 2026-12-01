@@ -1,0 +1,10 @@
+{
+  "applied": true,
+  "project": "jfkmiyvcdfbsbwchyvol",
+  "name": "nova_pending_self_corrections",
+  "version": "20261201194638",
+  "path": "supabase/migrations/20261201194638_nova_pending_self_corrections.sql",
+  "sha256": "db2d7f3b3023c9d8c4c0b5885fe72e4f6949aac4f0f31ae972165010a091af75",
+  "original_proposed_version": "20261201172901",
+  "same_sql_bytes": true
+}

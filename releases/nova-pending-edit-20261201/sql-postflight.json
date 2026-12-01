@@ -1,0 +1,135 @@
+[
+  {
+    "proof": {
+      "audit_rls": true,
+      "functions": [
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "kora_nova_finalize",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "9586d7c175b98a25f1a1be2f8c02cfe8",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_pending_edit_commit",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "f0038c2683e7688981e6ac1e6d3e0f7c",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_pending_edit_context",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "01f683136a1ea8afdda8a438a471f778",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_pending_edit_effective",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "d2cd2d47c36f1c969fe4e81e5c4c1d95",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_pending_edit_receipt",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "8ce633e02732dfa09ca602c5650b3433",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres}",
+          "name": "nova_pending_edits_immutable",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "kora_private",
+          "definition_md5": "0c94fa1df17512f6f50fc3262d8da2bf",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_pending_snapshot_documents",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "kora_private",
+          "definition_md5": "09112a3da22587d7060982714d039e49",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_retail_confirm_delivery",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "b5fdacb9b0a1d38656f75afb16c91d76",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_retail_request_queries",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "58044072576b67b06128be0598d94aa8",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_retail_review",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "9038e1bd53dd1bc6293ac57c8ff8d5c7",
+          "security_definer": false
+        },
+        {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "name": "nova_retail_save",
+          "owner": "postgres",
+          "config": [
+            "search_path=\"\""
+          ],
+          "schema": "public",
+          "definition_md5": "233ccf2f0c472b3ba35ca224105a4d10",
+          "security_definer": false
+        }
+      ],
+      "audit_policies": 0,
+      "service_audit_insert": true,
+      "service_audit_update": false,
+      "anonymous_audit_select": false,
+      "authenticated_audit_insert": false
+    }
+  }
+]

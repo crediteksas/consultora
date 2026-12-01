@@ -7,7 +7,7 @@
     "supabase/migrations/20261126002712_nova_three_allied_kora_flow.sql": "310944798a8f57a182756a23dc949438263852d343bbc9632f6ab441bd534f68",
     "supabase/migrations/20261126153311_nova_lujored_registration_scope.sql": "f0270c99b61ad78ee8c149ef9620c09c81692f867698a05b3bfa8eb79066b093",
     "supabase/migrations/20261126191212_nova_automatic_review_notices.sql": "6f78d5552f684b30a1065acbedea472311f100a35f441b2ef181d7a145c6ad28",
-    "supabase/migrations/20261201172901_nova_pending_self_corrections.sql": "db2d7f3b3023c9d8c4c0b5885fe72e4f6949aac4f0f31ae972165010a091af75",
+    "supabase/migrations/20261201194638_nova_pending_self_corrections.sql": "db2d7f3b3023c9d8c4c0b5885fe72e4f6949aac4f0f31ae972165010a091af75",
     "supabase/migrations/20261201163501_nova_claim_only_routable_notifications.sql": "8c879d932ea79cad490a7d8996aa6b89fa01323040393f0ac33c21c0e204dfa4"
   },
   "isolation_tests": [

@@ -1,6 +1,6 @@
 import fs from'node:fs';import path from'node:path';import crypto from'node:crypto';import assert from'node:assert/strict';
 import{checkPermissionContract}from'../../scripts/supabase-compat/check-permission-contract.mjs';
-const r=new URL('.',import.meta.url).pathname,repo=path.resolve(r,'../..'),folder='tests/fixtures/supabase-compat/nova-pending-edit',dest=path.join(repo,folder),testPath='tests/security/supabase-compatibility-nova-pending-edit.test.mjs',migration='supabase/migrations/20261201172901_nova_pending_self_corrections.sql';
+const r=new URL('.',import.meta.url).pathname,repo=path.resolve(r,'../..'),folder='tests/fixtures/supabase-compat/nova-pending-edit',dest=path.join(repo,folder),testPath='tests/security/supabase-compatibility-nova-pending-edit.test.mjs',migration='supabase/migrations/20261201194638_nova_pending_self_corrections.sql';
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex'),read=p=>fs.readFileSync(p),stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x),key=o=>o.schema+'.'+o.name+(o.identity===undefined?'':'('+o.identity+')');
 fs.mkdirSync(dest,{recursive:true});const put=(name,data)=>{const p=path.join(dest,name);fs.writeFileSync(p,JSON.stringify(data,null,2)+'\n');return{path:folder+'/'+name,sha256:hash(read(p))};};
 const previous=JSON.parse(read(path.join(repo,'tests/fixtures/supabase-compat/prior-nova-auto-alerts/release.json')));

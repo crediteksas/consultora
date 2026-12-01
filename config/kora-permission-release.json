@@ -105,7 +105,7 @@
     },
     {
       "path": "tests/fixtures/supabase-compat/nova-pending-edit/release.json",
-      "sha256": "cdf5c0aa7b2756c83dee2ae4063c19e7041a787267d9197f8630b747a47006a8"
+      "sha256": "53494176c04c48232d17513d3311708a7a05513c31914f067950d64804c89b52"
     }
   ],
   "upgrade": {

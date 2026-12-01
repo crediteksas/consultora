@@ -33,5 +33,5 @@ guard='do $upgrade$ begin\n'+'\n'.join(checks)+'\nend $upgrade$;\n'
 result=guard+sql+'\n'+'\n'.join(replacements.values())
 (r/'migration.sql').write_text(result)
 (r/'replacement-functions.json').write_text(json.dumps(replacements,indent=2)+'\n')
-target=r.parents[1]/'supabase/migrations/20261201172901_nova_pending_self_corrections.sql';assert target.exists();target.write_text(result)
+target=r.parents[1]/'supabase/migrations/20261201194638_nova_pending_self_corrections.sql';assert target.exists();target.write_text(result)
 print('Generated exact guarded upgrade and additive private correction schema')

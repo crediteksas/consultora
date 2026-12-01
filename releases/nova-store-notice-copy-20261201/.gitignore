@@ -4,3 +4,4 @@ review-output*.txt
 dry*/
 claim-routable.sql
 claim-native-test.sql
+store-sent-content.json

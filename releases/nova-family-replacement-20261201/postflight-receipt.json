@@ -15,7 +15,10 @@
   "replacementAppliedAt": "2026-12-01T22:55:15.146Z",
   "reconciledAt": "2026-12-01T22:55:35.150807Z",
   "caseState": "waiting",
-  "referenceDelivery": "not_yet_confirmed",
+  "referenceDelivery": "read",
   "providerQueriesRepeated": false,
-  "photosOrExistingReferenceModified": false
+  "photosOrExistingReferenceModified": false,
+  "referenceDeliveredAt": "2026-12-01T22:56:39Z",
+  "referenceDeliveryAttempts": 1,
+  "referenceResponse": "pending"
 }

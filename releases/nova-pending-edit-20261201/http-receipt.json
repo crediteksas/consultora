@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-01T19:50:45.191Z",
+  "checks": [
+    {
+      "name": "published form exactly matches candidate",
+      "status": 200,
+      "hash": "8ca47d56ae9620f2d96a90821c8f9a0b8ad38b9e51b4f4af224977dbe8bb0037"
+    },
+    {
+      "name": "nova-editar-contexto",
+      "status": 401
+    },
+    {
+      "name": "nova-editar",
+      "status": 401
+    },
+    {
+      "name": "internal auth",
+      "status": 401
+    }
+  ]
+}

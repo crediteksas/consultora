@@ -1,5 +1,5 @@
 {
-  "status": "READY_NOT_PUBLISHED",
+  "status": "PUBLISHED",
   "workers": [
     "creditek-clientes",
     "creditek-nova"
@@ -21,5 +21,10 @@
   "migration_sha256": "db2d7f3b3023c9d8c4c0b5885fe72e4f6949aac4f0f31ae972165010a091af75",
   "manifest_sha256": "e0bf0d99b2164e209eabcbccfee6ae5959bc97910c7d795bbe5fc8a51c8cac56",
   "user_authorized_publication_without_final_claude": true,
-  "authorization": "Usuario: Autorizado !"
+  "authorization": "Usuario: Autorizado !",
+  "versions": {
+    "clientes": "1c76dad5-55c5-4bf6-8205-e5a6f8e4455d",
+    "nova": "9b681c3d-cfd8-4435-bad4-e5d17f989085"
+  },
+  "verification": "Production SQL matches native proof; code/settings; HTTP; browser"
 }

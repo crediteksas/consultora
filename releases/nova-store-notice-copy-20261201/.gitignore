@@ -2,3 +2,5 @@
 review-payload*.txt
 review-output*.txt
 dry*/
+claim-routable.sql
+claim-native-test.sql

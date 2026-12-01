@@ -1,0 +1,34 @@
+Review only follow-up text changes to your APPROVED v2. No tools. Return APPROVED/REJECTED. Confirmed supervision only reads cases, so pending intake photo task now has action=null and says pending preserved while NOVA confirms reception. Public footer for pending_sync now says advisor can open same request AFTER reception confirmed. General protected link still exists, no promise of before-intake case detail. Case-based missing-photo recovery incomplete remains an existing supported path; this repair removes replacement promise only for existing-photo needs_correction; no new editing claim. 28tests rerun PASS. Actual helper follows:
+async function optionalPendingNovaProgress(scope,env,fetcher){
+ try{return {progress:await pendingNovaIntakeProgress(scope,env,fetcher)};}catch{return {};}
+}
+// A saved photo review is visible even before intake delivery. Read only, source scoped.
+async function pendingNovaIntakeProgress(scope,env,fetcher=fetch){
+ const pending=[];
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(scope.otpId||''))throw Error('PROGRESS_UNAVAILABLE');
+ const r=await fetcher(KORA2+'/rest/v1/nova_retail_photo_reviews?otp_id=eq.'+encodeURIComponent(scope.otpId)+'&select=results&limit=2',{headers:headers4(env),redirect:'manual',signal:AbortSignal.timeout(8000)});
+ if(!r.ok)throw Error('PROGRESS_UNAVAILABLE');
+ const rows=await boundedJson2(r,20000);
+ if(!Array.isArray(rows)||rows.length>1)throw Error('PROGRESS_UNAVAILABLE');
+ for(const type of ['frente','reverso','selfie']){
+  const photo=rows[0]?.results?.[type];
+  if(!photo||!['needs_correction','manual_pending'].includes(photo.status))continue;
+  const task=novaPhotoTask({...photo,type});
+  if(task){
+   task.detail=task.detail.replace(' Para corregirla, retoma la solicitud guardada con el mismo celular del cliente. Se conservan las demás fotos y validaciones.','');
+   if(task.action==='correct_photo'){task.action=null;task.detail+=' Se conserva este pendiente mientras NOVA confirma la recepción. No vuelvas a registrar al cliente.';}
+   pending.push(task);
+  }
+ }
+ return {schema:'nova-registration-progress-v1',state:'waiting',terminal:false,title:pending.some(p=>p.owner==='Tienda')?'Hay información por corregir':'Recepción en NOVA en proceso',detail:'Tu solicitud está guardada. NOVA aún no ha confirmado la recepción. Estamos comprobándola automáticamente; esto no es una aprobación ni una negación. No vuelvas a registrar al cliente.',pending,updatedAt:null};
+}
+
+Actual action helper and footer:
+function appendNovaPendingAction(item,container,data){
+ if(item.kind==='reference'&&item.action==='replace_reference'&&['family','personal'].includes(item.type))container.append(novaManagementLink('Cambiar referencia '+(item.type==='family'?'familiar':'personal'),data.tracking_url));
+ else if(item.kind==='photo'&&['correct_photo','open_management'].includes(item.action)){
+  container.append(novaManagementLink('Ver el pendiente de esta foto en la gestión de la tienda',data.tracking_url));
+ }
+}
+
+ const note=document.createElement('p');note.textContent=data.nova_status==='pending_sync'?'Cuando NOVA confirme la recepción, el asesor podrá abrir esta misma solicitud desde su acceso de tienda. No necesitas registrar al cliente de nuevo.':'Para cambiar referencias o gestionar correcciones, el asesor debe entrar con su acceso de tienda. No se necesita otro usuario del cliente.';

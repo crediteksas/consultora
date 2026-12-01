@@ -1,0 +1,23 @@
+**REJECTED.** One blocking gap. The rest is fine.
+
+**Blocking: the code only clears `correct_photo`, not every photo action**
+- You say the pending intake photo task now has `action=null`. The code only sets that when `task.action==='correct_photo'`.
+- If `novaPhotoTask` returns `open_management` for `manual_pending` (or for any `needs_correction` variant), that action stays. `appendNovaPendingAction` would then show "Ver el pendiente de esta foto en la gestión de la tienda" before reception is confirmed.
+- That link promises case detail before intake, which is the thing this repair is meant to remove. Read-only supervision can't open a case that doesn't exist yet.
+- **Fix:** in `pendingNovaIntakeProgress`, clear the action for every photo task:
+  ```js
+  if(task.action){task.action=null;task.detail+=' Se conserva este pendiente mientras NOVA confirma la recepción. No vuelvas a registrar al cliente.';}
+  ```
+  Or set `task.action=null` unconditionally and add the text only when there was an action. Add one test with `manual_pending` that asserts `action===null` and that no management link is rendered.
+
+**Non-blocking, but worth guarding**
+- The `.replace(' Para corregirla, retoma la solicitud guardada…')` only works if `novaPhotoTask`'s text matches exactly, including the leading space and the accents. If that copy changes, the replace does nothing and the replacement promise comes back. Add a test assertion that the pending task detail does not contain `retoma la solicitud guardada`. A cleaner option is a flag on `novaPhotoTask` that leaves the sentence out.
+- "No vuelvas a registrar al cliente." now appears both in the top-level `detail` and in each task's detail. It's repeated but true, so it's acceptable.
+
+**Approved as written**
+- The `pending_sync` footer only promises access after NOVA confirms reception, and it only mentions the advisor's store access. It's accurate and doesn't promise case detail before intake.
+- The general footer is unchanged and makes no new editing claim.
+- Removing the replacement promise only for existing-photo `needs_correction`, while leaving the case-based recovery for missing photos alone, stays within scope.
+- The `optionalPendingNovaProgress` fail-soft, the UUID check, the source-scoped read-only query, the `rows.length>1` rejection and the `waiting` / `terminal:false` / "no es una aprobación ni una negación" wording are all unchanged from v2 and still fine.
+
+Once every photo action is nulled and the 28 tests (plus the new ones) pass again, this would be APPROVED.

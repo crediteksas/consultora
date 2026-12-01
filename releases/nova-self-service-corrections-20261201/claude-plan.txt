@@ -1,0 +1,24 @@
+# APPROVED, with conditions
+
+I reviewed only the diagnosis and patch as you described them. I made no tool calls and didn't open the code, so I'm relying on your live code and DB verification for the facts.
+
+## Why it's approved
+
+1. **The diagnosis holds up.** The status code only reads the case when the outbox says delivered, so a `pending_sync` status ignores both a NOVA case that already exists and any saved photo-review issues. `readRegistrationProgress` returns "waiting" with an empty list. That combination explains what the user sees.
+2. **It respects the immutability guards.** It doesn't bypass `uploadPilotDocument` or the complete-photo path, and it doesn't touch the source or outbox evidence. It doesn't claim self-correction works.
+3. **The scope is minimal.** There are no SQL, schema, security or consent changes. The new optional helper keeps the empty-progress case separate from the case where photo issues exist, without changing the existing contract.
+4. **Access isn't escalated.** Reads are scoped to the source ID and client, checked against the signed document session or the 8-hour read-only token plus current consent. Only sanitized tasks come back, and the response includes no personal data or providers. The link goes only to protected store management.
+5. **Nothing is falsely marked final.** `pending_sync` stays non-terminal ("syncing"), polling continues, and the draft isn't discarded and nothing shows as successful until a real received case exists.
+
+## Conditions before merging (all fit within the current scope)
+
+1. **Define what happens when `pending_sync` and an existing case conflict.** The proposal says the status reads the case under `pending_sync`, but also that `pending_sync` stays non-terminal. Pick one explicit rule for when the case already shows approved or rejected, test it, and write it down. I recommend: a real case reached by the same scoped check is the authority, and the case wins. Without this rule you get either a false final state or a status that never resolves, which is exactly the problem being fixed.
+2. **The case read needs the same scoped check as the photo read.** Under `pending_sync`, read the case with the same source, client, consent and token checks. Never look it up by an ID alone.
+3. **A case replaces any stale photo issues.** When a case exists, don't show the locally saved photo issues.
+4. **Photo tasks must be information only.** Before shipping, check the `novaPhotoTask` output text. It must not include an upload button or copy like "upload it again". The page should say the store will handle the fix, not the customer.
+5. **Stop polling once access ends.** When the token expires, consent is revoked or the source doesn't match, stop polling and show a neutral "access expired" message, never an error that looks like a final state. Include this in the revoked/expired/mismatch tests.
+6. **Run the syntax check before closing the task.** Run `tsc --noEmit` or the equivalent, as the project rules require.
+
+## The request is not met by this patch
+
+The request was self-correction without Andrea, and this first repair doesn't deliver it. It shows honestly which photo is wrong, but correcting the photo or the name still needs the store or a person. Real self-correction needs a separate design for secure versioned writes, because today's original source and outbox records can't be changed. That should be a separate commit, and the user should be told plainly that the problem is only partly solved.

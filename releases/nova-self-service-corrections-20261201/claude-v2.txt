@@ -1,0 +1,19 @@
+# APPROVED
+
+I reviewed only the diffs and tests you pasted. I made no tool calls or changes. I found no blockers in the code as shown.
+
+## Fix checks
+
+- **B1:** `optionalPendingNovaProgress` swallows only the photo-helper failures: missing `otp_id`, HTTP 500, ambiguous rows and malformed rows. In those cases it returns `{}`, so the response stays plain `pending_sync` with no `progress`. Source revocation, consent and store mismatch are still thrown by `novaTrackingSource` before the helper runs, so they still fail closed. The tests confirm both: the 403 and 404 tests, and `progress === undefined` for the three photo failures.
+- **B2 and B3:** for `received_by_nova`, finalization calls only `readRegistrationProgress`, and the delivered-receipt test confirms there is no downgrade. Only `pending_sync` goes through `readNovaTracking`. When a real scoped case exists, `Object.assign` replaces the queued status with `received_by_nova`, and the old photo review is not queried. A decision (authorized or rejected) can only come from `nova_retail_cases`.
+- **Photo data exposure:** issues are filtered against the fixed list of known messages. The `otp_id` stays inside the server. Neither the raw review data nor any PII reaches the response, and the tests cover this.
+- **Text replacement:** the `.replace()` string matches the `needs_correction` text exactly, both with and without known issues. `manual_pending` and `service_error` texts don't contain that sentence, so they are left unchanged as intended.
+
+## Before deploy (not blockers, but confirm them)
+
+1. **Does the supervision page show photo issues before a case exists?** In `pending_sync`, the link "Ver el pendiente de esta foto en la gestión de la tienda" and the text "El asesor puede consultar este pendiente desde su acceso de tienda" promise that the advisor can see this issue. If `nova-supervision.html` only reads `nova_retail_cases`, it shows nothing until the case is created, and the copy would make a promise the page can't keep. Confirm against the real page. If it can't show the issue yet, soften the copy.
+2. **Missing photos have inconsistent text and link.** For `status:'missing'` with action `correct_photo`, the text still says "Retoma la solicitud guardada y completa únicamente esta foto". The client now shows a management link there instead of the recovery link, so the text and the action don't match. This only matters if case summaries can actually contain `missing`.
+3. **Possible loss of the general advisor link.** When `pending_sync` comes back with `progress` but `pending: []`, `renderProgressRecovery('sync_pending')` is no longer called. That means the general "Asesor:" link that used to appear may be gone, unless `renderRegistrationProgress` already renders one.
+4. **Worst-case wall time.** The `pending_sync` finalization now reads the source a second time and adds the case and photo reads. That is up to about 4 × 8 s timeouts in a row. It works, but it adds time to the finalization response.
+
+No schema, auth, SQL, provider or decision changes are visible in these diffs.

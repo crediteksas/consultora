@@ -1,0 +1,35 @@
+# REJECTED
+
+I reviewed only the diffs and tests you pasted. I didn't open the repository files, so anything that depends on code outside these hunks is marked as an assumption.
+
+## Blockers
+
+**B1. Read-token polling can now fail where it used to return `pending_sync`.**
+When no case exists, `readNovaTracking` now `await`s `pendingNovaIntakeProgress` with no guard. That function throws `PROGRESS_UNAVAILABLE` in four situations:
+- `otp_id` is null or isn't a UUID. Legacy or older source rows may lack it; I can't verify the column is always populated.
+- The photo-reviews GET returns non-OK or times out.
+- The response is larger than 20 KB.
+- The lookup returns more than one row.
+
+On the `tracking_session` path this turns what used to be `200 {pending_sync}` into an error. The form would then show `temporarily_unavailable` instead of `sync_pending`. That contradicts "read token keeps original polling stop behavior."
+
+Fix: wrap the call in try/catch and fall back to the old `{ok, nova_status:'pending_sync', tracking_url}` with no `progress`. Add tests for a missing `otp_id`, a photo-review 500, and a two-row result on the tracking path.
+
+**B2. No case found can downgrade a confirmed `received_by_nova` to `pending_sync`.**
+The finalize path now runs `Object.assign(result.body, await readNovaTracking(...))` for both statuses. If finalize reports `received_by_nova` (state `delivered`) but the case row isn't visible yet, `nova_status`, `ok` and `progress` are all overwritten with `pending_sync` intake data. The plan said a real case wins over a pending outbox. It did not say a missing case overrides a delivered receipt.
+
+Fix: only merge the tracking result when it returns `received_by_nova`, or when the original status was `pending_sync`. Otherwise keep the original body and set `progress_unavailable`. Add a test with `receipt:{state:'delivered'}` and `missingCase:true`.
+
+**B3. The finalize path's source of approval/denial changed, and that change wasn't declared or tested.**
+For `received_by_nova`, `progress` previously came from `readRegistrationProgress(session)`. It now comes from `novaTrackingProjection(commercialRegistrationProgress(...))`. So approval/denial in the write path no longer uses the original function, which conflicts with "original approval/denial untouched."
+
+The handler fixture stubs `readRegistrationProgress`, so no test compares old and new output. I also can't tell whether the form's `received_by_nova` rendering, invitations or terminal handling relies on fields the commercial allowlist drops.
+
+Fix: either keep `readRegistrationProgress` for `received_by_nova` from finalize, or show that both produce identical `state`/`terminal`/`pending` for authorized, rejected and correct cases, with a test that uses the real function rather than the stub.
+
+## Non-blocking notes
+- `task.detail.replace('<exact sentence>', '')` silently depends on the exact text in `novaPhotoTask`. If that copy changes, the advisor-only sentence and the store sentence will both appear. A flag or parameter would be safer.
+- When `tracking_url` is absent, the photo action links to the bare management URL with no `solicitud`. That's acceptable as a generic protected entry point, but it is not the source-specific action.
+- Scope looks right otherwise. Photo reviews are queried by an `otp_id` that comes from the source row scoped by solicitud and cliente. `otp_id` is not returned to the client. Issue text stays allowlisted, and there are no writes or provider calls. `pending_sync` progress is always nonterminal, the form doesn't discard the draft or show green on `pending_sync`, and the broken recovery link is gone without claiming self-service replacement.
+
+Re-submit after B1–B3 with the added tests and the syntax checks re-run.

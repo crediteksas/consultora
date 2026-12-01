@@ -1,0 +1,73 @@
+Final closure requested: return APPROVED/REJECTED, no tools. Your only blocker was nullable action on all intake photo variants. Now fixed with if(task.action){task.action=null;...}; needs_correction is correct_photo, manual_pending is null, no other returned actions. Added both manual_pending no task action handler test and DOM no task-level link test. 30tests PASS. Original scope unchanged, no self-service editing claim. Actual functions below plus latest tests.
+function novaPhotoTask(photo){
+ const type=photo?.type,labels={frente:'Foto del frente de la cédula',reverso:'Foto del reverso de la cédula',selfie:'Selfie sosteniendo la cédula'};
+ if(!Object.hasOwn(labels,type)||['auto_approved','andrea_approved'].includes(photo.status))return null;
+ const missing=photo.status==='missing',correct=photo.status==='needs_correction';
+ const messages={blur:'La imagen está borrosa. Limpia la cámara, apoya el celular y toma una foto nítida.',glare:'Los reflejos impiden leer el documento. Cambia el ángulo o la iluminación.',cropped:'El documento está cortado. Incluye sus cuatro esquinas.',dark:'La imagen está oscura. Busca mejor iluminación.',wrong_side:'La imagen corresponde a otra cara del documento. Revisa si se solicita frente o reverso.',no_document:'No se distingue la cédula. Fotografía el documento completo.',unreadable:'No se puede leer el documento. Acerca la cámara sin cortar la cédula.',selfie_incomplete:'Deben verse el rostro y la cédula sostenida en la misma foto.',document_mismatch:'El número leído no coincide con el registrado. Comprueba la cédula digitada y la foto del cliente.',name_mismatch:'El nombre leído no coincide con el escrito. Comprueba el nombre completo y la foto del cliente.',duplicate:'Esta imagen está repetida. Revisa el frente, el reverso y la selfie.',uncertain:'No se pudo comprobar esta imagen. Revisa la foto; si persiste, solicita revisión.'};
+ const known=[...new Set((Array.isArray(photo.issues)?photo.issues:[]).filter(x=>Object.hasOwn(messages,x)))];
+ const detail=missing?'Falta confirmar esta fotografía. Retoma la solicitud guardada y completa únicamente esta foto.':correct?(known.length?known.map(x=>messages[x]).join(' '):'Revisa esta fotografía: necesita una corrección.')+' Consulta este pendiente desde la gestión de la tienda. La solicitud y las demás validaciones se conservan.':photo.issues?.includes('service_error')?'NOVA no pudo terminar la revisión automática de esta foto. Creditek debe revisar el archivo recibido; la tienda conserva su solicitud.':'Esta fotografía está recibida y requiere revisión de Creditek. La tienda conserva los datos y las demás validaciones.';
+ return {kind:'photo',type,label:labels[type],owner:missing||correct?'Tienda':'Creditek',action:missing||correct?'correct_photo':null,detail};
+}
+
+async function optionalPendingNovaProgress(scope,env,fetcher){
+ try{return {progress:await pendingNovaIntakeProgress(scope,env,fetcher)};}catch{return {};}
+}
+// A saved photo review is visible even before intake delivery. Read only, source scoped.
+async function pendingNovaIntakeProgress(scope,env,fetcher=fetch){
+ const pending=[];
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(scope.otpId||''))throw Error('PROGRESS_UNAVAILABLE');
+ const r=await fetcher(KORA2+'/rest/v1/nova_retail_photo_reviews?otp_id=eq.'+encodeURIComponent(scope.otpId)+'&select=results&limit=2',{headers:headers4(env),redirect:'manual',signal:AbortSignal.timeout(8000)});
+ if(!r.ok)throw Error('PROGRESS_UNAVAILABLE');
+ const rows=await boundedJson2(r,20000);
+ if(!Array.isArray(rows)||rows.length>1)throw Error('PROGRESS_UNAVAILABLE');
+ for(const type of ['frente','reverso','selfie']){
+  const photo=rows[0]?.results?.[type];
+  if(!photo||!['needs_correction','manual_pending'].includes(photo.status))continue;
+  const task=novaPhotoTask({...photo,type});
+  if(task){
+   task.detail=task.detail.replace(' Para corregirla, retoma la solicitud guardada con el mismo celular del cliente. Se conservan las demás fotos y validaciones.','');
+   if(task.action){task.action=null;task.detail+=' Se conserva este pendiente mientras NOVA confirma la recepción. No vuelvas a registrar al cliente.';}
+   pending.push(task);
+  }
+ }
+ return {schema:'nova-registration-progress-v1',state:'waiting',terminal:false,title:pending.some(p=>p.owner==='Tienda')?'Hay información por corregir':'Recepción en NOVA en proceso',detail:'Tu solicitud está guardada. NOVA aún no ha confirmado la recepción. Estamos comprobándola automáticamente; esto no es una aprobación ni una negación. No vuelvas a registrar al cliente.',pending,updatedAt:null};
+}
+
+✔ public reference correction includes a direct protected action with exact reference type (10.290875ms)
+✔ expired access keeps category-only last-known correction and the protected advisor action, never approval (0.693958ms)
+✔ network failure never preserves green authorization or sensitive correction content (0.488167ms)
+✔ revocation/denial clears all cached results and the source-specific management link (0.363708ms)
+✔ a different registration cannot inherit the previous customer correction or tracking token (10.205ms)
+✔ real follow-up request preserves finalization while write session works, then falls back once on401 (0.778125ms)
+✔ management links reject foreign origins, fragments, duplicate IDs and extra parameters (0.34625ms)
+✔ photo correction names photo and avoids broken replacement recovery link (0.465542ms)
+✔ poll keeps its existing five-second active interval and thirty-second idle/terminal backoff (0.743125ms)
+✔ a non-trackable response drops any earlier read token and a missing origin token creates no broken photo link (0.655334ms)
+✔ pending reception offers the advisor action without claiming documents are confirmed (0.524292ms)
+✔ pending intake renders exact photo and pending reference in ordinary progress card (0.471417ms)
+✔ pre-intake manual photo task has no task-level management or upload link (0.337833ms)
+✔ real handler issues a fixed read token before synchronization completes and retains finalization recovery (18.595917ms)
+✔ tracking stays read only after document token expires and has exact commercial field allowlists (2.892583ms)
+✔ tracking tokens do not slide and reject at the exact eight-hour boundary (2.109875ms)
+✔ signature tampering and cross-purpose tokens fail without IO or finalization (2.19ms)
+✔ both existing write verifiers and upload handlers reject read tokens before any IO (2.63475ms)
+✔ source consent revocation, absence and store mismatch fail closed (6.660625ms)
+✔ missing case is pending synchronization, not a fabricated confirmed reception (1.965959ms)
+✔ signed malformed claims cannot extend TTL or add PII, and future issuance is rejected (2.684917ms)
+✔ legacy finalization succeeds unchanged when optional follow-up scope cannot be issued (6.924083ms)
+✔ incomplete, held and legacy authorization responses never mint read follow-up tokens (4.152458ms)
+✔ original pending outbox shows exact saved photo issue without provider calls (1.789708ms)
+✔ existing case overrides queued outbox and suppresses old photo review (1.679ms)
+✔ approval and rejection come only from real scoped case, never intake photo result (3.452708ms)
+✔ no known photo issue is an explicit nonterminal intake wait, not a denial (1.484333ms)
+✔ optional intake photo failure never blocks read-token reception polling (4.206042ms)
+✔ confirmed delivered receipt is never downgraded when case read has not caught up (1.508333ms)
+✔ pre-intake manual photo review has no correction action or replacement promise (1.5095ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 108.9105

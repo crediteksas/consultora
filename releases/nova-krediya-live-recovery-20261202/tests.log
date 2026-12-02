@@ -1,0 +1,46 @@
+✔ exact held document and prompt from original five-minute window recover old name; same tab is activated (1.664375ms)
+✔ legacy callers still reject old prompts (0.391333ms)
+✔ proof from unrelated original execution time is refused (0.250958ms)
+✔ wrong document or a later outgoing name cannot be replayed (0.34425ms)
+✔ drafts and foreign provider metadata remain refused (0.489417ms)
+✔ exclusive proof expires after 24 hours (0.182667ms)
+✔ journal preserves bounded failed-name recovery history and refuses extra unconfirmed document (5.766375ms)
+✔ exclusive recovery refuses ID-number re-ask instead of sending a name (0.318875ms)
+✔ exclusive recovery refuses a name prompt followed by any additional provider message (0.186583ms)
+✔ exclusive proof is mandatory even for a prompt younger than two hours (0.208625ms)
+✔ greeting proof accepts exact fresh provider welcome without assuming a document prompt (0.3495ms)
+✔ greeting proof rejects any other incoming request and later outgoing customer data (0.439958ms)
+✔ extended commercial menu never claims no prior credit or fabricates paid installments (0.491584ms)
+✔ completed reset proof is accepted only with explicit completed-job option (0.291458ms)
+✔ saved reset rejects later outgoing data and extra provider demands (0.220959ms)
+✔ greeting journal allows at most three proved greetings and refuses any document mixing (4.055375ms)
+✔ greeting proof exposes pending prompt and refuses old welcome (0.270708ms)
+✔ real journal after a confirmed greeting retry can still recover its one document (1.699875ms)
+✔ expired held case resumes its real name, saves actual menu result and closes channel without greeting/doc replay (4.598333ms)
+✔ wrong visible document is refused before any sensitive send (0.172542ms)
+✔ server recovery failure never sends or clears held context (0.153958ms)
+✔ expired exhausted budget has no automatic recovery (0.111792ms)
+✔ recently expired execution waits for original bounded operations to end (0.103ms)
+✔ persisted recovery counter prevents repeating an uncertain live execution (0.135458ms)
+✔ outside service hours or too close to closing never renews (0.128625ms)
+✔ live second claim without durable expired-renewal proof never calls renewal (0.566125ms)
+✔ crash before RPC, reply lost, and persisted counter resume same renewed attempt without greeting or duplicate result (1.861833ms)
+✔ transient name recovery retries promptly within current lease without waiting for expiry or renewing (0.696083ms)
+✔ current-lease recovery has durable finite budget (0.094625ms)
+✔ missing held job fails closed with a review state rather than throwing (0.053ms)
+✔ completed-channel cleanup clears retry counters before the next customer (0.080125ms)
+✔ expired greeting-only run resends one greeting then continues the same authorized customer (0.35425ms)
+✔ delayed document prompt resumes without another greeting (0.303542ms)
+✔ foreign or changed greeting fails before renewal or sends (0.078584ms)
+✔ greeting recovery also respects exhausted and out-of-hours budget (0.067ms)
+✔ unsupported review journals never advertise endless automatic recovery (0.082542ms)
+✔ pending renewal with history stage never loops even after unsupported reason (0.080083ms)
+✔ real runner journal events after resent greeting and interrupted name remain recoverable (5.829375ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 62.745458

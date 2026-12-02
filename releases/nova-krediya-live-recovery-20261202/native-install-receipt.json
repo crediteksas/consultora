@@ -1,0 +1,44 @@
+{
+  "backup": "/private/tmp/nova-krediya-1.0.22-backup-20261202T145421Z",
+  "version": "1.0.22",
+  "files": {
+    "extension/manifest.json": {
+      "before": "72340a85ca3e7eddd2546961366719e2f3702e14b86610e4b0a06bbc79d2754f",
+      "after": "454409c02f57bfafc6562bf5651fc52885efed36daf0caa74e37a563680678da",
+      "mode": 384
+    },
+    "extension/driver.mjs": {
+      "before": "35eabc4ac3b229287c80058856bbdac85620b1ece0e2df57ace78df572bedfd7",
+      "after": "fda32bfc69bad4b60ffc18c3160f04b85bdba88f65436cdc48f0d9af1863cb5a",
+      "mode": 384
+    },
+    "node/engine.mjs": {
+      "before": "117d08337d25f8afdfa894cbc2d2f8ceb0a798ac5f43070869a53213f80ff611",
+      "after": "fa6dbe40b93b154cfa568e9de80c4364148dcadff956d93732eb7373ab296109",
+      "mode": 384
+    },
+    "lib/krediya-browser-20261103/pilot-journal.mjs": {
+      "before": "943b3fcae2a4050ab408d562b7875ecff3f6caacfeea24d2b3ee7d6ecddb0ad6",
+      "after": "95262a228e2a70bb9273536b64d839d488900d2e706783c4f1098672c850409f",
+      "mode": 384
+    }
+  },
+  "installed": true,
+  "loadedInChrome": true,
+  "settingsStateJournalUntouched": true,
+  "versionObserved": "1.0.22",
+  "runtimePhase": "idle",
+  "heldContext": false,
+  "reservationPending": false,
+  "localAutomaticRecoveryCompleted": true,
+  "runtimeAt": "2026-12-02T14:54:44.724Z",
+  "installedFileChecks": {
+    "extension/manifest.json": true,
+    "extension/driver.mjs": true,
+    "node/engine.mjs": true,
+    "lib/krediya-browser-20261103/pilot-journal.mjs": true
+  },
+  "commit": "eb846069",
+  "review": "Approved",
+  "testCount": 38
+}

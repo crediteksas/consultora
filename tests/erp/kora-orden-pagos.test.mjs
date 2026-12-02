@@ -46,7 +46,8 @@ test('Tesorería produce una orden imprimible con la cuenta completa y el total'
   assert.match(app, /SUPORTE|soporte/i);
   assert.match(app, /<th>Beneficiario<\/th>/);
   assert.match(app, /<th>Cuenta destino<\/th>/);
-  assert.match(html, /Histórico de giros por persona/);
+  assert.match(html, /Pagos realizados/);
+  assert.match(app, /Histórico de giros por persona/);
   assert.match(html, /Fecha desde/);
   assert.match(html, /Fecha hasta/);
   assert.match(html, /Descargar informe/);
@@ -138,7 +139,7 @@ test('sin nombre de aliado usa beneficiario/titular/concepto y el HTML carga amb
   assert.deepEqual(Unified.orderPaymentReportRows(rows,()=> 'No aplica').map(p=>p.report_ref),['A','B','C']);
   const html=await readFile('creditek/erp/aliados-tesoreria.html','utf8');
   assert.match(html,/tesoreria-pagos-unificados\.js\?v=20261127\.1\.0/);
-  assert.match(html,/aliados-tesoreria-app\.js\?v=20261127\.2\.0/);
+  assert.match(html,/aliados-tesoreria-app\.js\?v=20261202\.1\.0/);
 });
 
 test('el informe de giros se obtiene por cualquier rango y consolida por persona', () => {

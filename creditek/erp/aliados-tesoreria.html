@@ -365,7 +365,7 @@
               ><button id="showCobros" class="btn secondary hidden">
                 Seguimiento de plataformas</button
               ><button id="showHistory" class="btn secondary">
-                Consultar historial
+                Pagos realizados
               </button>
               <button id="showClients" class="btn secondary hidden">Clientes y cuentas</button>
               <button id="showExpenses" class="btn secondary hidden">Gastos y retiros</button>
@@ -380,21 +380,35 @@
           <section id="expensesContent" class="hidden" aria-label="Autorización de gastos y retiros"></section>
           <section id="paymentDataPending" class="hidden" aria-label="Datos pendientes de pagos"></section>
           <div id="outgoingContent">
-          <section id="historyTools" class="card history-tools hidden" aria-label="Histórico de giros">
-            <div>
-              <h2>Histórico de giros por persona</h2>
-              <p class="section-copy">Consulta los pagos registrados y descarga el detalle del periodo que necesites.</p>
-            </div>
-            <label>Fecha desde
-              <input id="historyFrom" type="date" aria-label="Fecha inicial del histórico de giros" />
-            </label>
-            <label>Fecha hasta
-              <input id="historyTo" type="date" aria-label="Fecha final del histórico de giros" />
-            </label>
-            <button id="clearPaymentHistory" class="btn secondary">Limpiar fechas</button>
-            <button id="exportPaymentHistory" class="btn primary">Descargar informe</button>
+          <section id="dispatchOverview" class="card" aria-label="Resumen de órdenes emitidas">
+            <div class="section-head"><div><h2>Órdenes de pagos</h2><p class="section-copy">Consulta una orden anterior cuando la necesites. Emitir una orden no confirma el giro.</p></div></div>
+            <div id="dispatchIndicators" class="history-summary"></div>
+            <button id="findPaymentDispatches" class="btn secondary" type="button">Buscar órdenes por período</button>
+          </section>
+          <section id="historyTools" class="card history-tools hidden" aria-label="Pagos realizados y órdenes emitidas">
+            <div class="history-wide"><h2 id="historyHeading">Pagos realizados</h2><p class="section-copy">Elige qué consultar y el período. El detalle aparece al pulsar Consultar.</p></div>
+            <form id="paymentHistoryForm" class="history-query history-wide">
+              <label>Qué quieres consultar<select id="historyKind">
+                <option value="payments">Pagos a aliados y ejecutivos</option>
+                <option value="dispatches">Órdenes emitidas · todos los tipos</option>
+                <option value="expenses">Gastos de Tesorería</option>
+              </select></label>
+              <label>Fecha desde<input id="historyFrom" type="date" /></label>
+              <label>Fecha hasta<input id="historyTo" type="date" /></label>
+              <label class="history-search">Buscar<input id="historySearch" type="search" placeholder="Orden, beneficiario, negocio o concepto" /></label>
+              <div class="actions history-wide"><button id="consultPaymentHistory" class="btn primary" type="submit">Consultar</button><button id="clearPaymentHistory" class="btn secondary" type="button">Limpiar filtros</button></div>
+            </form>
+            <p id="historyScope" class="section-copy history-wide"></p>
             <p id="historyFilterError" class="compensation-filter-error hidden" role="alert">La fecha desde no puede ser posterior a la fecha hasta.</p>
+            <p id="historyFreshness" class="section-copy history-wide"></p>
+            <p id="historyStatus" class="section-copy history-wide" role="status" aria-live="polite"></p>
             <div id="historySummary" class="history-summary"></div>
+            <div id="historyExportActions" class="actions history-wide"><button id="exportPaymentHistory" class="btn secondary" type="button" disabled>Descargar informe</button></div>
+            <div id="paymentHistoryResults" class="history-wide payment-list"></div>
+            <div id="paymentDispatchHistory" class="history-wide payment-list"></div>
+            <nav id="historyPagination" class="history-pagination history-wide hidden" aria-label="Páginas de la consulta">
+              <button id="historyPrevious" class="btn secondary" type="button">Anterior</button><span id="historyPage" role="status" tabindex="-1"></span><button id="historyNext" class="btn secondary" type="button">Siguiente</button>
+            </nav>
           </section>
           <section id="generalFilters" class="toolbar card filters">
             <label>Mes de actividad<input id="metricMonth" type="month" aria-label="Mes de actividad de Tesorería" /></label>
@@ -502,7 +516,6 @@
             <span id="expenseCount" class="badge">0</span>
           </div>
           <div id="expensePayments"></div>
-        </section><section class="card"><div class="section-head"><div><h2>Órdenes emitidas · seguimiento de soportes</h2><p>Consulta y descarga la misma orden con su consecutivo. Los pagos incluidos no se emiten otra vez.</p></div></div><div id="paymentDispatchHistory"></div>
         </section>
             </div>
             <div id="storeMovementsContent" class="hidden">
@@ -709,15 +722,26 @@
         font-size: 11px;
         font-weight: 700;
       }
-      .history-tools {display:grid;grid-template-columns:minmax(220px,1fr) repeat(2,minmax(140px,180px)) auto auto;gap:14px;align-items:end}
+      .history-tools {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
       .history-tools h2 {margin:0 0 4px}
-      .history-tools label {display:grid;gap:6px;font-size:13px;font-weight:700}
-      .history-tools input {width:100%;min-height:44px;border:1px solid #dce5ee;border-radius:12px;background:#fff;padding:10px 12px;font:inherit}
+      .history-query {display:grid;grid-template-columns: minmax(230px,1.4fr) repeat(2,minmax(155px,.8fr));gap:14px;align-items:end}
+      .history-tools label {display:grid;gap:6px;font-size:13px;font-weight:700;min-width:0}
+      .history-tools :is(input,select) {min-width:0;max-width:100%;width:100%;box-sizing:border-box;min-height:44px;border:1px solid #dce5ee;border-radius:12px;background:#fff;padding:10px 12px;font:inherit;color:#0b1e3d}
+      .history-wide,.history-search {grid-column:1/-1;min-width:0}
+      .history-tools .actions {padding:0;border:0;box-shadow:none;background:transparent}
       .history-tools .compensation-filter-error {grid-column:1/-1;margin:0}
-      .history-summary {grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
-      .history-person {border:1px solid #dce5ee;border-radius:12px;padding:12px;background:#f8fafc;min-width:0}
-      .history-person strong,.history-person span {display:block;overflow-wrap:anywhere}
-      .history-person small {color:#64748b}
+      .history-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+      .history-indicator {padding:12px 0;min-width:0;color:#64748b}
+      .history-indicator strong {display:block;color:#0b1e3d;font-size:24px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .history-result {padding:16px;border:1px solid #dce5ee;border-radius:12px;min-width:0;overflow-wrap:anywhere}
+      .history-result p {margin:8px 0;color:#475569}
+      .history-result__head {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      .history-result .btn {white-space:normal;max-width:100%}
+      .history-result details {margin-top:12px}
+      .history-result summary {cursor:pointer;min-height:44px;padding:12px 0;font-weight:600}
+      .history-pagination {display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+      #dispatchOverview .history-summary {margin-bottom:12px}
+      .history-tools :is(input,select,button,summary):focus-visible {outline:3px solid #007f87;outline-offset:3px}
       .metric .metric-detail {display:block;margin-top:8px;color:#64748b;font-size:11px;line-height:1.4}
       .metric.metric-b2b {border-top:3px solid #2563eb}
       .metric.metric-outsourcing {border-top:3px solid #00aeb5}
@@ -725,9 +749,9 @@
       .metric-group h2 {margin:0 0 5px;font-size:17px;color:#0b1e3d}
       .metric-group p {margin:0 0 12px;color:#64748b;font-size:13px}
       .metric-group .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px}
-      @media (max-width:760px){.history-tools{grid-template-columns:1fr}.history-tools .btn{width:100%}}
+      @media (max-width:760px){.history-query{grid-template-columns:repeat(2,minmax(0,1fr))}.history-query>label:first-child{grid-column:1/-1}.history-tools .actions,.history-tools .actions .btn{width:100%}.history-pagination .btn{flex:1}#dispatchOverview .btn{width:100%;white-space:normal}}
     </style>
-    <script src="aliados-tesoreria-domain.js?v=1.6.2"></script>
+    <script src="aliados-tesoreria-domain.js?v=1.7.0"></script>
     <script src="cobros-plataformas.js?v=1.3.9"></script>
     <script src="aliados-cuentas-domain.js"></script>
     <script src="tesoreria-clientes.js?v=1.2.0"></script>
@@ -751,6 +775,6 @@
     <script src="tesoreria-pagos-unificados.js?v=20261127.1.0"></script>
     <script src="banco-proveedores-tesoreria.js?v=20261127.1"></script>
     <script src="banco-creditek.js?v=20261127.1" defer></script>
-    <script src="aliados-tesoreria-app.js?v=20261127.2.0"></script>
+    <script src="aliados-tesoreria-app.js?v=20261202.1.0"></script>
   </body>
 </html>

@@ -11,7 +11,7 @@ try {
  await page.route('**/*',async route=>{
    const url=new URL(route.request().url());
    if(url.hostname!=='kora.test')return route.abort();
-   if(/sidebar\.js|kora-access-control\.js|kora-environment/.test(url.pathname))return route.fulfill({contentType:'text/javascript',body:''});
+   if(/sidebar\.js|kora-access-control\.js|kora-environment|banco-creditek\.js/.test(url.pathname))return route.fulfill({contentType:'text/javascript',body:''});
    const file=resolve(root,'.'+url.pathname);
    if(!file.startsWith(root+'/'))return route.abort();
    try {await route.fulfill({contentType:({'.js':'text/javascript','.css':'text/css','.html':'text/html'})[extname(file)]||'application/octet-stream',body:await readFile(file)});}catch {await route.fulfill({status:404,body:''});}
@@ -145,11 +145,16 @@ try {
  await page.locator('#showOperational').click();
  await page.waitForFunction(()=>!document.querySelector('#outgoingContent').classList.contains('hidden'));
  await page.locator('#showHistory').click();
- assert.match(await page.locator('#historySummary').textContent(),/A TECH MOVIL/);
- assert.match(await page.locator('#historySummary').textContent(),/Titular de prueba/);
- await page.locator('#historyFrom').fill('2026-09-11');
- assert.match(await page.locator('#historySummary').textContent(),/No hay giros/);
+ assert.equal(await page.locator('#paymentHistoryResults .history-result').count(),0);
  await page.locator('#clearPaymentHistory').click();
+ await page.locator('#consultPaymentHistory').click();
+ assert.match(await page.locator('#paymentHistoryResults').textContent(),/A TECH MOVIL/);
+ assert.match(await page.locator('#paymentHistoryResults').textContent(),/Titular de prueba/);
+ await page.locator('#historyFrom').fill('2026-09-11');
+ await page.locator('#consultPaymentHistory').click();
+ assert.match(await page.locator('#historyStatus').textContent(),/No hay resultados/);
+ await page.locator('#clearPaymentHistory').click();
+ await page.locator('#consultPaymentHistory').click();
  assert.match(await page.locator('#historySummary').textContent(),/500\.000/);
  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#exportPaymentHistory').click()]);
  assert.equal(download.suggestedFilename(),'kora-historico-giros-inicio-a-hoy.csv');

@@ -169,9 +169,28 @@
     const header = ['Fecha de pago','Negocio relacionado','Titular o razón social','CC o NIT','Banco','Tipo de cuenta','Cuenta terminada en','Plataforma','Corte','Concepto','Valor girado','Orden KORA','Liquidación KORA','Estado','Soporte','Origen del registro'];
     const lines = rows.map(({payment,paidDate,business,holder,identification}) => {
       const bank = payment.bank_snapshot || {}, account = String(bank.account_number || '');
-      return [String(paidDate).slice(0,10),business,holder,identification,bank.bank,bank.account_type,account ? account.slice(-4) : '',payment.platform_snapshot,String(payment.cutoff_snapshot || '').slice(0,10),payment.concept,amount(payment.valor),payment.id,payment.liquidation_id,payment.estado,payment.soporte_path,payment.historico_inicial ? 'Histórico inicial' : 'Operación KORA'].map(csvCell).join(';');
+      return [historyDay(paidDate),business,holder,identification,bank.bank,bank.account_type,account ? account.slice(-4) : '',payment.platform_snapshot,String(payment.cutoff_snapshot || '').slice(0,10),payment.concept,amount(payment.valor),payment.id,payment.liquidation_id,payment.estado,payment.soporte_path,payment.historico_inicial ? 'Histórico inicial' : 'Operación KORA'].map(csvCell).join(';');
     });
     return `\uFEFF${[header.map(csvCell).join(';'),...lines].join('\r\n')}`;
   }
-  return { diaBogota, mesBogota, enMes, filtrarMovimientosTiendas, saldosActualesTiendas, loteAutorizado, pagoAutorizado, paymentQueue, paymentReadiness, paymentGroupKey, paymentBusinessName, paymentPaidDate, paymentHistoryRows, paymentHistorySummary, paymentHistoryCsv, destinoRetail, destinoAliado, aplicarCompensacion, validarMovimiento, filtrarCompensaciones, tiendasCompensaciones, B2B_TYPES, OUTSOURCING_TYPES };
+  // Read-only selection and pagination. DATE stays a calendar day; timestamps use Bogotá.
+  function historyDay(value) {
+    if (value == null || value === '') return '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : diaBogota(value);
+  }
+  function historyQuery(rows, { from = '', to = '', search = '', page = 1, pageSize = 10 } = {}) {
+    const invalid = Boolean(from && to && from > to);
+    const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim();
+    const needle = normalize(search);
+    const selected = invalid ? [] : rows.map(row => ({row, day:historyDay(row.date), instant:new Date(row.date).getTime() || 0})).filter(({row,day}) => {
+      return (!from || (day && day >= from)) && (!to || (day && day <= to))
+        && (!needle || normalize(row.search).includes(needle));
+    }).sort((a,b) => b.day.localeCompare(a.day) || b.instant-a.instant || String(a.row.id).localeCompare(String(b.row.id)))
+      .map(item=>item.row);
+    const size = Math.max(1, Math.min(50, Math.floor(Number(pageSize) || 10)));
+    const pages = Math.max(1, Math.ceil(selected.length / size));
+    const current = Math.max(1, Math.min(pages, Math.floor(Number(page) || 1)));
+    return { invalid, rows:selected, visible:selected.slice((current-1)*size,current*size), page:current, pages, total:selected.length };
+  }
+  return { historyDay, historyQuery, diaBogota, mesBogota, enMes, filtrarMovimientosTiendas, saldosActualesTiendas, loteAutorizado, pagoAutorizado, paymentQueue, paymentReadiness, paymentGroupKey, paymentBusinessName, paymentPaidDate, paymentHistoryRows, paymentHistorySummary, paymentHistoryCsv, destinoRetail, destinoAliado, aplicarCompensacion, validarMovimiento, filtrarCompensaciones, tiendasCompensaciones, B2B_TYPES, OUTSOURCING_TYPES };
 });

@@ -632,8 +632,8 @@
     $("#showStoreMovements").classList.toggle("active", treasuryView === "storeMovements");
     $("#storeMovementsContent").classList.toggle("hidden", treasuryView !== "storeMovements");
     $("#paymentSections").classList.toggle("hidden", !["operational", "supports"].includes(treasuryView));
-    for (const id of ["supplierBankApprovalSection", "addiAuthorizationSection", "allyPayments", "executivePayments", "pendingExpenseSection"]) {
-      const section = ["allyPayments", "executivePayments"].includes(id) ? $("#" + id).closest("section") : $("#" + id);
+    for (const id of ["supplierBankApprovalSection", "addiAuthorizationSection", "allyAuthorizationSection", "executiveAuthorizationSection", "pendingExpenseSection"]) {
+      const section = $("#" + id);
       section.classList.toggle("hidden", treasuryView !== "operational" || (id === "addiAuthorizationSection" && !["gerencia", "auditoria"].includes(profile?.rol)));
     }
     for (const id of ["authorizedPaymentsSection", "expenseSupportsSection"]) $("#" + id).classList.toggle("hidden", treasuryView !== "supports");

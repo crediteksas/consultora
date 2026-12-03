@@ -98,7 +98,7 @@ test('Tesorería separa los pagos vigentes del historial cerrado', async () => {
     readFile('creditek/erp/aliados-tesoreria-app.js', 'utf8'),
     readFile('supabase/migrations/20260904041238_corregir_destinos_tesoreria_y_separar_historial.sql', 'utf8'),
   ]);
-  assert.match(html, /Pagos por gestionar/);
+  assert.match(html, /Autorización de pagos/);
   assert.match(html, /Pagos realizados/);
   assert.match(app, /function isClosedPayment\(p\)/);
   assert.match(app, /treasuryView\s*===\s*["']history["']\s*\?\s*isClosedPayment\(p\)\s*:\s*!isClosedPayment\(p\)/);

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium,webkit} from '@playwright/test';
-const root=resolve('.'),out=resolve('../preview');
+const root=resolve('.'),out=resolve(process.env.KORA_TEST_PREVIEW || '../preview');
 await mkdir(out,{recursive:true});
-async function boot(browser,{allowed=true}={}) {
+async function boot(browser,{allowed=true,view=""}={}) {
  const page=await browser.newPage({viewport:{width:1440,height:1000},locale:'es-CO'}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async route=>{
@@ -31,7 +31,7 @@ async function boot(browser,{allowed=true}={}) {
    rpc:async(name)=>{if(['es_controlador_financiero','tiene_capacidad_aliados'].includes(name))return {data:false,error:null};window.writes.push(name);throw Error('Unexpected write: '+name)},
   }};
  },{allowed});
- await page.goto('https://kora.test/creditek/erp/aliados-tesoreria.html');
+ await page.goto('https://kora.test/creditek/erp/aliados-tesoreria.html'+view);
  if(allowed)await page.waitForFunction(()=>document.querySelector('#dispatchIndicators').textContent.includes('1507'));
  return {page,errors};
 }
@@ -39,6 +39,21 @@ for(const engine of ['chromium','webkit'])test(`consulta explícita, carga grand
  const browser=await(engine==='chromium'?chromium:webkit).launch(engine==='chromium'?{channel:'chrome',headless:true}:{headless:true});
  try{
   const {page,errors}=await boot(browser);
+  assert.equal(await page.locator('#supplierPaymentsSection').isVisible(),false);
+  assert.equal(await page.locator('#supplierBankApprovalSection').isVisible(),true);
+  await page.locator('#showSupplierPayments').click();
+  assert.equal(await page.locator('#supplierPaymentsSection').isVisible(),true);
+  assert.equal(await page.locator('#supplierBankApprovalSection').isVisible(),false);
+  assert.equal(await page.locator('#metrics').isVisible(),false);
+  await page.locator('#showOperational').click();
+  assert.equal(await page.locator('#supplierBankApprovalSection').isVisible(),true);
+  assert.equal(await page.locator('#supplierPaymentsSection').isVisible(),false);
+  assert.equal(await page.locator('#authorizedPaymentsSection').isVisible(),false);
+  await page.locator('#showPaymentSupports').click();
+  assert.equal(await page.locator('#authorizedPaymentsSection').isVisible(),true);
+  assert.equal(await page.locator('#expenseSupportsSection').isVisible(),true);
+  assert.equal(await page.locator('#supplierBankApprovalSection').isVisible(),false);
+  await page.locator('#showOperational').click();
   assert.equal(await page.locator('#paymentDispatchHistory article').count(),0);
   assert.match(await page.locator('#allyPayments').textContent(),/Pendiente antiguo ficticio/);
   assert.match(await page.locator('#authorizedAllyPayments').textContent(),/1 de 2 pagos ya incluidos/);
@@ -107,4 +122,14 @@ test('sesión sin acceso no consulta historial aunque abra la ruta directa',asyn
  try{const {page}=await boot(browser,{allowed:false});await page.goto('https://kora.test/creditek/erp/aliados-tesoreria.html?vista=pagos-realizados');
  await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>window.reads.length),0);assert.equal(await page.locator('#paymentDispatchHistory article').count(),0);assert.deepEqual(await page.evaluate(()=>window.writes),[]);
  }finally{await browser.close()}
+});
+
+test('enlaces abren la sección de soportes sin modificar pagos',async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{for(const [view,section] of [['?vista=pagos-proveedores','#supplierPaymentsSection'],['?vista=soportes','#authorizedPaymentsSection']]){
+  const {page,errors}=await boot(browser,{view});
+  assert.equal(await page.locator(section).isVisible(),true);
+  assert.equal(await page.locator('#supplierBankApprovalSection').isVisible(),false);
+  assert.deepEqual(await page.evaluate(()=>window.writes),[]);assert.deepEqual(errors,[]);await page.close();
+ }}finally{await browser.close()}
 });

@@ -48,7 +48,7 @@
     );
     if (financialAccess) sources.push(
       {key:'financial-approval',owner:'gerencia',table:'financial_entries',title:profile.rol==='gerencia'?'Gastos y retiros por autorizar':'Gastos y retiros · esperando autorización',path:'/creditek/erp/finanzas-programadas.html?vista=general#pendientes',filters:[['eq','status','pendiente_aprobacion']]},
-      {key:'financial-payment',owner:'gestion',table:'financial_entries',title:'Ya autorizados · falta registrar el pago',hint:'Ya están autorizados. Siguen visibles hasta registrar y validar el pago con su soporte; no necesitan otra aprobación.',path:'/creditek/erp/aliados-tesoreria.html?vista=ordenes',filters:[['eq','status','aprobado']]},
+      {key:'financial-payment',owner:'gestion',table:'financial_entries',title:'Ya autorizados · falta registrar el pago',hint:'Ya están autorizados. Siguen visibles hasta registrar y validar el pago con su soporte; no necesitan otra aprobación.',path:'/creditek/erp/aliados-tesoreria.html?vista=soportes',filters:[['eq','status','aprobado']]},
     );
     const queue = personalQueue(profile);
     if (queue === 'gerencia') return sources.filter(source=>source.owner===queue||sharedApprovals.has(source.key));

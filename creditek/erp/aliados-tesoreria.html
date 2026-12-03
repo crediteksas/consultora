@@ -361,8 +361,10 @@
           <section class="card">
             <div class="actions">
               <button id="showOperational" class="btn secondary active">
-                Pagos por gestionar</button
-              ><button id="showCobros" class="btn secondary hidden">
+                Autorización de pagos</button
+              ><button id="showSupplierPayments" class="btn secondary">Registrar pagos de proveedores</button>
+              <button id="showPaymentSupports" class="btn secondary">Soportes de aliados y gastos</button>
+              <button id="showCobros" class="btn secondary hidden">
                 Seguimiento de plataformas</button
               ><button id="showHistory" class="btn secondary">
                 Pagos realizados
@@ -432,19 +434,17 @@
             <p class="filter-explanation">Mes y plataforma filtran la actividad. Fecha de corte, estado y búsqueda filtran las órdenes; los pendientes de otros meses permanecen visibles.</p>
           </section>
           <section id="metrics" aria-label="Indicadores de Tesorería"></section>
-          <div class="treasury-grid">
-            <div id="paymentSections" class="treasury-grid">
-            <section id="supplierBankApprovalSection" class="card">
-              <div class="section-head"><div><h2>Pagos a proveedores</h2>
-                <p class="section-copy">Maite solicita el monto sin escoger factura. Óscar autoriza aquí; solo el giro real con soporte descuenta Banco y abona las facturas más antiguas.</p></div>
-                <span id="supplierBankApprovalCount" class="badge">0</span></div>
-              <div id="supplierBankApprovals">Cargando…</div>
+          <section id="supplierPaymentsSection" class="card hidden" aria-label="Registrar pagos de proveedores">
+              <h2>Registrar pagos de proveedores</h2>
+              <p class="section-copy">Adjunta el soporte después de realizar el giro. La autorización por sí sola no registra un pago.</p>
+              <details><summary>Consultar autorizados para la orden de pagos</summary>
               <h3>Autorizados · para la hoja de pagos</h3>
               <p>Usa Generar orden de pagos para incluirlos. Emitir la hoja no ejecuta el giro ni descuenta Banco.</p>
               <div id="supplierBankAuthorized">Cargando…</div>
+              </details>
               <div id="supplierPaymentsWorkspace" class="supplier-workspace" hidden>
-              <h3>Gestionar pagos a proveedores</h3>
-              <p>Solicita, autoriza y registra los giros realizados desde Tesorería.</p>
+              <h3>Registrar pagos de proveedores</h3>
+              <p>Registra los giros realizados y adjunta sus comprobantes. También puedes consultar su trazabilidad.</p>
               <div id="cuentaEstado" aria-live="polite">Consultando cuenta de origen…</div>
               <div id="pendientes" hidden></div>
               <section id="solicitarPanel" hidden><h4>Solicitar abono</h4>
@@ -458,6 +458,14 @@
               <h4>Registrar giros realizados</h4><p>Registra el giro después de hacerlo y adjunta el comprobante.</p><div id="autorizados">Cargando…</div>
               <details><summary>Pagos realizados y trazabilidad</summary><div id="historial">Cargando…</div></details>
             </div>
+            </section>
+          <div class="treasury-grid">
+            <div id="paymentSections" class="treasury-grid">
+            <section id="supplierBankApprovalSection" class="card">
+              <div class="section-head"><div><h2>Pagos a proveedores</h2>
+                <p class="section-copy">Maite solicita el monto sin escoger factura. Óscar autoriza aquí; solo el giro real con soporte descuenta Banco y abona las facturas más antiguas.</p></div>
+                <span id="supplierBankApprovalCount" class="badge">0</span></div>
+              <div id="supplierBankApprovals">Cargando…</div>
             </section>
             <section id="addiAuthorizationSection" class="card">
               <div class="section-head">
@@ -494,6 +502,7 @@
               </div>
           <div id="executivePayments"></div>
         </section>
+        <section id="pendingExpenseSection" class="card"><h2>Gastos de Tesorería pendientes de autorización</h2><div id="pendingExpensePayments"></div></section>
         <section id="authorizedPaymentsSection" class="card">
           <div class="section-head">
             <div>
@@ -507,7 +516,7 @@
           <h3>Ejecutivos</h3>
           <div id="authorizedExecutivePayments"></div>
         </section>
-        <section class="card">
+        <section id="expenseSupportsSection" class="card">
           <div class="section-head">
             <div>
               <h2>Gastos y nóminas autorizados · pendientes de soporte</h2>
@@ -772,9 +781,9 @@
     <script src="finanzas-programadas-domain.js?v=1.0.1"></script>
     <script src="tesoreria-gastos.js?v=20261127.1"></script>
     <script src="payment-destination.js?v=1.0.0"></script>
-    <script src="tesoreria-pagos-unificados.js?v=20261127.1.0"></script>
+    <script src="tesoreria-pagos-unificados.js?v=20261203.1.0"></script>
     <script src="banco-proveedores-tesoreria.js?v=20261127.1"></script>
     <script src="banco-creditek.js?v=20261127.1" defer></script>
-    <script src="aliados-tesoreria-app.js?v=20261202.1.0"></script>
+    <script src="aliados-tesoreria-app.js?v=20261203.2.0"></script>
   </body>
 </html>

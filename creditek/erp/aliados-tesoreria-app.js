@@ -631,11 +631,19 @@
     $("#historyTools").classList.toggle("hidden",treasuryView!=="history");
     $("#showStoreMovements").classList.toggle("active", treasuryView === "storeMovements");
     $("#storeMovementsContent").classList.toggle("hidden", treasuryView !== "storeMovements");
-    $("#paymentSections").classList.toggle("hidden", treasuryView !== "operational");
+    $("#paymentSections").classList.toggle("hidden", !["operational", "supports"].includes(treasuryView));
+    for (const id of ["supplierBankApprovalSection", "addiAuthorizationSection", "allyPayments", "executivePayments", "pendingExpenseSection"]) {
+      const section = ["allyPayments", "executivePayments"].includes(id) ? $("#" + id).closest("section") : $("#" + id);
+      section.classList.toggle("hidden", treasuryView !== "operational" || (id === "addiAuthorizationSection" && !["gerencia", "auditoria"].includes(profile?.rol)));
+    }
+    for (const id of ["authorizedPaymentsSection", "expenseSupportsSection"]) $("#" + id).classList.toggle("hidden", treasuryView !== "supports");
+    $("#showPaymentSupports").classList.toggle("active", treasuryView === "supports");
+    $("#supplierPaymentsSection").classList.toggle("hidden", treasuryView !== "suppliers");
+    $("#showSupplierPayments").classList.toggle("active", treasuryView === "suppliers");
     $("#dispatchOverview").classList.toggle("hidden", treasuryView !== "operational");
-    $("#addiAuthorizationSection").classList.toggle("hidden", treasuryView !== "operational" || !['gerencia','auditoria'].includes(profile?.rol));
-    $("#generalFilters").classList.toggle("hidden", ["storeMovements", "expenses", "history"].includes(treasuryView));
-    $("#metrics").classList.toggle("hidden", ["storeMovements", "expenses", "history"].includes(treasuryView));
+
+    $("#generalFilters").classList.toggle("hidden", ["storeMovements", "expenses", "history", "suppliers", "supports"].includes(treasuryView));
+    $("#metrics").classList.toggle("hidden", ["storeMovements", "expenses", "history", "suppliers", "supports"].includes(treasuryView));
     $("#showClients").classList.toggle("active",treasuryView==="clients");
     $("#showExpenses").classList.toggle("active",treasuryView==="expenses");
     $("#showCobros").classList.toggle("active",treasuryView==="cobros");
@@ -743,7 +751,7 @@
     const historical = treasuryView === "history";
     $("#allyPaymentsTitle").textContent = historical ? "Histórico de pagos a Aliados" : "Pagos a Aliados · pendientes de autorización";
     $("#executivePaymentsTitle").textContent = historical ? "Histórico de pagos a Ejecutivos" : "Pagos a Ejecutivos · pendientes de autorización";
-    $("#authorizedPaymentsSection").classList.toggle("hidden", historical);
+    $("#authorizedPaymentsSection").classList.toggle("hidden", treasuryView !== "supports");
     $("#authorizedAllyPayments").innerHTML = historical ? "" : paymentCards("aliado", "support");
     $("#authorizedExecutivePayments").innerHTML = historical ? "" : paymentCards("ejecutivo", "support");
     $("#authorizedPaymentsCount").textContent = historical ? 0 : ["aliado", "ejecutivo"].reduce((n, kind) => n + paymentGroups(kind, "support").flat().length, 0);
@@ -754,13 +762,17 @@
       });
     const expenseMovements = treasuryView === "history" ? filtered(expenseSource) : expenseSource;
     const financialPending = (data.financialEntries || []).filter(window.CreditekPagosUnificados.approved);
-    $("#expensePayments").innerHTML = (treasuryView === "history" ? '' : window.CreditekPagosUnificados.cards(financialPending,cop)) + (expenseMovements.length ? `<div class="expense-movement-list">${expenseMovements.map(x=>`<article class="expense-movement-card">
+    const expenseCards = rows => rows.length ? `<div class="expense-movement-list">${rows.map(x=>`<article class="expense-movement-card">
       <div><small>Beneficiario · ${date(x.movement_date)}</small><strong>${esc(x.beneficiary)}</strong><span>${esc(x.concept)}</span></div>
       <div><small>Cuenta destino</small><span class="account">${esc(x.destination_account||'Sin cuenta registrada')}</span></div>
       <div><small>Valor</small><strong>${cop(x.amount)}</strong></div>
       <div><small>Estado</small>${badge(x.status,x.status==='programado'&&dispatchItem(`TM-${x.id}`)?(dispatchItem(`TM-${x.id}`).reported_paid?'Girado · pendiente de soporte':'Orden emitida · pendiente de soporte'):null)}</div>
       <div class="expense-movement-action">${x.authorized_by?'<span class="approval-ok">Autorizado por Gerencia</span>':'<span class="approval-pending">Pendiente de Gerencia</span>'}<div>${movementActions(x)}</div></div>
-    </article>`).join('')}</div>` : financialPending.length && treasuryView !== 'history' ? '' : '<div class="empty">No hay gastos autorizados pendientes de soporte en esta vista.</div>');
+    </article>`).join('')}</div>` : "";
+    const awaitingExpense = expenseMovements.filter(x => x.status === "pendiente");
+    const supportExpenses = expenseMovements.filter(x => x.status !== "pendiente");
+    $("#pendingExpensePayments").innerHTML = expenseCards(awaitingExpense) || '<div class="empty">No hay gastos de Tesorería pendientes de autorización.</div>';
+    $("#expensePayments").innerHTML = window.CreditekPagosUnificados.cards(financialPending,cop) + expenseCards(supportExpenses) || '<div class="empty">No hay gastos autorizados pendientes de soporte en esta vista.</div>';
     $("#showOperational").classList.toggle(
       "active",
       treasuryView === "operational",
@@ -1716,6 +1728,8 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
     if (!canViewOutgoing()) {
       $("#showOperational").classList.add("hidden");
       $("#showHistory").classList.add("hidden");
+      $("#showSupplierPayments").classList.add("hidden");
+      $("#showPaymentSupports").classList.add("hidden");
       $("#showStoreMovements").classList.add("hidden");
       treasuryView = cobros ? "cobros" : "expenses";
       render();
@@ -1724,6 +1738,8 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
       return;
     }
     if (["historial","pagos-realizados"].includes(route.get("vista"))) treasuryView="history";
+    if (route.get("vista") === "pagos-proveedores" || location.hash === "#supplierPaymentsWorkspace") treasuryView="suppliers";
+    if (route.get("vista") === "soportes") treasuryView="supports";
     try {
       await load();
     } catch (error) {
@@ -1791,6 +1807,8 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
     catch { notice('No fue posible cargar los pagos. Pulsa Actualizar para reintentar.',true); }
   }
   $("#showOperational").onclick = () => showPaymentView('operational');
+  $("#showSupplierPayments").onclick = () => showPaymentView('suppliers');
+  $("#showPaymentSupports").onclick = () => showPaymentView('supports');
   $("#showHistory").onclick = () => showPaymentView('history');
   $("#showStoreMovements").onclick = () => showPaymentView('storeMovements');
   ["historyFrom","historyTo","historyKind"].forEach((id) => $("#" + id).onchange = resetHistory);

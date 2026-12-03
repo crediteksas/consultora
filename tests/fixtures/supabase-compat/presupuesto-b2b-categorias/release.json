@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Pruebas aisladas con datos ficticios; no reproduce toda la base productiva.",
+  "migration_sha256": {
+    "supabase/migrations/20261203203232_presupuesto_b2b_categorias.sql": "7ff0dc61c15731ba694cc4d29799df208aab3aab2c1f3c5c8da8b7099dd94ee6"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-presupuesto-b2b-categorias.test.mjs",
+      "sha256": "58da9ea31558f00dc75fb8051d82029ec75883d35bd6752157869280f8706573"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/upgrade-before.json",
+      "sha256": "e515883d4eeaf1d1869fa48d23615de54598f9b946a6c0b247c57d7e996f6420"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/upgrade-after.json",
+      "sha256": "de434bcac32826fbf1ab850faa3aaa313cf438adc2988952fcdee895d5f77870"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/upgrade-contract.json",
+      "sha256": "225b88fe91a0387f05893aae9470504e03cdbb1f69f444c34aebf2fcc73a2c3e"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/upgrade-created.json",
+      "sha256": "87784962ac3598fee294d0a21e8ecfbe8faab4b5898488db22d44bc2336b0e11"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/rebuild-before.json",
+      "sha256": "c671c45e2135d67e557a2564243c885c56420f2cbae6142e84e1f4e8bf5c3519"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/rebuild-after.json",
+      "sha256": "5ba270dca5ff053a8990f1f43254fb1922a653a0f110031894e68c092c01246d"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/rebuild-contract.json",
+      "sha256": "225b88fe91a0387f05893aae9470504e03cdbb1f69f444c34aebf2fcc73a2c3e"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/rebuild-created.json",
+      "sha256": "87784962ac3598fee294d0a21e8ecfbe8faab4b5898488db22d44bc2336b0e11"
+    }
+  }
+}

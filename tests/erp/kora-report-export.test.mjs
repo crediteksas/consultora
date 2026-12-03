@@ -231,7 +231,7 @@ test('fábricas COP de pantallas operativas muestran pesos enteros; las fuentes 
    visible++;
   }
  }
- assert.ok(visible>=50,'Cubre las fábricas existentes de todos los negocios');assert.equal(exact,10,'Fuentes numéricas ocultas y editor financiero existentes, sin nuevas excepciones');
+ assert.ok(visible>=50,'Cubre las fábricas existentes de todos los negocios');assert.equal(exact,9,'Fuentes numéricas ocultas y editor financiero existentes, sin nuevas excepciones');
 });
 
 test('el menú carga el exportador nuevo y los módulos monetarios tienen versión explícita',async()=>{

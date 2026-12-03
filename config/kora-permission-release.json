@@ -106,6 +106,10 @@
     {
       "path": "tests/fixtures/supabase-compat/cartera-cortes-ordinarios/release.json",
       "sha256": "51cd171b4046a61fd750ecf477fc1e77eb54099ccbfa80737b5694f6a42e12e7"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",
+      "sha256": "a34f540dd44f3cbabe50d7b33b338784e1452647a7ca6acaa5ad22b7917b9a47"
     }
   ],
   "upgrade": {

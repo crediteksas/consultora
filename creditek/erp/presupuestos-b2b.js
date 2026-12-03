@@ -6,7 +6,38 @@
     const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Bogota',year:'numeric',month:'2-digit'}).formatToParts(now);
     return `${parts.find(p=>p.type==='year').value}-${parts.find(p=>p.type==='month').value}`;
   }
-  function validar({mes,ventas,unidades,notas,revision}) {
+  function compararVentas(filas) {
+    const resumen={celulares:0,accesorios:0,otros:0}, vistos=new Set();
+    const accesorios=new Set(['ACC_CELULAR','PARLANTES','PROTECTOR','VARIEDADES','VIDRIOS']);
+    for(const fila of filas) {
+      if(!fila.margen_id || vistos.has(fila.margen_id)) throw Error('La consulta contiene registros duplicados o sin identificación.');
+      vistos.add(fila.margen_id);
+      const cantidad=Number(fila.cantidad);
+      if(!Number.isSafeInteger(cantidad)||cantidad<0) throw Error('Hay cantidades de remisión inválidas.');
+      const nombre=String(fila.producto_nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+      const categoria=String(fila.categoria||'').toUpperCase();
+      const otro=/\b(TABLET|TABLE|TAB|IPAD)\b/.test(nombre);
+      const accesorio=/\b(CARG|CARGADOR|PENCIL|STYLUS|AUDIFONO|CABLE|VIDRIO|PROTECTOR|FUNDA|ESTUCHE)\b/.test(nombre);
+      if(otro) resumen.otros+=cantidad;
+      else if(accesorios.has(categoria)||accesorio) resumen.accesorios+=cantidad;
+      else if(categoria==='CELULAR' && nombre) resumen.celulares+=cantidad;
+      else resumen.otros+=cantidad;
+    }
+    return resumen;
+  }
+  async function cargarVentas(sb,mes) {
+    const [ano,m]=mes.split('-').map(Number);
+    const ultimo=new Date(Date.UTC(ano,m,0)).getUTCDate();
+    const filas=[];
+    for(let desde=0;;desde+=500) {
+      const {data,error}=await sb.rpc('consultar_utilidad_creditek_rango',{p_desde:`${mes}-01`,p_hasta:`${mes}-${ultimo}`}).order('margen_id').range(desde,desde+499);
+      if(error)throw error;
+      if(!Array.isArray(data))throw Error('La consulta de remisiones está incompleta.');
+      filas.push(...data);if(data.length<500)break;
+    }
+    return compararVentas(filas);
+  }
+  function validar({mes,ventas,celulares,accesorios,notas,revision}) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw Error('Selecciona un mes válido.');
     function entero(value, nombre, min, max) {
       if (String(value ?? '').trim()==='' || !Number.isSafeInteger(Number(value)) || Number(value)<min || Number(value)>max)
@@ -15,7 +46,8 @@
     }
     if (String(notas ?? '').length>1000) throw Error('La nota no debe superar 1.000 caracteres.');
     return {p_mes:`${mes}-01`,p_meta_ventas:entero(ventas,'Ventas',0,999999999999999),
-      p_meta_unidades:String(unidades ?? '').trim()===''?null:entero(unidades,'Unidades',0,2147483647),
+      p_meta_celulares:String(celulares ?? '').trim()===''?null:entero(celulares,'Celulares',0,2147483647),
+      p_meta_accesorios:String(accesorios ?? '').trim()===''?null:entero(accesorios,'Accesorios',0,2147483647),
       p_notas:String(notas ?? '').trim(),p_revision:entero(revision,'Revisión',0,2147483646)};
   }
   async function montar(container, {sb,perfil}) {
@@ -28,21 +60,22 @@
       <div class="card"><h2>Programación mensual</h2><p class="sub">Metas propias de B2B. No se suman ni reemplazan los presupuestos de Retail o Aliados. Programar una meta no registra ingresos, gastos ni movimientos de dinero.</p>
       <div class="form-inline"><label class="campo">Mes a programar<input id="b2bMes" type="month" required></label>
       <button type="button" id="b2bActualizar" class="btn-secundario">Actualizar</button></div>
-      <p id="b2bEstado" role="status" aria-live="polite">Consultando…</p><div id="b2bResumen" class="resultado"></div>
+      <p id="b2bEstado" role="status" aria-live="polite">Consultando…</p><div id="b2bResumen" class="resultado"></div><section><h2>Avance de unidades</h2><p class="sub">Unidades en remisiones B2B del mes. Los productos distintos de celulares o accesorios se muestran por separado.</p><div id="b2bAvance" role="status">Consultando ventas…</div></section>
       <form id="b2bForm"><fieldset id="b2bCampos" style="border:0;padding:0" disabled>
       <div class="form-inline"><label class="campo">Meta de ventas (COP)<input id="b2bVentas" type="number" min="0" max="999999999999999" step="1" required></label>
-      <label class="campo">Meta de unidades (opcional)<input id="b2bUnidades" type="number" min="0" max="2147483647" step="1"></label></div>
-      <p class="sub">La utilidad neta se consulta como resultado real en el Dashboard B2B; no se presupuesta. Deja unidades vacío si no deseas programar esa meta.</p>
+      <label class="campo">Meta de celulares (unidades)<input id="b2bCelulares" type="number" min="0" max="2147483647" step="1"></label>
+      <label class="campo">Meta de accesorios (unidades)<input id="b2bAccesorios" type="number" min="0" max="2147483647" step="1"></label></div>
+      <p class="sub">Cada meta es opcional. Las metas anteriores de unidades totales se conservan sin repartir. La utilidad neta se consulta en el Dashboard B2B.</p>
       <label class="campo">Notas de la programación<textarea id="b2bNotas" maxlength="1000"></textarea></label>
       <button class="btn-primary" type="submit" id="b2bGuardar"${editable?'':' hidden'}>Guardar presupuesto B2B</button>
       </fieldset></form>${editable?'':'<p class="sub">Solo Gerencia puede guardar las metas. Auditoría puede consultarlas.</p>'}</div>`;
     const $=id=>container.querySelector(`#${id}`);
-    let actual=null,disponible=false,busy=false,dirty=false,secuencia=0,mesConsultado='';
+    let actual=null,ventasReales=null,disponible=false,busy=false,dirty=false,secuencia=0,mesConsultado='';
     container.dataset.koraReportSource='presupuesto-b2b';
     container.koraReportData=()=>{
       if(!disponible||busy)throw Error('Espera a que termine la consulta del presupuesto B2B.');
       if(!actual)throw Error('No hay presupuesto B2B guardado para este mes.');
-      return {filters:[['Negocio','B2B'],['Mes del presupuesto',mesConsultado],['Versión','Presupuesto guardado · revisión '+actual.revision]],tables:[{heading:'Presupuesto mensual B2B',kind:'summary',headers:['Indicador','Meta mensual'],rows:[['Ventas COP',new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:2,maximumFractionDigits:2}).format(actual.meta_ventas)],['Unidades',actual.meta_unidades===null?'Sin programar':String(actual.meta_unidades)]]}]};
+      return {filters:[['Negocio','B2B'],['Mes del presupuesto',mesConsultado],['Versión','Presupuesto guardado · revisión '+actual.revision]],tables:[{heading:'Presupuesto mensual B2B',kind:'summary',headers:['Indicador','Meta mensual'],rows:[['Ventas COP',money(actual.meta_ventas)],['Celulares',actual.meta_celulares??'Sin programar'],['Accesorios',actual.meta_accesorios??'Sin programar'],['Unidades históricas sin distribuir',actual.meta_unidades??'Sin programar']]}]};
     };
     const estado=(mensaje,error=false)=>{$('b2bEstado').textContent=mensaje;$('b2bEstado').className=error?'error':'';};
     function controles() {
@@ -52,21 +85,29 @@
     function pintar(data) {
       actual=data;dirty=false;
       $('b2bVentas').value=data?.meta_ventas??'';
-      $('b2bUnidades').value=data?.meta_unidades??'';$('b2bNotas').value=data?.notas??'';
+      $('b2bCelulares').value=data?.meta_celulares??'';$('b2bAccesorios').value=data?.meta_accesorios??'';$('b2bNotas').value=data?.notas??'';
       $('b2bResumen').innerHTML=data?`<p>Ventas<strong>${esc(money(data.meta_ventas))}</strong></p>
-        <p>Unidades<strong>${data.meta_unidades===null?'Sin programar':esc(data.meta_unidades)}</strong></p>`:'';
+        <p>Celulares<strong>${data.meta_celulares==null?'Sin programar':esc(data.meta_celulares)}</strong></p>
+        <p>Accesorios<strong>${data.meta_accesorios==null?'Sin programar':esc(data.meta_accesorios)}</strong></p>${data.meta_unidades==null?'':`<p>Meta anterior sin distribuir<strong>${esc(data.meta_unidades)}</strong></p>`}`:'';
+    }
+    function pintarAvance() {
+      if(!ventasReales){$('b2bAvance').textContent='No se pudieron consultar las remisiones. Actualiza para intentar de nuevo.';return;}
+      const texto=(nombre,cantidad,meta)=>`${nombre}: ${cantidad.toLocaleString('es-CO')} vendidas · meta ${meta==null?'sin programar':Number(meta).toLocaleString('es-CO')}${meta>0?` · ${(cantidad/meta*100).toLocaleString('es-CO',{maximumFractionDigits:1})}%`:''}`;
+      $('b2bAvance').innerHTML=[texto('Celulares',ventasReales.celulares,actual?.meta_celulares),texto('Accesorios',ventasReales.accesorios,actual?.meta_accesorios),`${ventasReales.otros.toLocaleString('es-CO')} unidades de otros productos o sin clasificar`].map(linea=>`<p>${esc(linea)}</p>`).join('');
     }
     async function cargar() {
       const mes=$('b2bMes').value,turno=++secuencia;
-      disponible=false;controles();pintar(null);
+      disponible=false;ventasReales=null;$('b2bAvance').textContent='Consultando ventas…';controles();pintar(null);
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)){estado('Selecciona un mes válido.',true);return;}
       estado('Consultando presupuesto B2B…');
       try{
-        const {data,error}=await sb.from('b2b_presupuestos').select('mes,meta_ventas,meta_unidades,notas,revision,actualizado_at').eq('mes',`${mes}-01`).maybeSingle();
+        const {data,error}=await sb.from('b2b_presupuestos').select('mes,meta_ventas,meta_unidades,meta_celulares,meta_accesorios,notas,revision,actualizado_at').eq('mes',`${mes}-01`).maybeSingle();
         if(turno!==secuencia)return;
         if(error)throw error;
         pintar(data);mesConsultado=mes;disponible=true;controles();
         estado(data?`Presupuesto guardado · ${mes} · revisión ${data.revision}.`:`No hay presupuesto B2B programado para ${mes}. No se interpreta como una meta de cero.`);
+        try {const v=await cargarVentas(sb,mes);if(turno===secuencia){ventasReales=v;pintarAvance();}}
+        catch(error){if(turno===secuencia)pintarAvance();}
       }catch(error){if(turno===secuencia){estado('No se pudo consultar el presupuesto: '+error.message,true);controles();}}
     }
     $('b2bForm').addEventListener('input',()=>{dirty=true;});
@@ -79,19 +120,19 @@
       event.preventDefault();if(!editable||!disponible||busy)return;
       let payload;
       try{payload=validar({mes:mesConsultado,ventas:$('b2bVentas').value,
-        unidades:$('b2bUnidades').value,notas:$('b2bNotas').value,revision:actual?.revision??0});}
+        celulares:$('b2bCelulares').value,accesorios:$('b2bAccesorios').value,notas:$('b2bNotas').value,revision:actual?.revision??0});}
       catch(error){estado(error.message,true);return;}
       if(!global.confirm(`¿Guardar presupuesto B2B de ${mesConsultado}?\nVentas: ${money(payload.p_meta_ventas)}\nNo modifica saldos ni otros negocios.`))return;
       busy=true;controles();estado('Guardando metas B2B…');
       try{
-        const {data,error}=await sb.rpc('guardar_presupuesto_b2b_operativo',payload);
+        const {data,error}=await sb.rpc('guardar_presupuesto_b2b_categorias',payload);
         if(error)throw error;
         if(!data||data.mes!==payload.p_mes)throw Error('No se recibió confirmación del presupuesto. Actualiza para verificar.');
-        pintar(data);estado(`Presupuesto B2B guardado para ${mesConsultado} · revisión ${data.revision}.`);
+        pintar(data);pintarAvance();estado(`Presupuesto B2B guardado para ${mesConsultado} · revisión ${data.revision}.`);
       }catch(error){estado('No se confirmó el guardado: '+error.message,true);}
       finally{busy=false;controles();}
     };
     $('b2bMes').value=mesActual();await cargar();
   }
-  global.KoraPresupuestoB2B=Object.freeze({montar,validar,mesActual});
+  global.KoraPresupuestoB2B=Object.freeze({montar,validar,mesActual,compararVentas,cargarVentas});
 })(window);

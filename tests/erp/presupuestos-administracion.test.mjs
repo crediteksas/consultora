@@ -26,13 +26,34 @@ test('presupuestos: las rutas anteriores conservan formularios y fuentes indepen
   assert.match(shell,/paginaActual\(\) === 'aliados-presupuesto.html' \? 'presupuestos.html'/);
   assert.doesNotMatch(retail+aliados,/<iframe/i);
 });
-test('B2B: valida ventas y unidades sin presupuestar utilidad',()=>{
-  const base={mes:'2026-10',ventas:'1000000',unidades:'',notas:'Meta octubre',revision:0};
-  const p=b2b.validar(base);assert.equal(p.p_meta_ventas,1000000);assert.equal(p.p_meta_unidades,null);assert.equal(p.p_meta_utilidad_neta,undefined);
-  for(const patch of [{ventas:''},{ventas:-1},{ventas:'NaN'},{ventas:1.2},{unidades:1.2},{mes:'2026-13'},{revision:-1}])
+test('B2B: valida metas separadas de celulares y accesorios',()=>{
+  const base={mes:'2026-10',ventas:'1000000',celulares:'',accesorios:'',notas:'Meta octubre',revision:0};
+  const p=b2b.validar(base);assert.equal(p.p_meta_ventas,1000000);assert.equal(p.p_meta_celulares,null);assert.equal(p.p_meta_accesorios,null);assert.equal(p.p_meta_utilidad_neta,undefined);
+  for(const patch of [{ventas:''},{ventas:-1},{ventas:'NaN'},{ventas:1.2},{celulares:1.2},{accesorios:-1},{mes:'2026-13'},{revision:-1}])
     assert.throws(()=>b2b.validar({...base,...patch}));
-  assert.equal(b2b.validar({...base,unidades:0}).p_meta_unidades,0);
+  assert.equal(b2b.validar({...base,celulares:0,accesorios:350}).p_meta_celulares,0);
+  assert.equal(b2b.validar({...base,celulares:0,accesorios:350}).p_meta_accesorios,350);
   assert.equal(b2b.mesActual(new Date('2026-11-01T03:00:00Z')),'2026-10');
+});
+test('B2B: compara remisiones sin confundir tabletas ni accesorios mal categorizados',()=>{
+  const filas=[
+    {margen_id:'1',categoria:'CELULAR',producto_nombre:'MOTO G06',cantidad:24},
+    {margen_id:'2',categoria:'CELULAR',producto_nombre:'GALAXY TAB A11',cantidad:14},
+    {margen_id:'3',categoria:'CELULAR',producto_nombre:'CARG CH 802 V8',cantidad:8},
+    {margen_id:'4',categoria:'ACC_CELULAR',producto_nombre:'CABLE',cantidad:30},
+    {margen_id:'5',categoria:'',producto_nombre:'Producto pendiente',cantidad:2},
+  ];
+  assert.deepEqual({...b2b.compararVentas(filas)},{celulares:24,accesorios:38,otros:16});
+  assert.throws(()=>b2b.compararVentas([...filas,filas[0]]));
+  assert.throws(()=>b2b.compararVentas([{margen_id:'6',cantidad:-1}]));
+});
+test('B2B: consulta todas las páginas del mes y no interpreta un error como cero',async()=>{
+  const calls=[];const rows=Array.from({length:501},(_,i)=>({margen_id:String(i),categoria:'CELULAR',producto_nombre:'MOTO G06',cantidad:1}));
+  const sb={rpc:(name,args)=>({order:()=>({range:async(a,b)=>{calls.push({name,args,a,b});return {data:rows.slice(a,b+1),error:null};}})})};
+  assert.equal((await b2b.cargarVentas(sb,'2026-11')).celulares,501);
+  assert.equal(calls.length,2);assert.equal(calls[0].args.p_hasta,'2026-11-30');
+  const broken={rpc:()=>({order:()=>({range:async()=>({error:{message:'error'},data:null})})})};
+  await assert.rejects(()=>b2b.cargarVentas(broken,'2026-11'));
 });
 
 const planningContext = {Intl, Date};

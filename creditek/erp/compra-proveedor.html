@@ -177,8 +177,8 @@
       </label>
 
       <label class="block">
-        <span class="text-sm font-medium text-gray-700">Foto/PDF del soporte <span class="text-xs text-gray-500">(evidencia física del documento)</span></span>
-        <input id="file-soporte" type="file" accept="image/*,application/pdf"
+        <span class="text-sm font-medium text-gray-700">Soporte obligatorio de la factura (PDF o imagen)</span>
+        <input id="file-soporte" type="file" accept="image/*,application/pdf" required
                class="mt-1 block w-full text-sm text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded file:border-0 file:text-sm file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
         <span id="soporte-status" class="text-xs text-gray-500 mt-1 block"></span>
       </label>
@@ -907,10 +907,10 @@ async function guardarCrearReferencia() {
 // ============================================================
 // GUARDAR — sube soporte y llama al RPC
 // ============================================================
-async function subirSoporteSiExiste(nroFactura) {
+async function subirSoporteFactura(nroFactura) {
   const input = document.getElementById('file-soporte');
   const file = input.files && input.files[0];
-  if (!file) return null;
+  if (!file || !file.size) throw new Error('Adjunta el PDF o una imagen de la factura antes de guardar.');
 
   const status = document.getElementById('soporte-status');
   status.textContent = 'Subiendo soporte...';
@@ -987,13 +987,7 @@ async function guardarCompra() {
       return Object.fromEntries(campos.map(campo => [campo.name, campo.value]));
     });
 
-    // Soporte opcional
-    let soportePath = null;
-    try { soportePath = await subirSoporteSiExiste(numero); }
-    catch (e) {
-      const seguir = confirm('El soporte no se pudo subir (' + e.message + '). ¿Continuar sin soporte?');
-      if (!seguir) throw new Error('Operación cancelada');
-    }
+    const soportePath = await subirSoporteFactura(numero);
 
     // RPC
     const { data, error } = await SB.rpc(politica ? 'registrar_compra_proveedor_automatica' : 'registrar_compra_proveedor_operativa', {

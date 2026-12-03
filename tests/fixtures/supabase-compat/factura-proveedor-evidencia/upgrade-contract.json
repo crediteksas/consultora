@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "allow_catalog_changes": {
+    "policies": "[{\"check_md5\":\"9de13e708a2dbef75e0479f901dabb61\",\"command\":\"a\",\"name\":\"factura_evidencia_central_alta\",\"permissive\":true,\"roles\":[\"authenticated\"],\"schema\":\"public\",\"table\":\"factura_proveedor_evidencia\",\"using_md5\":null},{\"check_md5\":null,\"command\":\"r\",\"name\":\"factura_evidencia_central_lectura\",\"permissive\":true,\"roles\":[\"authenticated\"],\"schema\":\"public\",\"table\":\"factura_proveedor_evidencia\",\"using_md5\":\"31934ac23b934564c237304d2e2c9913\"}]"
+  },
+  "objects": [
+    {
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=r/postgres}",
+      "rls": true,
+      "kind": "r",
+      "name": "factura_proveedor_evidencia",
+      "owner": "postgres",
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "DELETE"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "INSERT"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "MAINTAIN"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "REFERENCES"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "TRIGGER"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "TRUNCATE"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "UPDATE"
+        }
+      ],
+      "schema": "public",
+      "columns": [
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "factura_id",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "carga_id",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "cufe",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "pdf_path",
+          "type": "text",
+          "identity": "",
+          "generated": "s"
+        },
+        {
+          "acl": null,
+          "name": "xml_path",
+          "type": "text",
+          "identity": "",
+          "generated": "s"
+        },
+        {
+          "acl": null,
+          "name": "registrado_por",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "registrado_en",
+          "type": "timestamp with time zone",
+          "identity": "",
+          "generated": ""
+        }
+      ],
+      "options": null,
+      "force_rls": false,
+      "policy_count": 2,
+      "definition_md5": null,
+      "column_acls": {
+        "factura_id": "{authenticated=a/postgres}",
+        "carga_id": "{authenticated=a/postgres}",
+        "cufe": "{authenticated=a/postgres}"
+      },
+      "isolation_test": "tests/security/supabase-compatibility-factura-evidencia.test.mjs",
+      "justification": "Central-only read and append; the invoice remains immutable in this workflow."
+    }
+  ]
+}

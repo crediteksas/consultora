@@ -114,6 +114,10 @@
     {
       "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/release.json",
       "sha256": "f630c3398229899fbbd071e6e47699329ff01b0a6bfc23c4d0e65551182d4b49"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/release.json",
+      "sha256": "2f22d8c12d4046e79344e789463b75181e944a19596708562156b4a26873a952"
     }
   ],
   "upgrade": {

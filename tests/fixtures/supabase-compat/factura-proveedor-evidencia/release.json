@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Isolated fictional PGlite upgrade and rebuild for supplier invoice evidence.",
+  "migration_sha256": {
+    "supabase/migrations/20261203213857_factura_proveedor_evidencia.sql": "a352940e3175f54e7a6592b35b14a934a8e1f467a3e85a17c72fd83f5089005c"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-factura-evidencia.test.mjs",
+      "sha256": "4be38578a63a89fd724ce899bed23e0bda05e3fb0e93a9b4e0efae3cf9153e2e"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/upgrade-before.json",
+      "sha256": "c85760874f463e37c951dabb0647de411b25748f3d393ff7df4b9a51bec515c9"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/upgrade-after.json",
+      "sha256": "78921bd6de54162004fc3adb03fc0eea649eb6d395b8212d50f391797e32da9d"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/upgrade-contract.json",
+      "sha256": "69d67b678f9381f9f864fdfc52882cab79292a0de750be04ca082f0bc5fb6a62"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/upgrade-created.json",
+      "sha256": "fc3a7a5e9342c8df3d578b04284630580b93805d0892451e5fa9a97957aa9c6d"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/rebuild-before.json",
+      "sha256": "f9cc3852e89626e5b6d3484167f22f0bd15b4234292e79094e6cfcb4b75188b0"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/rebuild-after.json",
+      "sha256": "ffe323d648095103d29cfa51f8bd266214ba4e6988943abfe33c45bb91ad02c9"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/rebuild-contract.json",
+      "sha256": "95f674fe0c855e1d95104dfbab2ec007df9897d8615c4a248517a3e26f6312a8"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/factura-proveedor-evidencia/rebuild-created.json",
+      "sha256": "fc3a7a5e9342c8df3d578b04284630580b93805d0892451e5fa9a97957aa9c6d"
+    }
+  }
+}

@@ -265,6 +265,16 @@
       </div>
 
       <div id="panel-detalle-factura" tabindex="-1" role="region" aria-labelledby="detalle-factura-titulo" class="hidden bg-white rounded-lg shadow-sm border border-teal-200 p-5 fade-in">
+        <details id="evidencia-factura" class="hidden mb-4 rounded border p-3">
+          <summary class="cursor-pointer font-semibold">Adjuntar soporte de factura</summary>
+          <form id="form-evidencia-factura" class="mt-3 grid gap-3">
+            <label>PDF original <input id="evidencia-pdf" type="file" accept=".pdf,application/pdf" required></label>
+            <label>XML original <input id="evidencia-xml" type="file" accept=".xml,application/xml,text/xml" required></label>
+            <button id="guardar-evidencia-factura" type="submit" class="rounded border p-2">Vincular PDF y XML</button>
+          </form>
+          <div id="evidencia-enlaces" class="mt-2 flex gap-4"></div>
+          <p id="evidencia-estado" role="status"></p>
+        </details>
         <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
             <p class="proveedores-detalle-contexto">Proveedores y cartera / Factura</p>
@@ -987,6 +997,106 @@ function renderDetalleFactura(datos) {
   etiquetarTablas();
 }
 
+const formularioEvidencia = document.getElementById('form-evidencia-factura');
+const estadoEvidencia = document.getElementById('evidencia-estado');
+const guardarEvidencia = document.getElementById('guardar-evidencia-factura');
+
+async function cargarEvidenciaFactura(facturaId) {
+  const panel = document.getElementById('evidencia-factura');
+  const {data: factura, error: facturaError} = await SB.from('facturas_proveedor')
+    .select('total,origen_registro').eq('id', facturaId).single();
+  if (detalleFacturaActual?.factura?.id !== facturaId) return;
+  if (facturaError || !(Number(factura?.total) > 0)
+    || ['saldo_inicial', 'ajuste_gerencia', 'anticipo_proveedor'].includes(factura.origen_registro)) {
+    panel.classList.add('hidden');
+    return;
+  }
+  panel.classList.remove('hidden');
+  const {data, error} = await SB.from('factura_proveedor_evidencia')
+    .select('pdf_path,xml_path').eq('factura_id', facturaId).maybeSingle();
+  if (detalleFacturaActual?.factura?.id !== facturaId) return;
+  guardarEvidencia.disabled = !!error || !!data;
+  formularioEvidencia.hidden = !!data;
+  document.getElementById('evidencia-enlaces').innerHTML = data
+    ? `<button type="button" data-soporte="${esc(data.pdf_path)}">Ver PDF original</button>
+       <button type="button" data-soporte="${esc(data.xml_path)}">Ver XML original</button>` : '';
+  estadoEvidencia.textContent = error ? 'No se pudo consultar la evidencia.' : data ? 'PDF y XML vinculados.' : '';
+}
+
+formularioEvidencia.addEventListener('submit', async event => {
+  event.preventDefault();
+  const factura = detalleFacturaActual?.factura;
+  const pdf = document.getElementById('evidencia-pdf').files[0];
+  const xml = document.getElementById('evidencia-xml').files[0];
+  if (guardarEvidencia.disabled || !factura?.id || !pdf || !xml) return;
+  guardarEvidencia.disabled = true;
+  const vigente = () => detalleFacturaActual?.factura?.id === factura.id;
+  try {
+    if (pdf.size > 20e6 || xml.size > 10e6 || await pdf.slice(0, 5).text() !== '%PDF-') {
+      throw new Error('Selecciona un PDF válido de hasta 20 MB y un XML de hasta 10 MB.');
+    }
+    const parser = new DOMParser();
+    const parsear = texto => {
+      const documento = parser.parseFromString(texto, 'application/xml');
+      if (documento.getElementsByTagNameNS('*', 'parsererror').length) throw new Error('El XML no tiene una estructura válida.');
+      return documento.documentElement;
+    };
+    let raiz = parsear(await xml.text());
+    if (raiz.localName === 'AttachedDocument') {
+      const interno = Array.from(raiz.getElementsByTagNameNS('*', 'Description'))
+        .map(nodo => nodo.textContent.trim()).find(texto => texto.startsWith('<') && texto.includes('Invoice'));
+      if (interno) raiz = parsear(interno);
+    }
+    const hijo = (elemento, nombre) => Array.from(elemento?.children || []).find(nodo => nodo.localName === nombre);
+    const numero = hijo(raiz, 'ID')?.textContent || '';
+    const cufe = hijo(raiz, 'UUID')?.textContent.trim().toLowerCase() || '';
+    const total = Number(hijo(hijo(raiz, 'LegalMonetaryTotal'), 'PayableAmount')?.textContent);
+    const normalizar = valor => String(valor).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const nitXml = parte => hijo(hijo(hijo(hijo(raiz, parte), 'Party'), 'PartyTaxScheme'), 'CompanyID')?.textContent.trim();
+    const {data: emisor, error: errorEmisor} = await SB.from('facturas_proveedor')
+      .select('proveedores(nit)').eq('id', factura.id).single();
+    if (errorEmisor || !emisor?.proveedores?.nit) throw new Error('No se pudo comprobar el NIT del proveedor.');
+    const coincideNit = (registrado, xmlNit) => {
+      const [base] = String(registrado).trim().split('-');
+      return !!xmlNit && base.replace(/\D/g, '') === xmlNit;
+    };
+    if (raiz.localName !== 'Invoice' || !numero || !/^[0-9a-f]{96}$/.test(cufe)
+      || hijo(raiz, 'ProfileExecutionID')?.textContent.trim() === '2'
+      || !coincideNit(emisor.proveedores.nit, nitXml('AccountingSupplierParty'))
+      || !coincideNit('901259859-0', nitXml('AccountingCustomerParty'))
+      || !Number.isFinite(total) || Math.round(total * 100) !== Math.round(Number(factura.total) * 100)) {
+      throw new Error('No se pudieron comprobar el CUFE, los NIT y el total contra la factura.');
+    }
+    if (normalizar(numero) !== normalizar(factura.numero)) {
+      const consecutivo = valor => normalizar(valor).match(/\d+$/)?.[0];
+      if (!consecutivo(numero) || consecutivo(numero) !== consecutivo(factura.numero)) {
+        throw new Error('El consecutivo del XML no coincide con la factura.');
+      }
+      if (!vigente() || !confirm(`El XML dice ${numero} y KORA dice ${factura.numero}. Confirma únicamente si verificaste que el PDF tiene el mismo CUFE que este XML y corresponde a esta factura.`)) {
+        if (vigente()) guardarEvidencia.disabled = false;
+        return;
+      }
+    }
+    const cargaId = crypto.randomUUID();
+    for (const [archivo, extension, contentType] of [[pdf, 'pdf', 'application/pdf'], [xml, 'xml', 'application/xml']]) {
+      const path = `compras/evidencia/${factura.id}/${cargaId}.${extension}`;
+      const {error} = await SB.storage.from('proveedores-soportes-privados').upload(path, archivo, {upsert:false, contentType});
+      if (error) throw error;
+    }
+    const {error} = await SB.from('factura_proveedor_evidencia').insert({factura_id:factura.id, carga_id:cargaId, cufe});
+    if (error) throw error;
+    if (vigente()) {
+      formularioEvidencia.reset();
+      await cargarEvidenciaFactura(factura.id);
+    }
+  } catch (error) {
+    if (vigente()) {
+      estadoEvidencia.textContent = 'No se confirmó el vínculo. ' + error.message;
+      guardarEvidencia.disabled = false;
+    }
+  }
+});
+
 async function cargarAplicacionesFifo(facturaId) {
   const tbody = document.getElementById('tbody-aplicaciones-fifo');
   tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-4 text-center text-gray-400">Cargando...</td></tr>';
@@ -1017,6 +1127,7 @@ async function cargarAplicacionesFifo(facturaId) {
 function cerrarDetalleFactura() {
   solicitudDetalleFactura++;
   detalleFacturaActual = null;
+  document.getElementById('evidencia-factura').classList.add('hidden');
   document.getElementById('panel-detalle-factura').classList.add('hidden');
   document.getElementById('panel-detalle-factura').removeAttribute('aria-busy');
   document.getElementById('app').classList.remove('proveedor-factura-abierta');
@@ -1058,6 +1169,11 @@ async function mostrarDetalleFactura(facturaId, activador = null) {
     return;
   }
   renderDetalleFactura(data);
+  formularioEvidencia.reset();
+  guardarEvidencia.disabled = true;
+  document.getElementById('evidencia-enlaces').textContent = '';
+  estadoEvidencia.textContent = 'Consultando evidencia…';
+  void cargarEvidenciaFactura(facturaId);
   const {data:ajustes,error:ajustesError}=await SB.from('proveedores_ajustes_detalle')
     .select('solicitud_id,diferencia,saldo_anterior,saldo_nuevo').eq('factura_id',facturaId);
   if(solicitud!==solicitudDetalleFactura||detalleFacturaActual?.factura?.id!==facturaId)return;

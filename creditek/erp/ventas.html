@@ -537,9 +537,9 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
       <div class="campo"><label id="creditoInicialLabel" for="creditoInicial">Cuota inicial</label><input type="number" id="creditoInicial" min="0" placeholder="0"></div>
       <div class="campo"><label for="creditoValorEsperado" id="creditoValorEsperadoLabel">Valor esperado de la financiera</label><input type="number" id="creditoValorEsperado" min="0" step="1" placeholder="0"></div>
       <div class="aviso-validacion" id="addiLiquidacionVista" role="status" aria-live="polite" hidden></div>
-      <div class="campo" id="addiComplementoGrupo" style="display:none"><label for="addiComplemento">Falta cobrar al cliente por otro medio</label><input type="number" id="addiComplemento" readonly></div>
-      <div class="campo" id="addiMedioGrupo" style="display:none"><label for="addiMedio">¿Cómo pagó el cliente esa diferencia?</label><select id="addiMedio"><option value="">Selecciona el medio de pago</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro medio</option></select></div>
-      <div class="campo" id="addiReferenciaGrupo" style="display:none"><label for="addiReferencia">Referencia del pago complementario</label><input type="text" id="addiReferencia" maxlength="120" placeholder="Número de comprobante o transacción"></div>
+      <div class="campo" id="addiComplementoGrupo" style="display:none"><label for="addiComplemento">Total que recibirá la tienda</label><input type="number" id="addiComplemento" readonly></div>
+      <div class="campo" id="addiMedioGrupo" style="display:none"><label for="addiMedio">¿Cómo recibió la tienda la inicial?</label><select id="addiMedio"><option value="">Selecciona el medio de pago</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro medio</option></select></div>
+      <div class="campo" id="addiReferenciaGrupo" style="display:none"><label for="addiReferencia">Referencia del pago de la inicial</label><input type="text" id="addiReferencia" maxlength="120" placeholder="Número de comprobante o transacción"></div>
       <div class="campo">
         <label>Plazo</label>
         <select id="creditoPlazo">
@@ -1108,8 +1108,16 @@ function mostrarPaso(n) {
   }
   if (n === 4) actualizarCamposFinanciera();
   if (n === 5) {
-    renderResumenFinal();
-    const pendiente = ventaRequiereAutorizacion();
+    let pendiente;
+    try {
+      const items = itemsParaRegistrarVenta();
+      renderResumenFinal(items);
+      pendiente = ventaRequiereAutorizacion(items);
+    } catch (error) {
+      mostrarPaso(4);
+      mostrarErrorVenta(error);
+      return;
+    }
     document.getElementById('avisoAutorizacionVenta').hidden = !pendiente;
     document.getElementById('campoMotivoExcepcion').hidden = !pendiente;
     document.getElementById('btnSiguiente').textContent = 'Registrar venta';
@@ -1131,29 +1139,76 @@ function actualizarCamposFinanciera() {
   const vista = document.getElementById('addiLiquidacionVista');
   const total = venta.items.reduce((s, item) => s + Number(item.precio_venta || 0) * Number(item.cantidad || 1), 0);
   const medio = document.getElementById('addiMedio');
+  const referencia = document.getElementById('addiReferencia');
+  if (campo.dataset.financiera !== undefined && (campo.dataset.financiera === 'addi') !== esAddi) {
+    inicial.value = '';
+    medio.value = '';
+    referencia.value = '';
+  }
+  campo.dataset.financiera = financiera;
+  if (esAddi) inicial.setAttribute('step', '1');
+  else inicial.removeAttribute('step');
   document.getElementById('creditoValorEsperadoLabel').textContent = esAddi ? 'Valor por el que se está haciendo el crédito Addi' : esECredit ? 'Saldo por cobrar a eCredit' : 'Valor esperado de la financiera';
-  document.getElementById('creditoInicialLabel').textContent = esECredit ? 'Inicial recibida en efectivo' : 'Cuota inicial';
+  document.getElementById('creditoInicialLabel').textContent = esAddi ? 'Inicial recibida directamente del cliente' : esECredit ? 'Inicial recibida en efectivo' : 'Cuota inicial';
   campo.readOnly = esECredit;
   if (esECredit) campo.value = String(Math.max(0, total - Number(inicial.value || 0)));
-  inicial.readOnly = esAddi;
-  inicial.closest('.campo').style.display = esAddi ? 'none' : '';
+  inicial.readOnly = false;
+  inicial.closest('.campo').style.display = '';
   document.getElementById('creditoPlazo').closest('.campo').style.display = esAddi || esECredit ? 'none' : '';
   document.getElementById('addiComplementoGrupo').style.display = esAddi ? '' : 'none';
   if (!esAddi) { vista.hidden = true; document.getElementById('addiMedioGrupo').style.display = 'none'; document.getElementById('addiReferenciaGrupo').style.display = 'none'; return; }
   const credito = Number(campo.value || 0);
-  inicial.value = '0';
   vista.hidden = false;
   document.getElementById('addiComplemento').value = '';
   document.getElementById('addiMedioGrupo').style.display = 'none';
   document.getElementById('addiReferenciaGrupo').style.display = 'none';
-  if (!campo.value) { vista.textContent = `Valor de venta del artículo: ${fmtCOP(total)}. Ingresa el valor bruto del crédito Addi para calcular cuánto recibirá la tienda y qué falta cobrar.`; return; }
+  if (!campo.value) { vista.textContent = 'Ingresa el valor bruto del crédito Addi para calcular cuánto recibirá la tienda.'; return; }
   try {
-    const resultado = window.CreditekAddiLiquidacion.calcularVenta(total, credito);
-    document.getElementById('addiComplemento').value = String(resultado.porCobrar);
-    document.getElementById('addiMedioGrupo').style.display = resultado.porCobrar > 0 ? '' : 'none';
-    document.getElementById('addiReferenciaGrupo').style.display = resultado.porCobrar > 0 && medio.value !== 'efectivo' && medio.value !== '' ? '' : 'none';
-    vista.textContent = `Crédito Addi: ${fmtCOP(credito)}. La tienda recibirá por ese crédito ${fmtCOP(resultado.pagoTienda)}. Debe cobrar al cliente ${fmtCOP(resultado.porCobrar)} por otro medio para completar el valor del artículo (${fmtCOP(total)}).`;
+    if (!Number.isInteger(credito) || credito <= 0) throw new Error('El crédito Addi debe ser un valor positivo en pesos enteros.');
+    const resultado = window.CreditekAddiLiquidacion.calcular(credito);
+    const inicialAddi = Number(inicial.value || 0);
+    if (!Number.isFinite(inicialAddi) || inicialAddi < 0 || !Number.isInteger(inicialAddi)) throw new Error('La inicial debe ser un valor entero igual o mayor que cero.');
+    const totalTienda = resultado.pagoTienda + inicialAddi;
+    itemsConTotalAddi(totalTienda);
+    document.getElementById('addiComplemento').value = String(totalTienda);
+    document.getElementById('addiMedioGrupo').style.display = inicialAddi > 0 ? '' : 'none';
+    document.getElementById('addiReferenciaGrupo').style.display = inicialAddi > 0 && medio.value !== 'efectivo' && medio.value !== '' ? '' : 'none';
+    vista.textContent = `Crédito Addi: ${fmtCOP(credito)}. La tienda recibirá de Addi ${fmtCOP(resultado.pagoTienda)}. Con la inicial de ${fmtCOP(inicialAddi)}, la venta de la tienda quedará por ${fmtCOP(totalTienda)}.`;
+    if (totalTienda > total) vista.textContent += ` Ese total supera el precio ingresado de ${fmtCOP(total)}. Revisa los valores antes de continuar.`;
   } catch (error) { vista.textContent = error.message; }
+}
+
+function itemsConTotalAddi(totalTienda) {
+  if (!venta.items.length) throw new Error('Agrega el producto vendido antes de registrar el crédito Addi.');
+  const unidadesSerializadas = venta.items.reduce((suma, item) => item.tipoProducto === 'serializado'
+    ? suma + Number(item.cantidad || 1) : suma, 0);
+  if (unidadesSerializadas !== 1) {
+    const totalProductos = venta.items.reduce(
+      (suma, item) => suma + Number(item.precio_venta) * Number(item.cantidad || 1), 0);
+    if (totalProductos !== totalTienda) {
+      const productos = unidadesSerializadas > 1 ? 'los celulares' : 'los productos';
+      throw new Error(`Los productos suman ${fmtCOP(totalProductos)} y la tienda recibirá ${fmtCOP(totalTienda)} entre Addi y la inicial. Vuelve al paso de productos y ajusta los precios de ${productos} hasta que ambos totales coincidan.`);
+    }
+    return venta.items;
+  }
+  const principal = venta.items.find(item => item.tipoProducto === 'serializado');
+  const otros = venta.items.reduce((suma, item) => item === principal
+    ? suma
+    : suma + Number(item.precio_venta || 0) * Number(item.cantidad || 1), 0);
+  const cantidad = Number(principal.cantidad || 1);
+  const subtotalPrincipal = totalTienda - otros;
+  if (!(cantidad > 0) || subtotalPrincipal < 0 || subtotalPrincipal % cantidad !== 0) {
+    throw new Error('La inicial y el pago de Addi no permiten distribuir el total entre los productos de esta venta.');
+  }
+  return venta.items.map(item => item === principal
+    ? { ...item, precio_venta: subtotalPrincipal / cantidad }
+    : item);
+}
+
+function itemsParaRegistrarVenta() {
+  if (venta.tipo !== 'credito' || venta.credito?.financiera !== 'addi') return venta.items;
+  const { pagoTienda } = window.CreditekAddiLiquidacion.calcular(venta.credito.valor_esperado);
+  return itemsConTotalAddi(pagoTienda + venta.credito.cuota_inicial);
 }
 
 document.getElementById('creditoFinanciera').addEventListener('change', () => {
@@ -1207,12 +1262,15 @@ function avanzarPaso() {
     let referenciaComplementaria = null;
     try {
       if (esAddi) {
-        const calculo = window.CreditekAddiLiquidacion.calcularVenta(totalVenta, esperado);
-        complemento = calculo.porCobrar;
+        if (!Number.isInteger(esperado) || esperado <= 0) throw new Error('El crédito Addi debe ser un valor positivo en pesos enteros.');
+        const calculo = window.CreditekAddiLiquidacion.calcular(esperado);
+        complemento = inicial;
         medioComplementario = complemento > 0 ? document.getElementById('addiMedio').value : null;
         referenciaComplementaria = complemento > 0 && medioComplementario !== 'efectivo' ? document.getElementById('addiReferencia').value.trim() : null;
-        if (complemento > 0 && !medioComplementario) throw new Error('Selecciona cómo pagó el cliente la diferencia.');
-        if (complemento > 0 && medioComplementario !== 'efectivo' && !referenciaComplementaria) throw new Error('Ingresa la referencia del pago complementario.');
+        if (!Number.isInteger(complemento) || complemento < 0) throw new Error('La inicial debe ser un valor entero igual o mayor que cero.');
+        if (complemento > 0 && !medioComplementario) throw new Error('Selecciona cómo recibió la tienda la inicial.');
+        if (complemento > 0 && medioComplementario !== 'efectivo' && !referenciaComplementaria) throw new Error('Ingresa la referencia del pago de la inicial.');
+        itemsConTotalAddi(calculo.pagoTienda + complemento);
       } else ventasPagos.clasificarVentaCredito({
         totalVenta, cuotaInicial: inicial, saldoPendiente: esperado,
       });
@@ -1472,9 +1530,9 @@ function actualizarTotalParcial() {
   if (el) el.textContent = fmtCOP(total);
 }
 
-function renderResumenFinal() {
-  const total = venta.items.reduce((s, it) => s + (it.precio_venta || 0) * (it.cantidad || 1), 0);
-  const utilidades = venta.items.map(it => ventasUtilidad.calcular({
+function renderResumenFinal(items = itemsParaRegistrarVenta()) {
+  const total = items.reduce((s, it) => s + (it.precio_venta || 0) * (it.cantidad || 1), 0);
+  const utilidades = items.map(it => ventasUtilidad.calcular({
     precioVenta: it.precio_venta,
     costoRemisionCongelado: it.costo_unitario,
     cantidad: it.cantidad,
@@ -1482,14 +1540,14 @@ function renderResumenFinal() {
   const utilidadEstimada = utilidades.every(valor => valor !== null)
     ? utilidades.reduce((totalUtilidad, valor) => totalUtilidad + valor, 0)
     : null;
-  const lineas = venta.items.map(it => `
+  const lineas = items.map(it => `
     <div class="linea"><span>${escapeHtml(it.nombreProducto || 'Producto')}${it.cantidad > 1 ? ' ×' + it.cantidad : ''}</span><span>${fmtCOP((it.precio_venta || 0) * (it.cantidad || 1))}</span></div>
   `).join('');
   let creditoHtml = '';
   if (venta.tipo === 'credito' && venta.credito) {
     creditoHtml = `
       <div class="linea"><span>Financiera</span><span>${escapeHtml(venta.credito.financiera === 'ecredit' ? 'eCredit' : venta.credito.financiera)}</span></div>
-      <div class="linea"><span>${venta.credito.financiera === 'addi' ? `Cobrado al cliente (${escapeHtml(venta.credito.medio_pago_complementario || 'ninguno')})` : 'Cuota inicial'}</span><span>${fmtCOP(venta.credito.cuota_inicial)}</span></div>
+      <div class="linea"><span>${venta.credito.financiera === 'addi' ? `Inicial recibida (${escapeHtml(venta.credito.medio_pago_complementario || 'sin medio')})` : 'Cuota inicial'}</span><span>${fmtCOP(venta.credito.cuota_inicial)}</span></div>
       <div class="linea"><span>${venta.credito.financiera === 'addi' ? 'Valor bruto del crédito Addi' : venta.credito.financiera === 'ecredit' ? 'Saldo por cobrar a eCredit' : 'Valor esperado'}</span><span>${fmtCOP(venta.credito.valor_esperado)}</span></div>
       ${venta.credito.plazo_meses == null ? '' : `<div class="linea"><span>Plazo</span><span>${venta.credito.plazo_meses} cuotas</span></div>`}
     `;
@@ -1507,14 +1565,26 @@ function renderResumenFinal() {
   `;
 }
 
-function ventaRequiereAutorizacion() {
-  return venta.items.some(it => it.precio_venta != null && (Number(it.precio_venta) === 0 || Number(it.precio_venta) < Number(it.costo_unitario)));
+function ventaRequiereAutorizacion(items = venta.items) {
+  return items.some(it => it.precio_venta != null && (Number(it.precio_venta) === 0 || Number(it.precio_venta) < Number(it.costo_unitario)));
+}
+
+function mostrarErrorVenta(error) {
+  const err = document.getElementById('modalVentaErr');
+  err.textContent = error.message;
+  err.classList.add('show');
 }
 
 async function confirmarVenta() {
   const btn = document.getElementById('btnSiguiente');
   if (btn.disabled) return;
-  const pendiente = ventaRequiereAutorizacion();
+  const esAddi = venta.tipo === 'credito' && venta.credito?.financiera === 'addi';
+  let itemsVenta = venta.items;
+  if (esAddi) {
+    try { itemsVenta = itemsParaRegistrarVenta(); }
+    catch (error) { mostrarErrorVenta(error); return; }
+  }
+  const pendiente = ventaRequiereAutorizacion(itemsVenta);
   const err = document.getElementById('modalVentaErr');
   err.classList.remove('show');
   const motivoExcepcion = document.getElementById('motivoVentaExcepcion').value.trim();
@@ -1524,9 +1594,11 @@ async function confirmarVenta() {
     document.getElementById('motivoVentaExcepcion').focus();
     return;
   }
-  if (!confirm('¿Registrar la venta con los precios ingresados?')) return;
+  if (!confirm(esAddi
+    ? '¿Registrar la venta Addi con el total y los precios del resumen?'
+    : '¿Registrar la venta con los precios ingresados?')) return;
 
-  const items = venta.items.map(it => ({
+  const items = itemsVenta.map(it => ({
     producto_id: it.producto_id,
     unidad_id: it.unidad_id,
     cantidad: it.cantidad,
@@ -1536,7 +1608,7 @@ async function confirmarVenta() {
   const notas = [];
   if (venta.saltoValidacion) notas.push('Cliente vendido sin validación previa (autorizado por el vendedor).');
   if (pendiente) {
-    const productosExcepcion = venta.items.filter(it => Number(it.precio_venta) === 0 || Number(it.precio_venta) < Number(it.costo_unitario))
+    const productosExcepcion = itemsVenta.filter(it => Number(it.precio_venta) === 0 || Number(it.precio_venta) < Number(it.costo_unitario))
       .map(it => `${it.nombreProducto || 'Producto'} (${Number(it.precio_venta) === 0 ? 'obsequio' : 'precio inferior al costo'})`).join('; ');
     notas.push(`Motivo de ${productosExcepcion}: ${motivoExcepcion}`);
   }
@@ -1562,7 +1634,9 @@ async function confirmarVenta() {
 
   cerrarWizard();
   mostrarBanner(data.estado === 'pendiente'
-    ? `Venta #${data.consecutivo} registrada con los precios ingresados — Pendiente de contabilizar con el visto bueno de Mayte u Óscar.`
+    ? `${esAddi
+      ? `Venta #${data.consecutivo} registrada con los precios del resumen`
+      : `Venta #${data.consecutivo} registrada con los precios ingresados`} — Pendiente de contabilizar con el visto bueno de Mayte u Óscar.`
     : data.estado === 'rechazada' ? 'La venta sigue registrada, sin contabilizar. Revisa el motivo del rechazo en Autorizaciones de ventas.'
     : `✅ Venta #${data.consecutivo} registrada — Total ${fmtCOP(data.total)}`);
   cargarVentas();

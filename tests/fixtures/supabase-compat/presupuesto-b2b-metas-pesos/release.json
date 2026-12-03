@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Pruebas combinadas aisladas con datos ficticios; no reproduce toda la base productiva.",
+  "supersedes": [
+    {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",
+      "sha256": "a34f540dd44f3cbabe50d7b33b338784e1452647a7ca6acaa5ad22b7917b9a47"
+    }
+  ],
+  "migration_sha256": {
+    "supabase/migrations/20261203203232_presupuesto_b2b_categorias.sql": "7ff0dc61c15731ba694cc4d29799df208aab3aab2c1f3c5c8da8b7099dd94ee6",
+    "supabase/migrations/20261203210757_presupuesto_b2b_metas_pesos.sql": "2e4a4847733c0479a08e9c1f3cacae1eac8decd8b7e17b02226e649948de10a0"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-presupuesto-b2b-metas-pesos.test.mjs",
+      "sha256": "831a24df2fbbd36abeba3bc89659daa6c38982d13078087585f11938f3966c98"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/upgrade-before.json",
+      "sha256": "e515883d4eeaf1d1869fa48d23615de54598f9b946a6c0b247c57d7e996f6420"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/upgrade-after.json",
+      "sha256": "abb234582e95f8ce9fb3ab6a38dc6ab449e403f5abf18351dd5c9e084ac15b6f"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/upgrade-contract.json",
+      "sha256": "92b59061be17ea11eee155aeca11ef60d1dffa0c327338347c01c2cbe2d72084"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/upgrade-created.json",
+      "sha256": "d35319271d593ebfc3970eec04e528d5e217bdb82a756da3ec59d115d64108c6"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/rebuild-before.json",
+      "sha256": "c671c45e2135d67e557a2564243c885c56420f2cbae6142e84e1f4e8bf5c3519"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/rebuild-after.json",
+      "sha256": "b49c70ab6663457def5a0186f2e0bf44dcf1b7fb83b78a2303305486762c0fa3"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/rebuild-contract.json",
+      "sha256": "92b59061be17ea11eee155aeca11ef60d1dffa0c327338347c01c2cbe2d72084"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/rebuild-created.json",
+      "sha256": "d35319271d593ebfc3970eec04e528d5e217bdb82a756da3ec59d115d64108c6"
+    }
+  }
+}

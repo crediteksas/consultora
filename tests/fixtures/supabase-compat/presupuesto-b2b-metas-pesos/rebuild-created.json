@@ -1,0 +1,26 @@
+[
+  {
+    "schema": "presupuestos_control_private",
+    "name": "guardar_b2b_categorias",
+    "kind": "function",
+    "identity": "p_mes date, p_meta_ventas numeric, p_meta_celulares numeric, p_meta_accesorios numeric, p_notas text, p_revision integer"
+  },
+  {
+    "schema": "presupuestos_control_private",
+    "name": "guardar_b2b_metas_pesos",
+    "kind": "function",
+    "identity": "p_mes date, p_meta_ventas numeric, p_meta_celulares numeric, p_meta_accesorios numeric, p_meta_ventas_celulares numeric, p_meta_ventas_accesorios numeric, p_notas text, p_revision integer"
+  },
+  {
+    "schema": "public",
+    "name": "guardar_presupuesto_b2b_categorias",
+    "kind": "function",
+    "identity": "p_mes date, p_meta_ventas numeric, p_meta_celulares numeric, p_meta_accesorios numeric, p_notas text, p_revision integer"
+  },
+  {
+    "schema": "public",
+    "name": "guardar_presupuesto_b2b_metas_pesos",
+    "kind": "function",
+    "identity": "p_mes date, p_meta_ventas numeric, p_meta_celulares numeric, p_meta_accesorios numeric, p_meta_ventas_celulares numeric, p_meta_ventas_accesorios numeric, p_notas text, p_revision integer"
+  }
+]

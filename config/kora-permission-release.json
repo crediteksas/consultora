@@ -110,6 +110,10 @@
     {
       "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",
       "sha256": "a34f540dd44f3cbabe50d7b33b338784e1452647a7ca6acaa5ad22b7917b9a47"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/presupuesto-b2b-metas-pesos/release.json",
+      "sha256": "f630c3398229899fbbd071e6e47699329ff01b0a6bfc23c4d0e65551182d4b49"
     }
   ],
   "upgrade": {

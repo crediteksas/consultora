@@ -1,0 +1,11 @@
+create role anon; create role authenticated;
+create schema auth; create schema presupuestos_control_private;
+grant usage on schema presupuestos_control_private to authenticated;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+create table public.perfiles(id uuid primary key, activo boolean, rol text);
+create table public.b2b_presupuestos(mes date primary key, meta_ventas numeric not null, meta_utilidad_neta numeric, meta_unidades integer, notas text not null default '', revision integer not null, creado_por uuid, actualizado_por uuid, actualizado_at timestamptz default now());
+alter table public.b2b_presupuestos enable row level security;
+grant select on public.b2b_presupuestos to authenticated;
+create table public.audit_log(usuario text, accion text, tabla text, registro_id text, detalle jsonb);
+insert into public.perfiles values ('00000000-0000-0000-0000-000000000001',true,'gerencia'),('00000000-0000-0000-0000-000000000002',true,'auditoria');
+insert into public.b2b_presupuestos values('2026-10-01',140000000,null,100,'original',1,'00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',now());

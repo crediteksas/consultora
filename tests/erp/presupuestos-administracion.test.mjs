@@ -27,12 +27,14 @@ test('presupuestos: las rutas anteriores conservan formularios y fuentes indepen
   assert.doesNotMatch(retail+aliados,/<iframe/i);
 });
 test('B2B: valida metas separadas de celulares y accesorios',()=>{
-  const base={mes:'2026-10',ventas:'1000000',celulares:'',accesorios:'',notas:'Meta octubre',revision:0};
+  const base={mes:'2026-10',ventas:'1000000',celulares:'',accesorios:'',ventasCelulares:'',ventasAccesorios:'',notas:'Meta octubre',revision:0};
   const p=b2b.validar(base);assert.equal(p.p_meta_ventas,1000000);assert.equal(p.p_meta_celulares,null);assert.equal(p.p_meta_accesorios,null);assert.equal(p.p_meta_utilidad_neta,undefined);
-  for(const patch of [{ventas:''},{ventas:-1},{ventas:'NaN'},{ventas:1.2},{celulares:1.2},{accesorios:-1},{mes:'2026-13'},{revision:-1}])
+  for(const patch of [{ventas:''},{ventas:-1},{ventas:'NaN'},{ventas:1.2},{celulares:1.2},{accesorios:-1},{ventasCelulares:'2.5'},{ventasAccesorios:-10},{mes:'2026-13'},{revision:-1}])
     assert.throws(()=>b2b.validar({...base,...patch}));
   assert.equal(b2b.validar({...base,celulares:0,accesorios:350}).p_meta_celulares,0);
   assert.equal(b2b.validar({...base,celulares:0,accesorios:350}).p_meta_accesorios,350);
+  assert.equal(b2b.validar({...base,ventasCelulares:700000,ventasAccesorios:300000}).p_meta_ventas_celulares,700000);
+  assert.equal(b2b.validar({...base,ventasCelulares:700000,ventasAccesorios:300000}).p_meta_ventas_accesorios,300000);
   assert.equal(b2b.mesActual(new Date('2026-11-01T03:00:00Z')),'2026-10');
 });
 test('B2B: agrupa tabletas con celulares y conserva accesorios de tabletas',()=>{

@@ -68,7 +68,7 @@ test('Presupuestos: Tienda y Total mes permanecen opacos al resaltar y desplazar
       await page.evaluate(m=>{window.metricaActual=m;renderTabla();},metrica);
       assert.equal(await page.locator('#tfootPresupuesto .total-mes').innerText(),await page.locator(`[data-total-metrica="${metrica}"]`).innerText());
     }
-    await page.evaluate(()=>{window.propuestaActual={};renderTabla();});
+    await page.evaluate(()=>{window.propuestaActual={mesStr:'2026-10',filas:[]};renderTabla();});
     assert.match(await page.locator('#totalesMesTitulo').innerText(),/Propuesta sin aprobar/);
     await page.evaluate(()=>{window.presupuestoCache=[];renderTabla();});
     assert.ok(await page.locator('#totalesMes').isHidden());

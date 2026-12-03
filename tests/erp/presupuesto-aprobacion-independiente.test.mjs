@@ -13,7 +13,7 @@ test('solo ventas y unidades admiten porcentajes de presupuesto', () => {
   }
   assert.doesNotMatch(html, /data-metrica="meta_utilidad"/);
   assert.match(html, /Aprobar los 4 indicadores/);
-  assert.match(html, /guardar_presupuesto_operativo_general/);
+  assert.match(readFileSync(join(root, 'creditek/erp/presupuestos-retail-planificacion.js'), 'utf8'), /guardar_presupuesto_operativo_general/);
   assert.match(sql, /for i in 1\.\.array_length/);
   assert.match(sql, /Solo Gerencia puede aprobar presupuestos/);
 });

@@ -20,7 +20,7 @@ test('presupuestos: tres negocios comparten acceso sin ampliar permisos',()=>{
 test('presupuestos: las rutas anteriores conservan formularios y fuentes independientes',async()=>{
   const [retail,aliados,shell]=await Promise.all(['creditek/erp/presupuestos.html','creditek/erp/aliados-presupuesto.html','creditek/erp/sidebar.js'].map(read));
   for(const html of [retail,aliados])assert.match(html,/data-presupuestos-negocios/);
-  assert.match(retail,/guardar_presupuesto_operativo/);
+  assert.match(await read('creditek/erp/presupuestos-retail-planificacion.js'),/guardar_presupuesto_operativo/);
   assert.match(retail,/KoraPresupuestoB2B\.montar/);
   assert.match(aliados,/data-aliados-view="budget"/);
   assert.match(shell,/paginaActual\(\) === 'aliados-presupuesto.html' \? 'presupuestos.html'/);

@@ -211,15 +211,16 @@
   async function withIndependent(handler){
    if(typeof handler!=='function')throw Error('Acción inválida.');const ctx=await context();await permission(ctx);
    const allowed=new Set(['cobra_krediya_independent_save','cobra_krediya_independent_read','cobra_krediya_independent_retire','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking','cobra_cobertura_mensual']);
+   if(client.krediyaIndependent!==true){allowed.add('cartera_payjoy_guardar');allowed.add('cartera_payjoy_leer');}
    const current=()=>{try{assert(ctx);return true;}catch{return false;}};
    const gateway=Object.freeze({
-    historicalCoverage:client.krediyaIndependent===true?()=>dedicatedHistoricalCosts(ctx):undefined,
-    async rpc(name,args){if(!allowed.has(name))throw Error('Acción inválida.');const make=()=>client.rpc(name,args);const data=['cobra_krediya_independent_read','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking'].includes(name)?await readWithRateLimit(ctx,make):await query(ctx,make);return {data,error:null};},
+    historicalCoverage:client.krediyaIndependent===true?()=>dedicatedHistoricalCosts(ctx):()=>coverageBook(),
+    async rpc(name,args){if(!allowed.has(name))throw Error('Acción inválida.');const make=()=>name==='cobra_krediya_legacy_ranking'&&client.krediyaIndependent!==true?client.rpc('cobra_krediya_independent_read',{...args,p_dataset:'legacy_cut'}):client.rpc(name,args);const data=['cobra_krediya_independent_read','cobra_krediya_independent_event_history','cobra_krediya_legacy_ranking'].includes(name)?await readWithRateLimit(ctx,make):await query(ctx,make);return {data,error:null};},
     async listLegacy(){const all=[];let last=null;for(let page=0;page<6;page++){
      const limit=page===5?1:100;
      const batch=client.krediyaIndependent===true
       ?await readWithRateLimit(ctx,()=>client.rpc('cobra_krediya_legacy_rank_list',{p_after:last,p_limit:limit}))
-      :await query(ctx,()=>{let q=client.from('cobra_krediya_cuts').select(CUT_COLUMNS).order('id').limit(limit);return last?q.gt('id',last):q;});
+      :await query(ctx,()=>client.rpc('cobra_krediya_independent_read',{p_dataset:'legacy_cuts',p_id:null,p_after:last,p_limit:limit}));
      if(!Array.isArray(batch)||batch.some((x,i)=>!uuid(x.id)||(last&&x.id<=last)||(i&&x.id<=batch[i-1].id)))throw Error('Lista de cortes incompleta.');if(page===5){if(batch.length)throw Error('Demasiados cortes para consultar el ranking completo.');return all;}all.push(...batch);if(batch.length<100)return all;last=batch.at(-1).id;
     }throw Error('Demasiados cortes para consultar el ranking completo.');}
    });
@@ -298,7 +299,7 @@
     }
    });
   }catch(error){if(!submitted)error.resetIntent=true;throw error;}}
-  return Object.freeze({save,recover,discard,listCuts,listAllCuts,loadCut,history,fundCapabilities,fundBook,coverageBook,fundSource,customerHistory,recoverFund,discardFund,saveFund,withIndependent,saveIndependentEvent,recoverIndependentEvent,discardIndependentEvent,async capabilities(){const ctx=await context();const operator=await query(ctx,()=>client.rpc('cobra_quality_operator'));const importer=operator===true?await query(ctx,()=>client.rpc('cobra_quality_importer')):false;return {operator:operator===true,importer:importer===true};},dispose(){disposed=true;invalidate();uncertainIntents.clear();subscription.unsubscribe();}});
+  return Object.freeze({payjoyAvailable:client.krediyaIndependent!==true,save,recover,discard,listCuts,listAllCuts,loadCut,history,fundCapabilities,fundBook,coverageBook,fundSource,customerHistory,recoverFund,discardFund,saveFund,withIndependent,saveIndependentEvent,recoverIndependentEvent,discardIndependentEvent,async capabilities(){const ctx=await context();const operator=await query(ctx,()=>client.rpc('cobra_quality_operator'));const importer=operator===true?await query(ctx,()=>client.rpc('cobra_quality_importer')):false;return {operator:operator===true,importer:importer===true};},dispose(){disposed=true;invalidate();uncertainIntents.clear();subscription.unsubscribe();}});
  }
  const api={create,CUT_COLUMNS,EVENT_COLUMNS};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CobraQualityConnection=api;
 })(typeof window!=='undefined'?window:globalThis);

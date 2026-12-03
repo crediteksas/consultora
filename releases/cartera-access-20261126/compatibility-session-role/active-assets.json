@@ -12,20 +12,20 @@
     "sha256": "c0885e30559f24cbda3b0990223468bdb58d2f7991d3d83c12b97aa482f5624a"
   },
   "creditek/erp/cobra-krediya-connection.js": {
-    "source": "releases/cartera-krediya-dedicada-20261129/candidate/cobra-krediya-connection.js",
-    "sha256": "bdf19f5b0faf5eb40130d629b989f023ee482a9feb54b08129f6ba50466ee239"
+    "source": "releases/cartera-carga-ordinaria-20261203/candidate/cobra-krediya-connection.js",
+    "sha256": "48866e6680c7fc6ff5be34be15f4377f56e14dc5f339915d27260d500b9a5cfb"
   },
   "creditek/erp/creditos-cartera.html": {
-    "source": "releases/cartera-krediya-dedicada-20261129/candidate/creditos-cartera.html",
-    "sha256": "52ccc8e8ba0ddc4d7f87dfbf7b8c1605371255afab698852dd547647d88ae197"
+    "source": "releases/cartera-carga-ordinaria-20261203/candidate/creditos-cartera.html",
+    "sha256": "f5a2ee3f0ae5f6dca264fde20066b65f865747af0a43888d8e19fe25df8647f9"
   },
   "creditek/erp/cartera-presentacion.css": {
     "source": "releases/cartera-access-20261126/candidate/cartera-presentacion.css",
     "sha256": "35cd1c9bdf794c171d4a685177ba44def248d1b54c0020891c23652e8d5591e6"
   },
   "creditek/erp/cobra-evolution-ui.js": {
-    "source": "releases/cartera-krediya-dedicada-20261129/candidate/cobra-evolution-ui.js",
-    "sha256": "a61cd5cc02e84dff4f1b34519e22971d33caeb7bc13498914915b97bfe679e3b"
+    "source": "releases/cartera-carga-ordinaria-20261203/candidate/cobra-evolution-ui.js",
+    "sha256": "62cac7b5e7444ae404ed36f7a4dd5169587fe4cdc5f4c418f66fc1f78fd21641"
   },
   "creditek/erp/cobra-krediya-domain.js": {
     "source": "releases/cartera-access-20261126/candidate/cobra-krediya-domain.js",
@@ -54,5 +54,21 @@
   "creditek/erp/cobra-krediya-panel.js": {
     "source": "releases/cartera-krediya-dedicada-20261129/candidate/cobra-krediya-panel.js",
     "sha256": "b4b4428a4d2e14ab93bbe7f1e7375aa21163b0983b08ccf820573860b9dc546f"
+  },
+  "creditek/erp/krediya-xlsx-bound.js": {
+    "source": "releases/cartera-carga-ordinaria-20261203/candidate/krediya-xlsx-bound.js",
+    "sha256": "6708250806160d461da49aa86fca466ec0e19e56a9ea9be05e2fb4e0a2e800e2"
+  },
+  "creditek/erp/payjoy-cut-domain.js": {
+    "source": "releases/cartera-carga-ordinaria-20261203/candidate/payjoy-cut-domain.js",
+    "sha256": "b7e536b13ed938c4f07552c374cf709d754b20e199052dadd332ea51adb3bdf3"
+  },
+  "creditek/erp/payjoy-cut-worker.js": {
+    "source": "releases/cartera-carga-ordinaria-20261203/candidate/payjoy-cut-worker.js",
+    "sha256": "1c3967687b991e66e828666d64ba330e5e874ec1d5f9303b8a02d9247f3eb794"
+  },
+  "creditek/erp/payjoy-cut-ui.js": {
+    "source": "releases/cartera-carga-ordinaria-20261203/candidate/payjoy-cut-ui.js",
+    "sha256": "fe00a377e3b7435f6387dda6011b1488dfd9c530e8f039a7cb63cf1e6bc875b4"
   }
 }

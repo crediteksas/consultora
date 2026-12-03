@@ -1,0 +1,76 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {PGlite}=require('@electric-sql/pglite');
+const {randomUUID}=require('node:crypto');
+const read=name=>fs.readFileSync(path.resolve(__dirname,name),'utf8');
+const base=read('../../supabase/migrations/20261130013455_cartera_krediya_operaciones_dedicadas.sql');
+const extract=(start,end)=>base.slice(base.indexOf(start),base.indexOf(end,base.indexOf(start)));
+test('sesión ordinaria individual, ambos cortes, reintentos y revocación',async()=>{
+ const db=await PGlite.create();
+ const operator=randomUUID();
+ try {
+ await db.exec(`create schema kora_private;create schema kora_cartera_policy;create schema auth;
+ create role authenticated;create role anon;create role service_role;create role kora_cartera_operator;create role kora_cartera_session;
+ create table public.perfiles(id uuid primary key,activo boolean,manage boolean);
+ create table kora_private.cobra_cobertura_autorizados(user_id uuid);
+ create table public.cobra_krediya_cuts(cohort_month date,cutoff date);
+ create function auth.jwt() returns jsonb language sql as $$ select current_setting('request.jwt.claims')::jsonb $$;
+ create function auth.uid() returns uuid language sql as $$ select (auth.jwt()->>'sub')::uuid $$;
+ create function public.cobra_quality_operator() returns boolean language sql as $$ select manage from public.perfiles where id=auth.uid() $$;
+ create function kora_cartera_policy.cartera_principal_restringido() returns boolean language sql as $$ select false $$;`);
+ await db.exec(extract('create function kora_private.cartera_krediya_independent_trim','-- Dedicated KrediYA candidate'));
+ await db.exec(extract('create table kora_private.cartera_krediya_import_receipt','grant select,insert on kora_private.cartera_krediya_import_receipt'));
+ await db.exec(read('carga-krediya.sql'));
+ await db.exec(read('carga-payjoy.sql'));
+ await db.query('insert into public.perfiles values ($1,true,true)',[operator]);
+ await db.query('insert into kora_private.cobra_cobertura_autorizados values($1)',[operator]);
+ await db.exec('set role authenticated');
+ await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:operator,role:'authenticated'})]);
+ const k={credit:'credito_sintetico',store:'Aliado',created:'2025-09-02',customer:'Cliente ficticio',document:'123',financed_cents:10000,fee_cents:1000,total:10,cycled:2,paid:0,overdue:2,status:'cancelled_approved'};
+ const saveK=async()=> (await db.query("select public.cobra_krediya_independent_save($1,$2,'2025-09-01','2025-11-27','fixture.xlsx',$3) r",[randomUUID(),'a'.repeat(64),JSON.stringify([k])])).rows[0].r;
+ const first=await saveK();assert.equal(first.payments_registered,false);assert.equal((await saveK()).id,first.id);
+ const readK=async()=> (await db.query("select public.cobra_krediya_independent_read('krediya_cut',$1) r",[first.id])).rows[0].r;
+ assert.equal((await readK()).observations[0].active_overdue,0);
+ const p={device:'equipo_a',financeOrder:'orden_a',store:'Aliado',saleDate:'2025-10-01',dueDates:['2025-10-15','2025-10-29','2025-11-12','2025-11-26'],installmentPesos:80000,reportedScheduled:16,reportedMissing:null,sourceRow:2};
+ const saveP=async()=> (await db.query("select public.cartera_payjoy_guardar($1,$2,'2025-12-01',$3,'fixture.xlsx') r",[randomUUID(),'b'.repeat(64),JSON.stringify([p])])).rows[0].r;
+ const saved=await saveP();assert.equal((await saveP()).id,saved.id);
+ const readP=async()=> (await db.query("select public.cartera_payjoy_leer('2025-12-01') r")).rows[0].r;
+ assert.equal((await readP()).observations[0].reported_missing,null);
+ if(process.env.CARTERA_KREDIYA_XLSX && process.env.CARTERA_PAYJOY_XLSX) {
+  const F=require('../../creditek/erp/krediya-independent-file.js');
+  const X=require('../../creditek/erp/vendor/cobra-krediya/xlsx-0.20.3.full.min.js');
+  const D=require('../../creditek/erp/payjoy-cut-domain.js');
+  const kFile=process.env.CARTERA_KREDIYA_XLSX;
+  const prep=await F.prepare({bytes:fs.readFileSync(kFile),name:path.basename(kFile),cohort:'2026-09',cutoff:'2026-11-27',requestId:randomUUID()});
+  const rpc=(name,args)=>db.query('select public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') r',args).then(res=>res.rows[0].r);
+  const args=[prep.p_request,prep.p_hash,prep.p_cohort,prep.p_cutoff,prep.p_source_name,JSON.stringify(prep.p_rows)];
+  const cut=await rpc('cobra_krediya_independent_save',args);
+  assert.equal((await rpc('cobra_krediya_independent_save',args)).duplicate,true);
+  const all=[];
+  let after=null;
+  do {
+   const page=await rpc('cobra_krediya_independent_read',['krediya_cut',cut.id,after,100]);
+   all.push(...page.observations);
+   after=page.next_after;
+  } while(after);
+  assert.equal(all.filter(r=>r.status==='signed_approved').length,99);
+  assert.equal(all.filter(r=>r.status==='cancelled_approved' && r.active_overdue===0).length,2);
+  const payjoyFile=process.env.CARTERA_PAYJOY_XLSX;
+  const bytes=fs.readFileSync(payjoyFile),book=X.read(bytes,{type:'buffer'});
+  const items=D.inspect(D.rowsFromWorksheet(book.Sheets[book.SheetNames[0]],X),'2026-12-01').items;
+  const rows=items.map(({origin,arrearsState,paymentState,...row})=>({...row,store:origin}));
+  const payArgs=[randomUUID(),require('node:crypto').createHash('sha256').update(bytes).digest('hex'),'2026-12-01',JSON.stringify(rows),path.basename(payjoyFile)];
+  await rpc('cartera_payjoy_guardar',payArgs);
+  assert.equal((await rpc('cartera_payjoy_guardar',payArgs)).duplicate,true);
+  const result=await rpc('cartera_payjoy_leer',['2026-12-01',0,100]);
+  assert.equal(result.observations.length,56);
+  assert.equal(result.observations.filter(r=>r.reported_missing===null).length,7);
+  assert.equal(new Set(result.observations.map(r=>r.store_as_reported)).size,15);
+  console.log('Prueba local de lectura posterior: 99 firmados, 2 anulados, 56 PayJoy, 15 orígenes, 7 conteos sin informar.');
+ }
+ await db.exec('reset role;update public.perfiles set manage=false;set role authenticated');
+ for(const op of [saveK,saveP,readK,readP]) await assert.rejects(op,e=>e.code==='42501');
+ } finally {await db.close();}
+});

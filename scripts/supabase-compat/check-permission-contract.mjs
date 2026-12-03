@@ -16,6 +16,22 @@ const columnShape = object => (object.columns || []).map(({name,type,identity,ge
 const stable = value => JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
   ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
 
+// The import role may only operate on the private cut storage of KORA.
+const cutRolePrivileges = new Map([
+  ['cartera_krediya_independent_cut',['SELECT','INSERT']],
+  ['cartera_krediya_independent_row',['SELECT','INSERT']],
+  ['cartera_krediya_import_receipt',['SELECT','INSERT']],
+  ['payjoy_independent_cut',['SELECT','INSERT']],
+  ...['cartera_cortes_legacy','cartera_importador_actual','cartera_existe_corte_anterior','cartera_krediya_independent_trim',
+      'cartera_krediya_independent_save','cartera_krediya_independent_read','payjoy_independent_save']
+    .map(name=>[name,['EXECUTE']])
+]);
+function validGrant(project, object, grant) {
+  if (grant.grantee !== 'kora_cortes_importador') return apiRoles.has(grant.grantee);
+  return project==='kora' && object.schema==='kora_private' && !grant.grantable &&
+    cutRolePrivileges.get(object.name)?.includes(grant.privilege)===true;
+}
+
 export function checkPermissionContract({ before, after, contract, created }) {
   const errors = [];
   if (contract.schema_version !== 1 || !['kora', 'aura', 'fixture'].includes(contract.project) || !Array.isArray(contract.objects)) {
@@ -68,7 +84,7 @@ export function checkPermissionContract({ before, after, contract, created }) {
     if (actual.kind === 'function' && stable(sort(actual.config || [])) !== stable(sort(entry.config || []))) errors.push(`${key}: function configuration differs`);
     if (['v','m','function'].includes(actual.kind) && (!entry.definition_md5 || entry.definition_md5 !== actual.definition_md5)) errors.push(`${key}: reviewed definition fingerprint differs`);
     if (actual.kind === 'function' && previous.get(key)?.security_definer === false && actual.security_definer === true) errors.push(`${key}: invoker-to-definer conversion is not a compatibility fix`);
-    if (entry.grants.some(g => !apiRoles.has(g.grantee) || /^(?:ALL|ALL PRIVILEGES)$/i.test(g.privilege))) errors.push(`${key}: explicit supported roles and finite privileges are required`);
+    if (entry.grants.some(g => !validGrant(contract.project,entry,g) || /^(?:ALL|ALL PRIVILEGES)$/i.test(g.privilege))) errors.push(`${key}: explicit supported roles and finite privileges are required`);
     if (stable(grants(actual)) !== stable(grants(entry))) errors.push(`${key}: actual API grants differ from minimum/maximum contract`);
     if (stable(columns(actual)) !== stable(entry.column_acls || {})) errors.push(`${key}: column ACL differs`);
   }

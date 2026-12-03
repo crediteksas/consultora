@@ -104,8 +104,8 @@
       "sha256": "e01291172b92895e82fc6ee00582d6ed05cc836831df6e2ef4f791c35150057d"
     },
     {
-      "path": "tests/fixtures/supabase-compat/cartera-krediya-dedicated/release.json",
-      "sha256": "9aebe5ecd644640b630a487e75b27d1ae732305c3b2641f65b53cde03f70e753"
+      "path": "tests/fixtures/supabase-compat/cartera-cortes-ordinarios/release.json",
+      "sha256": "51cd171b4046a61fd750ecf477fc1e77eb54099ccbfa80737b5694f6a42e12e7"
     }
   ],
   "upgrade": {

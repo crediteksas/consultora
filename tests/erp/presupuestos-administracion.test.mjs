@@ -35,15 +35,16 @@ test('B2B: valida metas separadas de celulares y accesorios',()=>{
   assert.equal(b2b.validar({...base,celulares:0,accesorios:350}).p_meta_accesorios,350);
   assert.equal(b2b.mesActual(new Date('2026-11-01T03:00:00Z')),'2026-10');
 });
-test('B2B: compara remisiones sin confundir tabletas ni accesorios mal categorizados',()=>{
+test('B2B: agrupa tabletas con celulares y conserva accesorios de tabletas',()=>{
   const filas=[
     {margen_id:'1',categoria:'CELULAR',producto_nombre:'MOTO G06',cantidad:24,facturado:'12000000'},
     {margen_id:'2',categoria:'CELULAR',producto_nombre:'GALAXY TAB A11',cantidad:14,facturado:7000000},
     {margen_id:'3',categoria:'CELULAR',producto_nombre:'CARG CH 802 V8',cantidad:8,facturado:80000},
     {margen_id:'4',categoria:'ACC_CELULAR',producto_nombre:'CABLE',cantidad:30,facturado:60000},
     {margen_id:'5',categoria:'',producto_nombre:'Producto pendiente',cantidad:2,facturado:50000},
+    {margen_id:'6',categoria:'CELULAR',producto_nombre:'FUNDA TABLET',cantidad:3,facturado:30000},
   ];
-  assert.deepEqual({...b2b.compararVentas(filas)},{celulares:24,accesorios:38,otros:16,valorCelulares:12000000,valorAccesorios:140000,valorOtros:7050000});
+  assert.deepEqual({...b2b.compararVentas(filas)},{celulares:38,accesorios:41,otros:2,valorCelulares:19000000,valorAccesorios:170000,valorOtros:50000});
   assert.throws(()=>b2b.compararVentas([...filas,filas[0]]));
   assert.throws(()=>b2b.compararVentas([{margen_id:'6',cantidad:-1}]));
   assert.throws(()=>b2b.compararVentas([{margen_id:'6',cantidad:1,facturado:null}]));

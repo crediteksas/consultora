@@ -18,10 +18,11 @@
       const valor=Number(fila.facturado);
       const nombre=String(fila.producto_nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
       const categoria=String(fila.categoria||'').toUpperCase();
-      const otro=/\b(TABLET|TABLE|TAB|IPAD)\b/.test(nombre);
+      const tableta=/\b(TABLET|TABLE|TAB|IPAD)\b/.test(nombre);
       const accesorio=/\b(CARG|CARGADOR|PENCIL|STYLUS|AUDIFONO|CABLE|VIDRIO|PROTECTOR|FUNDA|ESTUCHE)\b/.test(nombre);
-      if(otro) {resumen.otros+=cantidad;resumen.valorOtros+=valor;}
-      else if(accesorios.has(categoria)||accesorio) {resumen.accesorios+=cantidad;resumen.valorAccesorios+=valor;}
+      if(accesorio) {resumen.accesorios+=cantidad;resumen.valorAccesorios+=valor;}
+      else if(tableta) {resumen.celulares+=cantidad;resumen.valorCelulares+=valor;}
+      else if(accesorios.has(categoria)) {resumen.accesorios+=cantidad;resumen.valorAccesorios+=valor;}
       else if(categoria==='CELULAR' && nombre) {resumen.celulares+=cantidad;resumen.valorCelulares+=valor;}
       else {resumen.otros+=cantidad;resumen.valorOtros+=valor;}
     }
@@ -62,10 +63,10 @@
       <div class="card"><h2>Programación mensual</h2><p class="sub">Metas propias de B2B. No se suman ni reemplazan los presupuestos de Retail o Aliados. Programar una meta no registra ingresos, gastos ni movimientos de dinero.</p>
       <div class="form-inline"><label class="campo">Mes a programar<input id="b2bMes" type="month" required></label>
       <button type="button" id="b2bActualizar" class="btn-secundario">Actualizar</button></div>
-      <p id="b2bEstado" role="status" aria-live="polite">Consultando…</p><div id="b2bResumen" class="resultado"></div><section><h2>Avance de ventas</h2><p class="sub">Unidades y valor de las remisiones B2B del mes. Los productos distintos de celulares o accesorios se muestran por separado.</p><div id="b2bAvance" role="status">Consultando ventas…</div></section>
+      <p id="b2bEstado" role="status" aria-live="polite">Consultando…</p><div id="b2bResumen" class="resultado"></div><section><h2>Avance de ventas</h2><p class="sub">Unidades y valor de las remisiones B2B del mes. Celulares y tabletas comparten una meta; los demás productos se muestran por separado.</p><div id="b2bAvance" role="status">Consultando ventas…</div></section>
       <form id="b2bForm"><fieldset id="b2bCampos" style="border:0;padding:0" disabled>
       <div class="form-inline"><label class="campo">Meta de ventas (COP)<input id="b2bVentas" type="number" min="0" max="999999999999999" step="1" required></label>
-      <label class="campo">Meta de celulares (unidades)<input id="b2bCelulares" type="number" min="0" max="2147483647" step="1"></label>
+      <label class="campo">Meta de celulares y tabletas (unidades)<input id="b2bCelulares" type="number" min="0" max="2147483647" step="1"></label>
       <label class="campo">Meta de accesorios (unidades)<input id="b2bAccesorios" type="number" min="0" max="2147483647" step="1"></label></div>
       <p class="sub">Cada meta es opcional. Las metas anteriores de unidades totales se conservan sin repartir. La utilidad neta se consulta en el Dashboard B2B.</p>
       <label class="campo">Notas de la programación<textarea id="b2bNotas" maxlength="1000"></textarea></label>
@@ -77,7 +78,7 @@
     container.koraReportData=()=>{
       if(!disponible||busy)throw Error('Espera a que termine la consulta del presupuesto B2B.');
       if(!actual)throw Error('No hay presupuesto B2B guardado para este mes.');
-      return {filters:[['Negocio','B2B'],['Mes del presupuesto',mesConsultado],['Versión','Presupuesto guardado · revisión '+actual.revision]],tables:[{heading:'Presupuesto mensual B2B',kind:'summary',headers:['Indicador','Meta mensual'],rows:[['Ventas COP',money(actual.meta_ventas)],['Celulares',actual.meta_celulares??'Sin programar'],['Accesorios',actual.meta_accesorios??'Sin programar'],['Unidades históricas sin distribuir',actual.meta_unidades??'Sin programar']]}]};
+      return {filters:[['Negocio','B2B'],['Mes del presupuesto',mesConsultado],['Versión','Presupuesto guardado · revisión '+actual.revision]],tables:[{heading:'Presupuesto mensual B2B',kind:'summary',headers:['Indicador','Meta mensual'],rows:[['Ventas COP',money(actual.meta_ventas)],['Celulares y tabletas',actual.meta_celulares??'Sin programar'],['Accesorios',actual.meta_accesorios??'Sin programar'],['Unidades históricas sin distribuir',actual.meta_unidades??'Sin programar']]}]};
     };
     const estado=(mensaje,error=false)=>{$('b2bEstado').textContent=mensaje;$('b2bEstado').className=error?'error':'';};
     function controles() {
@@ -89,13 +90,13 @@
       $('b2bVentas').value=data?.meta_ventas??'';
       $('b2bCelulares').value=data?.meta_celulares??'';$('b2bAccesorios').value=data?.meta_accesorios??'';$('b2bNotas').value=data?.notas??'';
       $('b2bResumen').innerHTML=data?`<p>Ventas<strong>${esc(money(data.meta_ventas))}</strong></p>
-        <p>Celulares<strong>${data.meta_celulares==null?'Sin programar':esc(data.meta_celulares)}</strong></p>
+        <p>Celulares y tabletas<strong>${data.meta_celulares==null?'Sin programar':esc(data.meta_celulares)}</strong></p>
         <p>Accesorios<strong>${data.meta_accesorios==null?'Sin programar':esc(data.meta_accesorios)}</strong></p>${data.meta_unidades==null?'':`<p>Meta anterior sin distribuir<strong>${esc(data.meta_unidades)}</strong></p>`}`:'';
     }
     function pintarAvance() {
       if(!ventasReales){$('b2bAvance').textContent='No se pudieron consultar las remisiones. Actualiza para intentar de nuevo.';return;}
       const texto=(nombre,cantidad,valor,meta)=>`${nombre}: ${cantidad.toLocaleString('es-CO')} unidades · ${money(valor)} · meta ${meta==null?'sin programar':Number(meta).toLocaleString('es-CO')}${meta>0?` · ${(cantidad/meta*100).toLocaleString('es-CO',{maximumFractionDigits:1})}%`:''}`;
-      $('b2bAvance').innerHTML=[texto('Celulares',ventasReales.celulares,ventasReales.valorCelulares,actual?.meta_celulares),texto('Accesorios',ventasReales.accesorios,ventasReales.valorAccesorios,actual?.meta_accesorios),`Otros productos o sin clasificar: ${ventasReales.otros.toLocaleString('es-CO')} unidades · ${money(ventasReales.valorOtros)}`].map(linea=>`<p>${esc(linea)}</p>`).join('');
+      $('b2bAvance').innerHTML=[texto('Celulares y tabletas',ventasReales.celulares,ventasReales.valorCelulares,actual?.meta_celulares),texto('Accesorios',ventasReales.accesorios,ventasReales.valorAccesorios,actual?.meta_accesorios),`Otros productos o sin clasificar: ${ventasReales.otros.toLocaleString('es-CO')} unidades · ${money(ventasReales.valorOtros)}`].map(linea=>`<p>${esc(linea)}</p>`).join('');
     }
     async function cargar() {
       const mes=$('b2bMes').value,turno=++secuencia;

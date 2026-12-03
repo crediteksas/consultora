@@ -13,6 +13,17 @@ function editor(data) {
  vm.runInNewContext(fn+';this.open=openPriceEditor;',context);
  return {context,$,calls};
 }
+test('refrescar el lote conserva filtros y posición sin desplazar al inicio',async()=>{
+ const nodes=new Map(),scrolls=[];
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},style:{},classList:{add(){},remove(){}},setAttribute(){},scrollIntoView(){assert.fail('No debe saltar al inicio')},focus(){assert.fail('No debe mover el foco')},parentElement:{classList:{add(){},remove(){}}}});return nodes.get(id);};
+ const view={page:1,search:'samsung',store:'T1',priceFilter:'missing',focusOperationId:null};
+ const old={id:'batch',plataforma:'krediya',krediyaOperationsView:view},fresh={id:'batch',plataforma:'krediya',liquidation_operations:[]};
+ const q={select(){return this},eq(){return this},then(resolve){resolve({data:[],error:null})}};
+ const context={$,window:{scrollY:1300,scrollTo:o=>scrolls.push(o.top)},selected:old,batches:[fresh],activeTab:'operations',sb:{from:()=>q},document:{getElementById:()=>null},platformName:String,UX:{fechaCorta:String},renderMetrics(){},loadReversalSummary:async()=>{},updateActions(){},loadTab:async()=>{},Commerce:{pending:()=>[]},awaitingCalculation:()=>false,renderKrediyaFlow:async()=>{}};
+ const fn=app.slice(app.indexOf('  async function openDetail('),app.indexOf('  async function openInstructionOperation('));
+ vm.runInNewContext(fn+';this.open=openDetail;',context);await context.open('batch',{preservePosition:true});
+ assert.equal(context.selected.krediyaOperationsView,view);assert.deepEqual(scrolls,[1300]);
+});
 const base={referencia:'Equipo 128GB',pvp_guardado:100,pvp_recibido:98,pagamos_guardado:75,pagamos_recibido:null,bonos:20};
 test('aceptar PVP 98 conserva Pagamos 75 y muestra caída de utilidad bruta de 2',async()=>{
  const e=editor(base);await e.context.open('credit');
@@ -95,12 +106,12 @@ test('novedades no usan pastillas rosadas para explicaciones largas',()=>{
 
 test('corregir una venta habilita ambos importes, conserva la corrección previa y admite nota opcional',async()=>{
  const current={...base,pvp_aplicado:1050000,pagamos_aplicado:750000,pvp_guardado:1000000,pvp_recibido:900000,pagamos_guardado:700000,inicial:100000,correccion_venta:{ambito:'venta_v1',precio_venta:1050000,pagamos:750000,motivo:'Revisión ficticia anterior'}};
- const e=editor(current);let destination;e.context.loadTab=async(...args)=>{destination=args};await e.context.open('fixture-credit',{operationOnly:true});
+ const e=editor(current);let destination,detail;e.context.loadTab=async(...args)=>{destination=args};e.context.openDetail=async(...args)=>{detail=args};await e.context.open('fixture-credit',{operationOnly:true});
  assert.match(e.$('priceEditorContent').innerHTML,/type="hidden" id="priceDecision" value="editar_operacion"/);assert.doesNotMatch(e.$('priceEditorContent').innerHTML,/Aplicar a ventas desde/);
  assert.match(e.$('priceEditorContent').innerHTML,/min="1" step="1"/);assert.equal(e.$('decisionPvp').value,1050000);assert.equal(e.$('decisionPagamos').value,750000);assert.equal(e.$('decisionPvp').disabled,false);assert.equal(e.$('savePriceDecision').disabled,false);
  e.$('priceReason').value='Corrección confirmada de esta venta';e.$('priceReason').oninput();assert.equal(e.$('savePriceDecision').disabled,false);assert.match(e.$('priceImpact').textContent,/Margen parcial antes de gasto financiero/);assert.doesNotMatch(e.$('priceImpact').textContent,/Utilidad neta estimada/);
  e.$('decisionPvp').value=1050000.5;e.$('decisionPvp').oninput();assert.equal(e.$('savePriceDecision').disabled,true);e.$('decisionPvp').value=1050000;e.$('decisionPvp').oninput();
- await e.$('priceDecisionForm').onsubmit({preventDefault(){}});assert.equal(e.calls.length,2);assert.equal(e.calls[1].name,'aliados_resolver_precio_krediya');assert.equal(e.calls[1].args.p_operation_id,'fixture-credit');assert.equal(e.calls[1].args.p_decision,'editar_operacion');assert.deepEqual(destination,['operations','fixture-credit']);assert.ok(!e.calls.some(c=>/guardar_tarifa|calcular|pagar/.test(c.name)));
+ await e.$('priceDecisionForm').onsubmit({preventDefault(){}});assert.equal(e.calls.length,2);assert.equal(e.calls[1].name,'aliados_resolver_precio_krediya');assert.equal(e.calls[1].args.p_operation_id,'fixture-credit');assert.equal(e.calls[1].args.p_decision,'editar_operacion');assert.equal(destination,undefined);assert.equal(detail[0],'batch');assert.equal(detail[1].preservePosition,true);assert.ok(!e.calls.some(c=>/guardar_tarifa|calcular|pagar/.test(c.name)));
 });
 
 test('un fallo de conexión mantiene el formulario y pide comprobar la venta antes de reintentar',async()=>{

@@ -513,18 +513,24 @@
     panel.innerHTML=`<h2>Ajustes por anulaciones</h2><p>El resumen original se conserva para auditoría. Los ajustes se contabilizan en su fecha de corte y los cruces se autorizan en Tesorería.</p>${records.map(r=>`<article><strong>Crédito ${esc(r.snapshot.original.external_id)} · ${esc(r.fecha)}</strong>${r.tipo==='sin_desembolso'?'<p>Entrada y salida en cero, sin pagos ni bonos.</p>':`<p>Menos pago al aliado: ${money(r.snapshot.calculo.pago_aliado)} · menos bonos: ${money(r.snapshot.calculo.total_bonos)} · menos utilidad: ${money(r.snapshot.calculo.utilidad_creditek)} · menos provisión: ${money(r.snapshot.calculo.policy_snapshot.provision)}</p>`}</article>`).join('')}<a class="btn secondary" href="aliados-tesoreria.html">Ver cruces y saldos por cobrar en Tesorería</a>`;
   }
 
-  async function openDetail(id) {
+  async function openDetail(id, {preservePosition = false} = {}) {
+    const previousSelected = selected;
+    const previousScroll = preservePosition ? window.scrollY : 0;
     selectedAddiId=null;
     $('addiFollowup').classList.add('hidden');
     krediyaMissingPayees = 0;
     selected = batches.find((batch) => batch.id === id) || selected;
+    if (previousSelected?.id === id && previousSelected !== selected && previousSelected.krediyaOperationsView)
+      selected.krediyaOperationsView = previousSelected.krediyaOperationsView;
     $('detail').dataset.platform=selected.plataforma;
     // Abrir el detalle es solo lectura. El cálculo explícito genera el seguimiento.
     $('detail').classList.remove('hidden');
     $('detail').style.scrollMarginTop = '100px';
     $('detail').setAttribute('tabindex', '-1');
-    $('detail').scrollIntoView({ behavior: 'instant', block: 'start' });
-    $('detail').focus({ preventScroll: true });
+    if (!preservePosition) {
+      $('detail').scrollIntoView({ behavior: 'instant', block: 'start' });
+      $('detail').focus({ preventScroll: true });
+    }
     $('workflowError').classList.add('hidden');
     $('workflowError').textContent = '';
     $('detailTitle').textContent = `${platformName(selected.plataforma)} · ${UX.fechaCorta(selected.fecha_corte)}`;
@@ -576,6 +582,7 @@
       if ($('openFollowupReport')) $('openFollowupReport').onclick = () => loadTab(selected.plataforma === 'krediya' ? 'differences' : 'incidents');
     }
     await renderKrediyaFlow(id);
+    if(selected?.id!==id)return;
     if(selected?.approved_at){
       $('workflowError').innerHTML=`Liquidación aprobada. <a class="btn secondary" href="aliados-tesoreria.html?vista=pagos&amp;lote=${encodeURIComponent(id)}">Gestionar en Tesorería</a>`;
       $('workflowError').classList.remove('hidden');
@@ -586,6 +593,7 @@
         const button=document.createElement('button');button.className='btn secondary';button.textContent='Asignar ejecutivos';button.onclick=()=>askExecutives(id);$('workflowError').appendChild(button);
       }
     }
+    if (preservePosition) window.scrollTo({top:previousScroll,behavior:'instant'});
   }
 
   async function openInstructionOperation(operationId, liquidationId) {
@@ -730,11 +738,15 @@
     const metric = (label, value, missing) => `<div><dt>${label}</dt><dd>${amount(value, missing)}</dd></div>`;
     document.querySelector('#detail > .table-wrap')?.classList.add('operations-cards');
     $('detailHead').innerHTML = '';
-    let page=0,search='',store='',priceFilter='';
+    const view=selected.krediyaOperationsView ||= {page:0,search:'',store:'',priceFilter:'',focusOperationId:null};
+    if (focusOperationId) { view.focusOperationId=focusOperationId; view.page=0; view.search=''; view.store=''; view.priceFilter=''; }
+    let {page,search,store,priceFilter}=view;
+    focusOperationId=focusOperationId || view.focusOperationId;
     const stores=[...new Map(rows.map(r=>[r.origen_codigo,r.establishment_name])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'es'));
     $('operationControls').classList.remove('hidden');$('operationPaging').classList.remove('hidden');
     function render() {
     const filtered=Review.filterOperations(rows,{search,store}).filter(r=>!focusOperationId||r.id===focusOperationId).filter(r=>{const c=contextById.get(r.id)||{};return !priceFilter||(priceFilter==='missing'?(c.correccion_venta?.ambito==='venta_v1'?(c.pvp_aplicado==null||c.pagamos_aplicado==null):(c.pvp_guardado==null||c.pagamos_guardado==null)):c.correccion_venta?.ambito!=='venta_v1'&&c.diferencia_pvp!=null&&Number.isFinite(Number(c.diferencia_pvp))&&Number(c.diferencia_pvp)!==0);}),pages=Math.max(1,Math.ceil(filtered.length/8));page=Math.min(page,pages-1);
+    Object.assign(view,{page,search,store,priceFilter,focusOperationId});
     $('operationControls').innerHTML=`<label>Buscar referencia, cliente o IMEI<input class="control" id="operationSearch" value="${esc(search)}"></label><label>Tienda<select class="control" id="operationStore"><option value="">Todas las tiendas del lote</option>${stores.map(([code,name])=>`<option value="${esc(code)}" ${store===code?'selected':''}>${esc(name)}</option>`).join('')}</select></label><span>${filtered.length} de ${rows.length} operaciones${focusOperationId?' · Operación vinculada a la consulta':''}</span>${focusOperationId?'<button class="btn secondary" id="allOperations">Ver todo el lote</button>':''}`;
     $('operationControls').innerHTML+=`<label>Precios<select class="control" id="operationPriceFilter"><option value="">Todos</option><option value="missing">Falta PVP o PAGAMOS</option><option value="difference">Diferencia con PVP KORA</option></select></label>`;
     $('operationPriceFilter').value=priceFilter;$('operationPriceFilter').onchange=e=>{priceFilter=e.target.value;page=0;render();};
@@ -1074,7 +1086,10 @@
         if (saveError) { saving = false; $('priceSaveError').textContent = saveError.message; refresh(); return; }
       } catch (_) { saving = false; $('priceSaveError').textContent = 'No se pudo confirmar el guardado. Reabre esta venta para comprobar sus valores antes de intentarlo de nuevo.'; refresh(); return; }
       modal.classList.remove('show');
-      await loadBatches(); await openDetail(batchId); await loadTab(operationOnly ? 'operations' : 'incidents',operationId);
+      await loadBatches();
+      if (selected?.id !== batchId) return;
+      if (operationOnly) await openDetail(batchId,{preservePosition:true});
+      else { await openDetail(batchId); await loadTab('incidents',operationId); }
     };
     if(operationOnly){$('priceDecision').value='editar_operacion';$('priceDecision').onchange();$('decisionPvp').focus();}else $('priceDecision').focus();
   }

@@ -53,8 +53,23 @@ function operations(rows, contexts = [], incidents = [], selected = {}) {
   const identitySource = app.slice(app.indexOf('  function executiveIdentity('), app.indexOf('  function renderStandardOperations('));
   vm.runInNewContext(`${identitySource}\n${renderSource};this.render = renderKrediyaOperations;`, context);
   context.render(rows, contexts, incidents);
-  return { $, classes, calls, html: $('detailBody').innerHTML, buttons: (selector) => document.querySelectorAll(selector) };
+  return { $, classes, calls, context, html: $('detailBody').innerHTML, buttons: (selector) => document.querySelectorAll(selector) };
 }
+
+test('al volver a dibujar el mismo lote conserva página y filtros para continuar trabajando',()=>{
+  const rows=Array.from({length:18},(_,i)=>({id:'op-'+i,referencia:'Equipo '+i,establishment_name:'Tienda A',origen_codigo:'T1',tipo_establecimiento:'propia',reconocida:true,liquidation_calculations:[]}));
+  const ui=operations(rows,[],[],{plataforma:'krediya'});
+  ui.$('operationStore').onchange({target:{value:'T1'}});
+  ui.$('operationsNext').onclick();
+  assert.equal(ui.context.selected.krediyaOperationsView.page,1);
+  ui.context.render(rows,[],[]);
+  assert.equal(ui.context.selected.krediyaOperationsView.page,1);
+  assert.equal(ui.context.selected.krediyaOperationsView.store,'T1');
+  assert.match(ui.$('operationPaging').innerHTML,/Página 2 de 3/);
+  assert.match(ui.$('detailBody').innerHTML,/Equipo 8/);
+  assert.match(ui.$('detailBody').innerHTML,/Equipo 15/);
+  assert.doesNotMatch(ui.$('detailBody').innerHTML,/Equipo 16/);
+});
 
 function metricHtml(html, label) {
   const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

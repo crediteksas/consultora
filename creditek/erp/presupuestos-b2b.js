@@ -40,7 +40,7 @@
     }
     return compararVentas(filas);
   }
-  function validar({mes,ventas,celulares,accesorios,ventasCelulares,ventasAccesorios,notas,revision}) {
+  function validar({mes,celulares,accesorios,ventasCelulares,ventasAccesorios,notas,revision}) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw Error('Selecciona un mes válido.');
     function entero(value, nombre, min, max) {
       if (String(value ?? '').trim()==='' || !Number.isSafeInteger(Number(value)) || Number(value)<min || Number(value)>max)
@@ -48,11 +48,15 @@
       return Number(value);
     }
     if (String(notas ?? '').length>1000) throw Error('La nota no debe superar 1.000 caracteres.');
-    return {p_mes:`${mes}-01`,p_meta_ventas:entero(ventas,'Ventas',0,999999999999999),
-      p_meta_celulares:String(celulares ?? '').trim()===''?null:entero(celulares,'Celulares',0,2147483647),
-      p_meta_accesorios:String(accesorios ?? '').trim()===''?null:entero(accesorios,'Accesorios',0,2147483647),
-      p_meta_ventas_celulares:String(ventasCelulares ?? '').trim()===''?null:entero(ventasCelulares,'Ventas de celulares y tabletas',0,999999999999999),
-      p_meta_ventas_accesorios:String(ventasAccesorios ?? '').trim()===''?null:entero(ventasAccesorios,'Ventas de accesorios',0,999999999999999),
+    const pesosCelulares=entero(ventasCelulares,'Meta en pesos de celulares y tabletas',0,999999999999999);
+    const pesosAccesorios=entero(ventasAccesorios,'Meta en pesos de accesorios',0,999999999999999);
+    const total=pesosCelulares+pesosAccesorios;
+    if(!Number.isSafeInteger(total)||total>999999999999999)throw Error('La suma de las metas en pesos supera el máximo permitido.');
+    return {p_mes:`${mes}-01`,p_meta_ventas:total,
+      p_meta_celulares:entero(celulares,'Meta en unidades de celulares y tabletas',0,2147483647),
+      p_meta_accesorios:entero(accesorios,'Meta en unidades de accesorios',0,2147483647),
+      p_meta_ventas_celulares:pesosCelulares,
+      p_meta_ventas_accesorios:pesosAccesorios,
       p_notas:String(notas ?? '').trim(),p_revision:entero(revision,'Revisión',0,2147483646)};
   }
   async function montar(container, {sb,perfil}) {
@@ -67,12 +71,14 @@
       <button type="button" id="b2bActualizar" class="btn-secundario">Actualizar</button></div>
       <p id="b2bEstado" role="status" aria-live="polite">Consultando…</p><div id="b2bResumen" class="resultado"></div><section><h2>Avance de ventas</h2><p class="sub">Unidades y valor de las remisiones B2B del mes. Celulares y tabletas comparten una meta; los demás productos se muestran por separado.</p><div id="b2bAvance" role="status">Consultando ventas…</div></section>
       <form id="b2bForm"><fieldset id="b2bCampos" style="border:0;padding:0" disabled>
-      <div class="form-inline"><label class="campo">Meta de ventas (COP)<input id="b2bVentas" type="number" min="0" max="999999999999999" step="1" required></label>
-      <label class="campo">Meta de celulares y tabletas (unidades)<input id="b2bCelulares" type="number" min="0" max="2147483647" step="1"></label>
-      <label class="campo">Meta de accesorios (unidades)<input id="b2bAccesorios" type="number" min="0" max="2147483647" step="1"></label></div>
-      <div class="form-inline"><label class="campo">Meta de celulares y tabletas (COP)<input id="b2bVentasCelulares" type="number" min="0" max="999999999999999" step="1"></label>
-      <label class="campo">Meta de accesorios (COP)<input id="b2bVentasAccesorios" type="number" min="0" max="999999999999999" step="1"></label></div>
-      <p class="sub">Las metas por categoría son opcionales; la meta general de ventas se programa por separado. Escribe pesos enteros, sin puntos ni comas. Las metas anteriores de unidades totales se conservan sin repartir.</p>
+      <section class="b2b-meta"><h3>Celulares y tabletas</h3><div class="form-inline">
+      <label class="campo">Meta en unidades<input id="b2bCelulares" type="number" min="0" max="2147483647" step="1" required></label>
+      <label class="campo">Meta en pesos (COP)<input id="b2bVentasCelulares" type="number" min="0" max="999999999999999" step="1" required></label></div></section>
+      <section class="b2b-meta"><h3>Accesorios</h3><div class="form-inline">
+      <label class="campo">Meta en unidades<input id="b2bAccesorios" type="number" min="0" max="2147483647" step="1" required></label>
+      <label class="campo">Meta en pesos (COP)<input id="b2bVentasAccesorios" type="number" min="0" max="999999999999999" step="1" required></label></div></section>
+      <p class="b2b-total">Meta total de ventas <strong id="b2bTotal" aria-live="polite">Completa las dos metas en pesos</strong><span id="b2bTotalUnidades" aria-live="polite">Completa las dos metas en unidades</span></p>
+      <p class="sub">El total suma las metas en pesos de ambas categorías. Escribe pesos enteros, sin puntos ni comas. Las metas anteriores sin desglose se conservan hasta que programes ambas categorías.</p>
       <label class="campo">Notas de la programación<textarea id="b2bNotas" maxlength="1000"></textarea></label>
       <button class="btn-primary" type="submit" id="b2bGuardar"${editable?'':' hidden'}>Guardar presupuesto B2B</button>
       </fieldset></form>${editable?'':'<p class="sub">Solo Gerencia puede guardar las metas. Auditoría puede consultarlas.</p>'}</div>`;
@@ -91,12 +97,19 @@
     }
     function pintar(data) {
       actual=data;dirty=false;
-      $('b2bVentas').value=data?.meta_ventas??'';
       $('b2bCelulares').value=data?.meta_celulares??'';$('b2bAccesorios').value=data?.meta_accesorios??'';$('b2bNotas').value=data?.notas??'';
       $('b2bVentasCelulares').value=data?.meta_ventas_celulares??'';$('b2bVentasAccesorios').value=data?.meta_ventas_accesorios??'';
+      pintarTotal();
       $('b2bResumen').innerHTML=data?`<p>Ventas<strong>${esc(money(data.meta_ventas))}</strong></p>
         <p>Celulares y tabletas<strong>${data.meta_celulares==null?'Sin programar':esc(data.meta_celulares)+' unidades'} · ${data.meta_ventas_celulares==null?'sin meta en pesos':esc(money(data.meta_ventas_celulares))}</strong></p>
         <p>Accesorios<strong>${data.meta_accesorios==null?'Sin programar':esc(data.meta_accesorios)+' unidades'} · ${data.meta_ventas_accesorios==null?'sin meta en pesos':esc(money(data.meta_ventas_accesorios))}</strong></p>${data.meta_unidades==null?'':`<p>Meta anterior sin distribuir<strong>${esc(data.meta_unidades)}</strong></p>`}`:'';
+    }
+    function pintarTotal() {
+      const a=$('b2bVentasCelulares').value,b=$('b2bVentasAccesorios').value;
+      const x=Number(a),y=Number(b),n=x+y;
+      $('b2bTotal').textContent=a!==''&&b!==''&&Number.isSafeInteger(x)&&x>=0&&Number.isSafeInteger(y)&&y>=0&&Number.isSafeInteger(n)&&n<=999999999999999?money(n):'Completa las dos metas en pesos';
+      const u=$('b2bCelulares').value,v=$('b2bAccesorios').value,unidades=Number(u)+Number(v);
+      $('b2bTotalUnidades').textContent=u!==''&&v!==''&&Number.isSafeInteger(Number(u))&&Number(u)>=0&&Number(u)<=2147483647&&Number.isSafeInteger(Number(v))&&Number(v)>=0&&Number(v)<=2147483647?`${unidades.toLocaleString('es-CO')} unidades en total`:'Completa las dos metas en unidades';
     }
     function pintarAvance() {
       if(!ventasReales){$('b2bAvance').textContent='No se pudieron consultar las remisiones. Actualiza para intentar de nuevo.';return;}
@@ -118,7 +131,7 @@
         catch(error){if(turno===secuencia)pintarAvance();}
       }catch(error){if(turno===secuencia){estado('No se pudo consultar el presupuesto: '+error.message,true);controles();}}
     }
-    $('b2bForm').addEventListener('input',()=>{dirty=true;});
+    $('b2bForm').addEventListener('input',()=>{dirty=true;pintarTotal();});
     $('b2bMes').addEventListener('change',()=>{
       if(dirty&&!global.confirm('Tienes cambios sin guardar. ¿Descartarlos y cambiar de mes?')){$('b2bMes').value=mesConsultado;return;}
       cargar();
@@ -127,7 +140,7 @@
     $('b2bForm').onsubmit=async event=>{
       event.preventDefault();if(!editable||!disponible||busy)return;
       let payload;
-      try{payload=validar({mes:mesConsultado,ventas:$('b2bVentas').value,
+      try{payload=validar({mes:mesConsultado,
         celulares:$('b2bCelulares').value,accesorios:$('b2bAccesorios').value,ventasCelulares:$('b2bVentasCelulares').value,ventasAccesorios:$('b2bVentasAccesorios').value,notas:$('b2bNotas').value,revision:actual?.revision??0});}
       catch(error){estado(error.message,true);return;}
       const unidades=v=>v==null?'Sin programar':Number(v).toLocaleString('es-CO');

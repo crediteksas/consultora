@@ -12,6 +12,10 @@
 .presupuesto-b2b .form-inline { align-items: end; }
 .presupuesto-b2b .campo { flex: 1 1 210px; min-width: 0; }
 .presupuesto-b2b .campo input, .presupuesto-b2b .campo textarea { border: 1px solid #bdc9d8; background: #fff; }
+.presupuesto-b2b .b2b-meta { margin: 20px 0; padding: 16px; border: 1px solid #dce5f0; border-radius: 12px; }
+.presupuesto-b2b .b2b-meta h3 { margin: 0 0 12px; }
+.presupuesto-b2b .b2b-total { padding: 14px 16px; background: #edf8f9; border-radius: 10px; }
+.presupuesto-b2b .b2b-total strong { display: block; font-size: 20px; margin-top: 4px; }
 .presupuesto-b2b input, .presupuesto-b2b textarea { width: 100%; max-width: 100%; }
 .presupuesto-b2b textarea { min-height: 75px; padding: 10px; border: 1px solid #dce5f0; border-radius: 10px; font: inherit; }
 .presupuesto-b2b .resultado { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; margin: 16px 0; }

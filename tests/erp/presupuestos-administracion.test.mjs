@@ -26,10 +26,10 @@ test('presupuestos: las rutas anteriores conservan formularios y fuentes indepen
   assert.match(shell,/paginaActual\(\) === 'aliados-presupuesto.html' \? 'presupuestos.html'/);
   assert.doesNotMatch(retail+aliados,/<iframe/i);
 });
-test('B2B: valida metas separadas de celulares y accesorios',()=>{
-  const base={mes:'2026-10',ventas:'1000000',celulares:'',accesorios:'',ventasCelulares:'',ventasAccesorios:'',notas:'Meta octubre',revision:0};
-  const p=b2b.validar(base);assert.equal(p.p_meta_ventas,1000000);assert.equal(p.p_meta_celulares,null);assert.equal(p.p_meta_accesorios,null);assert.equal(p.p_meta_utilidad_neta,undefined);
-  for(const patch of [{ventas:''},{ventas:-1},{ventas:'NaN'},{ventas:1.2},{celulares:1.2},{accesorios:-1},{ventasCelulares:'2.5'},{ventasAccesorios:-10},{mes:'2026-13'},{revision:-1}])
+test('B2B: suma metas en pesos y valida unidades por categoría',()=>{
+  const base={mes:'2026-10',celulares:100,accesorios:350,ventasCelulares:700000,ventasAccesorios:300000,notas:'Meta octubre',revision:0};
+  const p=b2b.validar(base);assert.equal(p.p_meta_ventas,1000000);assert.equal(p.p_meta_celulares,100);assert.equal(p.p_meta_accesorios,350);assert.equal(p.p_meta_utilidad_neta,undefined);
+  for(const patch of [{ventasCelulares:''},{ventasAccesorios:'NaN'},{celulares:1.2},{accesorios:-1},{ventasCelulares:'2.5'},{ventasAccesorios:-10},{ventasCelulares:999999999999999},{mes:'2026-13'},{revision:-1}])
     assert.throws(()=>b2b.validar({...base,...patch}));
   assert.equal(b2b.validar({...base,celulares:0,accesorios:350}).p_meta_celulares,0);
   assert.equal(b2b.validar({...base,celulares:0,accesorios:350}).p_meta_accesorios,350);

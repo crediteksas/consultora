@@ -7,21 +7,23 @@
     return `${parts.find(p=>p.type==='year').value}-${parts.find(p=>p.type==='month').value}`;
   }
   function compararVentas(filas) {
-    const resumen={celulares:0,accesorios:0,otros:0}, vistos=new Set();
+    const resumen={celulares:0,accesorios:0,otros:0,valorCelulares:0,valorAccesorios:0,valorOtros:0}, vistos=new Set();
     const accesorios=new Set(['ACC_CELULAR','PARLANTES','PROTECTOR','VARIEDADES','VIDRIOS']);
     for(const fila of filas) {
       if(!fila.margen_id || vistos.has(fila.margen_id)) throw Error('La consulta contiene registros duplicados o sin identificación.');
       vistos.add(fila.margen_id);
       const cantidad=Number(fila.cantidad);
       if(!Number.isSafeInteger(cantidad)||cantidad<0) throw Error('Hay cantidades de remisión inválidas.');
+      if(fila.facturado==null || String(fila.facturado).trim()==='' || !Number.isFinite(Number(fila.facturado))) throw Error('Hay valores de remisión inválidos.');
+      const valor=Number(fila.facturado);
       const nombre=String(fila.producto_nombre||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
       const categoria=String(fila.categoria||'').toUpperCase();
       const otro=/\b(TABLET|TABLE|TAB|IPAD)\b/.test(nombre);
       const accesorio=/\b(CARG|CARGADOR|PENCIL|STYLUS|AUDIFONO|CABLE|VIDRIO|PROTECTOR|FUNDA|ESTUCHE)\b/.test(nombre);
-      if(otro) resumen.otros+=cantidad;
-      else if(accesorios.has(categoria)||accesorio) resumen.accesorios+=cantidad;
-      else if(categoria==='CELULAR' && nombre) resumen.celulares+=cantidad;
-      else resumen.otros+=cantidad;
+      if(otro) {resumen.otros+=cantidad;resumen.valorOtros+=valor;}
+      else if(accesorios.has(categoria)||accesorio) {resumen.accesorios+=cantidad;resumen.valorAccesorios+=valor;}
+      else if(categoria==='CELULAR' && nombre) {resumen.celulares+=cantidad;resumen.valorCelulares+=valor;}
+      else {resumen.otros+=cantidad;resumen.valorOtros+=valor;}
     }
     return resumen;
   }
@@ -60,7 +62,7 @@
       <div class="card"><h2>Programación mensual</h2><p class="sub">Metas propias de B2B. No se suman ni reemplazan los presupuestos de Retail o Aliados. Programar una meta no registra ingresos, gastos ni movimientos de dinero.</p>
       <div class="form-inline"><label class="campo">Mes a programar<input id="b2bMes" type="month" required></label>
       <button type="button" id="b2bActualizar" class="btn-secundario">Actualizar</button></div>
-      <p id="b2bEstado" role="status" aria-live="polite">Consultando…</p><div id="b2bResumen" class="resultado"></div><section><h2>Avance de unidades</h2><p class="sub">Unidades en remisiones B2B del mes. Los productos distintos de celulares o accesorios se muestran por separado.</p><div id="b2bAvance" role="status">Consultando ventas…</div></section>
+      <p id="b2bEstado" role="status" aria-live="polite">Consultando…</p><div id="b2bResumen" class="resultado"></div><section><h2>Avance de ventas</h2><p class="sub">Unidades y valor de las remisiones B2B del mes. Los productos distintos de celulares o accesorios se muestran por separado.</p><div id="b2bAvance" role="status">Consultando ventas…</div></section>
       <form id="b2bForm"><fieldset id="b2bCampos" style="border:0;padding:0" disabled>
       <div class="form-inline"><label class="campo">Meta de ventas (COP)<input id="b2bVentas" type="number" min="0" max="999999999999999" step="1" required></label>
       <label class="campo">Meta de celulares (unidades)<input id="b2bCelulares" type="number" min="0" max="2147483647" step="1"></label>
@@ -92,8 +94,8 @@
     }
     function pintarAvance() {
       if(!ventasReales){$('b2bAvance').textContent='No se pudieron consultar las remisiones. Actualiza para intentar de nuevo.';return;}
-      const texto=(nombre,cantidad,meta)=>`${nombre}: ${cantidad.toLocaleString('es-CO')} vendidas · meta ${meta==null?'sin programar':Number(meta).toLocaleString('es-CO')}${meta>0?` · ${(cantidad/meta*100).toLocaleString('es-CO',{maximumFractionDigits:1})}%`:''}`;
-      $('b2bAvance').innerHTML=[texto('Celulares',ventasReales.celulares,actual?.meta_celulares),texto('Accesorios',ventasReales.accesorios,actual?.meta_accesorios),`${ventasReales.otros.toLocaleString('es-CO')} unidades de otros productos o sin clasificar`].map(linea=>`<p>${esc(linea)}</p>`).join('');
+      const texto=(nombre,cantidad,valor,meta)=>`${nombre}: ${cantidad.toLocaleString('es-CO')} unidades · ${money(valor)} · meta ${meta==null?'sin programar':Number(meta).toLocaleString('es-CO')}${meta>0?` · ${(cantidad/meta*100).toLocaleString('es-CO',{maximumFractionDigits:1})}%`:''}`;
+      $('b2bAvance').innerHTML=[texto('Celulares',ventasReales.celulares,ventasReales.valorCelulares,actual?.meta_celulares),texto('Accesorios',ventasReales.accesorios,ventasReales.valorAccesorios,actual?.meta_accesorios),`Otros productos o sin clasificar: ${ventasReales.otros.toLocaleString('es-CO')} unidades · ${money(ventasReales.valorOtros)}`].map(linea=>`<p>${esc(linea)}</p>`).join('');
     }
     async function cargar() {
       const mes=$('b2bMes').value,turno=++secuencia;

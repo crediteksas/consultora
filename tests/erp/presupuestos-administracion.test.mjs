@@ -37,21 +37,23 @@ test('B2B: valida metas separadas de celulares y accesorios',()=>{
 });
 test('B2B: compara remisiones sin confundir tabletas ni accesorios mal categorizados',()=>{
   const filas=[
-    {margen_id:'1',categoria:'CELULAR',producto_nombre:'MOTO G06',cantidad:24},
-    {margen_id:'2',categoria:'CELULAR',producto_nombre:'GALAXY TAB A11',cantidad:14},
-    {margen_id:'3',categoria:'CELULAR',producto_nombre:'CARG CH 802 V8',cantidad:8},
-    {margen_id:'4',categoria:'ACC_CELULAR',producto_nombre:'CABLE',cantidad:30},
-    {margen_id:'5',categoria:'',producto_nombre:'Producto pendiente',cantidad:2},
+    {margen_id:'1',categoria:'CELULAR',producto_nombre:'MOTO G06',cantidad:24,facturado:'12000000'},
+    {margen_id:'2',categoria:'CELULAR',producto_nombre:'GALAXY TAB A11',cantidad:14,facturado:7000000},
+    {margen_id:'3',categoria:'CELULAR',producto_nombre:'CARG CH 802 V8',cantidad:8,facturado:80000},
+    {margen_id:'4',categoria:'ACC_CELULAR',producto_nombre:'CABLE',cantidad:30,facturado:60000},
+    {margen_id:'5',categoria:'',producto_nombre:'Producto pendiente',cantidad:2,facturado:50000},
   ];
-  assert.deepEqual({...b2b.compararVentas(filas)},{celulares:24,accesorios:38,otros:16});
+  assert.deepEqual({...b2b.compararVentas(filas)},{celulares:24,accesorios:38,otros:16,valorCelulares:12000000,valorAccesorios:140000,valorOtros:7050000});
   assert.throws(()=>b2b.compararVentas([...filas,filas[0]]));
   assert.throws(()=>b2b.compararVentas([{margen_id:'6',cantidad:-1}]));
+  assert.throws(()=>b2b.compararVentas([{margen_id:'6',cantidad:1,facturado:null}]));
 });
 test('B2B: consulta todas las páginas del mes y no interpreta un error como cero',async()=>{
-  const calls=[];const rows=Array.from({length:501},(_,i)=>({margen_id:String(i),categoria:'CELULAR',producto_nombre:'MOTO G06',cantidad:1}));
+  const calls=[];const rows=Array.from({length:501},(_,i)=>({margen_id:String(i),categoria:'CELULAR',producto_nombre:'MOTO G06',cantidad:1,facturado:100}));
   const sb={rpc:(name,args)=>({order:()=>({range:async(a,b)=>{calls.push({name,args,a,b});return {data:rows.slice(a,b+1),error:null};}})})};
   assert.equal((await b2b.cargarVentas(sb,'2026-11')).celulares,501);
-  assert.equal(calls.length,2);assert.equal(calls[0].args.p_hasta,'2026-11-30');
+  assert.equal((await b2b.cargarVentas(sb,'2026-11')).valorCelulares,50100);
+  assert.equal(calls.length,4);assert.equal(calls[0].args.p_hasta,'2026-11-30');
   const broken={rpc:()=>({order:()=>({range:async()=>({error:{message:'error'},data:null})})})};
   await assert.rejects(()=>b2b.cargarVentas(broken,'2026-11'));
 });

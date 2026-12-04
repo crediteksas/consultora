@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Isolated fictional upgrade and rebuild for immutable supplier documentary archive.",
+  "migration_sha256": {
+    "supabase/migrations/20261204012359_facturas_recibidas_documentales.sql": "f0faef57611befc5cdb9596cfa036466c9676bdc7e3ffb4924231a9a0fd520c8"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-facturas-recibidas-documentales.test.mjs",
+      "sha256": "cb93781f5d7f1fb9087dcd4310bff4bc364666ede6baad4a6e419fcb26034a72"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/upgrade-before.json",
+      "sha256": "39084f2e074b0ad605049c8a0eb8a84c18e0448dd8380efe4b3235d501340a23"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/upgrade-after.json",
+      "sha256": "64714a3eb6cc0d65aa986e6dd749bcf00589db0d9bd023614314bf24cbecd9d7"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/upgrade-contract.json",
+      "sha256": "9a3bdc86e7cdfcae995c86139da91ef88299e737bff0947ff89e28a1443dc35e"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/upgrade-created.json",
+      "sha256": "41ec444cdef2d8ea9a041a41b3ce2487624ac48ee08b5789841d371a6f15046e"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/rebuild-before.json",
+      "sha256": "60dac0544aad7e3084c362f990229693abd99944c62de45faddb2fad2a53b5d2"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/rebuild-after.json",
+      "sha256": "6587dfaabe6b09fd3e885716a15b18ad08a6670987192b1602e482a4427585c5"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/rebuild-contract.json",
+      "sha256": "7c5da94c88a822fb648f27ce87414a9a9335d24ba26ecebfa1e1a2ceb0ae6b15"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/rebuild-created.json",
+      "sha256": "41ec444cdef2d8ea9a041a41b3ce2487624ac48ee08b5789841d371a6f15046e"
+    }
+  }
+}

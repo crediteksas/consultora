@@ -1,0 +1,7 @@
+[
+  {
+    "schema": "public",
+    "name": "facturas_recibidas_documentales",
+    "kind": "r"
+  }
+]

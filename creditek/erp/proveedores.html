@@ -227,6 +227,17 @@
           Facturas de <span id="facturas-prov-nombre" class="text-blue-700"></span>
         </h2>
         <p class="text-xs text-gray-500 mb-4">Historial de compras registradas y saldo pendiente por documento.</p>
+        <details class="rounded border border-gray-200 p-3 mb-4" id="historico-fiscal">
+          <summary class="font-semibold">Archivo fiscal histórico · sin movimientos</summary>
+          <p class="text-sm mt-2">Guarda la factura recibida y sus originales como evidencia. La compra operativa y sus saldos se mantienen aparte.</p>
+          <form id="form-historico-fiscal" class="flex flex-wrap gap-3 items-end mt-3">
+            <label>PDF original <input id="historico-fiscal-pdf" type="file" accept=".pdf,application/pdf" required></label>
+            <label>XML original <input id="historico-fiscal-xml" type="file" accept=".xml,application/xml,text/xml" required></label>
+            <button type="submit" id="historico-fiscal-guardar" class="rounded border p-2" disabled>Archivar sin mover saldos</button>
+          </form>
+          <p id="historico-fiscal-estado" role="status" class="my-2"></p>
+          <ul id="historico-fiscal-lista" class="grid gap-2"></ul>
+        </details>
         <details class="rounded border border-gray-200 p-3 mb-4">
           <summary class="font-semibold">IVA y retenciones por factura</summary>
           <p class="text-sm text-gray-600 mt-2">Puedes registrar las retenciones de Creditek sin cargar soportes. Los XML o ZIP se usan para consultar los impuestos de la factura durante esta sesión.</p>
@@ -882,6 +893,7 @@ async function mostrarFacturas(provId) {
 
   const prov = proveedores.find(p => p.id === provId);
   document.getElementById('facturas-prov-nombre').textContent = prov ? prov.nombre : '';
+  void cargarHistoricoFiscal(provId);
   document.getElementById('panel-detalle-factura').classList.add('hidden');
 
   let data, error;
@@ -946,6 +958,123 @@ async function abrirSoporte(path) {
     toast('No se pudo abrir el soporte: ' + error.message, 'error');
   }
 }
+
+const historicoForm = document.getElementById('form-historico-fiscal');
+const historicoBoton = document.getElementById('historico-fiscal-guardar');
+const historicoEstado = document.getElementById('historico-fiscal-estado');
+const historicoLista = document.getElementById('historico-fiscal-lista');
+const bucketHistoricoFiscal = 'proveedores-soportes-privados';
+let historicoCarga = null;
+let historicoOcupado = false;
+
+async function cargarHistoricoFiscal(proveedorId) {
+  historicoBoton.disabled = true;
+  historicoLista.replaceChildren();
+  historicoEstado.textContent = 'Consultando archivo fiscal…';
+  const {data, error} = await SB.from('facturas_recibidas_documentales')
+    .select('folio,fecha_emision,iva,total,pdf_path,xml_path')
+    .eq('proveedor_id', proveedorId).order('fecha_emision', {ascending:false}).limit(500);
+  if (proveedorSeleccionado !== proveedorId) return;
+  if (error) { historicoEstado.textContent = 'No se pudo consultar el archivo fiscal.'; return; }
+  historicoLista.innerHTML = data.map(f => `<li>${esc(f.folio)} · ${esc(f.fecha_emision)} · ${money(f.total)}
+    <button type="button" class="underline" data-historico-soporte="${esc(f.pdf_path)}">PDF</button>
+    <button type="button" class="underline" data-historico-soporte="${esc(f.xml_path)}">XML</button></li>`).join('');
+  historicoEstado.textContent = data.length ? `${data.length} documentos de archivo visibles.` : 'Sin documentos históricos archivados.';
+  historicoBoton.disabled = historicoOcupado;
+}
+
+function leerFacturaHistorica(texto) {
+  const parsear = contenido => {
+    const documento = new DOMParser().parseFromString(contenido, 'application/xml');
+    if (documento.getElementsByTagNameNS('*','parsererror').length) throw new Error('XML malformado.');
+    return documento.documentElement;
+  };
+  let raiz = parsear(texto);
+  if (raiz.localName === 'AttachedDocument') {
+    for (const nodo of raiz.getElementsByTagNameNS('*','Description')) {
+      const contenido = nodo.textContent.trim();
+      if (!contenido.startsWith('<') || !contenido.includes('Invoice')) continue;
+      const candidato = parsear(contenido);
+      if (candidato.localName === 'Invoice') { raiz = candidato; break; }
+    }
+  }
+  const hijo = (n, nombre) => Array.from(n?.children || []).find(x => x.localName === nombre);
+  const valor = (n, nombre) => hijo(n, nombre)?.textContent.trim() || '';
+  const nit = parte => valor(hijo(hijo(hijo(raiz,parte),'Party'),'PartyTaxScheme'),'CompanyID');
+  const cufe = valor(raiz,'UUID').toLowerCase();
+  const folio = valor(raiz,'ID');
+  const fecha = valor(raiz,'IssueDate');
+  const montoPagadero = hijo(hijo(raiz,'LegalMonetaryTotal'),'PayableAmount');
+  if (valor(raiz,'DocumentCurrencyCode') !== 'COP' || montoPagadero?.getAttribute('currencyID') !== 'COP') {
+    throw new Error('El archivo histórico solo admite facturas en pesos colombianos (COP).');
+  }
+  const total = Number(montoPagadero.textContent.trim());
+  let iva = 0;
+  for (const tributo of Array.from(raiz.children).filter(n => n.localName === 'TaxTotal')) {
+    for (const subtotal of Array.from(tributo.children).filter(n => n.localName === 'TaxSubtotal')) {
+      const tipo = valor(hijo(hijo(subtotal,'TaxCategory'),'TaxScheme'),'ID');
+      if (tipo === '01') {
+        const monto = hijo(subtotal,'TaxAmount');
+        if (monto?.getAttribute('currencyID') !== 'COP') throw new Error('El IVA del XML debe estar expresado en COP.');
+        iva += Number(monto.textContent.trim());
+      }
+    }
+  }
+  if (raiz.localName !== 'Invoice' || raiz.namespaceURI !== 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2'
+    || valor(raiz,'ProfileExecutionID') === '2' || !/^[0-9a-f]{96}$/.test(cufe)
+    || !folio || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !(total > 0) || !Number.isFinite(iva) || iva < 0 || iva > total
+    || nit('AccountingCustomerParty') !== '901259859') throw new Error('El XML no es una factura fiscal válida para Creditek.');
+  return {folio,cufe,fecha_emision:fecha,nit_emisor:nit('AccountingSupplierParty'),nit_receptor:'901259859',iva,total};
+}
+
+historicoLista.addEventListener('click', event => {
+  const soporte = event.target.closest('[data-historico-soporte]');
+  if (soporte) void abrirSoporte(soporte.dataset.historicoSoporte);
+});
+
+historicoForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const proveedor = proveedores.find(p => p.id === proveedorSeleccionado);
+  const pdf = document.getElementById('historico-fiscal-pdf').files[0];
+  const xml = document.getElementById('historico-fiscal-xml').files[0];
+  if (!proveedor || !pdf || !xml || historicoOcupado || historicoBoton.disabled) return;
+  historicoOcupado = historicoBoton.disabled = true;
+  const actual = () => proveedorSeleccionado === proveedor.id;
+  try {
+    if (pdf.size > 20e6 || xml.size > 10e6 || await pdf.slice(0,5).text() !== '%PDF-') throw new Error('Selecciona el PDF original y un XML de hasta 10 MB.');
+    const registro = leerFacturaHistorica(await xml.text());
+    const nitProveedor = String(proveedor.nit || '').split('-')[0].replace(/\D/g,'');
+    if (!nitProveedor || registro.nit_emisor !== nitProveedor) throw new Error('El NIT del XML debe coincidir con el del proveedor en KORA.');
+    const previo = await SB.from('facturas_recibidas_documentales').select('id').eq('cufe',registro.cufe).maybeSingle();
+    if (previo.error) throw previo.error;
+    if (previo.data) { if (actual()) { historicoForm.reset(); await cargarHistoricoFiscal(proveedor.id); } return; }
+    const clave = valor => String(valor).toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const sufijo = valor => clave(valor).match(/\d+$/)?.[0];
+    if (!actual()) return;
+    if (facturasInformeImpuestos.some(f => clave(f.numero) === clave(registro.folio)
+      || (sufijo(f.numero) && sufijo(f.numero) === sufijo(registro.folio)))) throw new Error('Ya existe un folio operativo coincidente. Revisa ese registro.');
+    if (!confirm(`Archivar ${registro.folio} por ${money(registro.total)} con estos documentos. Confirma que verificaste el mismo CUFE en el PDF y en el XML.`)) return;
+    if (!historicoCarga || historicoCarga.pdf !== pdf || historicoCarga.xml !== xml || historicoCarga.proveedorId !== proveedor.id) {
+      historicoCarga = {id:crypto.randomUUID(),pdf,xml,proveedorId:proveedor.id,subidos:new Set()};
+    }
+    for (const [extension, archivo, contentType] of [['pdf',pdf,'application/pdf'],['xml',xml,'application/xml']]) {
+      if (historicoCarga.subidos.has(extension)) continue;
+      const path = `compras/evidencia/historico/${historicoCarga.id}.${extension}`;
+      const {error} = await SB.storage.from(bucketHistoricoFiscal).upload(path,archivo,{upsert:false,contentType});
+      if (error) throw error;
+      historicoCarga.subidos.add(extension);
+    }
+    const {error} = await SB.from('facturas_recibidas_documentales').insert({id:historicoCarga.id,proveedor_id:proveedor.id,...registro});
+    if (error) throw error;
+    historicoCarga = null;
+    if (actual()) { historicoForm.reset(); await cargarHistoricoFiscal(proveedor.id); }
+  } catch (error) {
+    if (actual()) historicoEstado.textContent = 'No se confirmó el archivo fiscal. ' + error.message;
+  } finally {
+    historicoOcupado = false;
+    if (actual()) historicoBoton.disabled = false;
+  }
+});
 
 function renderDetalleFactura(datos) {
   const detalle = proveedoresDomain.normalizarDetalle(datos);

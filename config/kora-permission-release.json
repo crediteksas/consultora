@@ -122,6 +122,10 @@
     {
       "path": "tests/fixtures/supabase-compat/facturas-recibidas-documentales/release.json",
       "sha256": "d8f21e446c84cef69f9eedb6bbeacf645cb611ed2df6bd1870646f179d68f4ff"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/gastos-periodo/release.json",
+      "sha256": "8a0dc8fb13d84e5d75a8f54c36c6db3ef245b3b91aa2d6a2cbfd9e3f65f8539c"
     }
   ],
   "upgrade": {

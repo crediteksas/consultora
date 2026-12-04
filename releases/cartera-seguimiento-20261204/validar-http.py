@@ -68,6 +68,21 @@ def exercise(sql,request,value,check,people,rt,counts,capture,OUT):
     status,error=request('/rpc/rol_actual',{},actor)
     check('store confirmation remains effective',status==403 and error.get('hint')=='KORA_CONFIRMACION_DEUDA_PENDIENTE')
     check('financial table counts preserved',sql(counts)==before)
+    # Bring the historical fixture up to the schema required by the two published supplier migrations.
+    # These are isolated dependency columns, not copied invoices or credentials.
+    sql('''alter table public.facturas_proveedor alter column id type uuid using md5(id::text)::uuid, add primary key(id);
+      alter table public.proveedores alter column id type uuid using md5(id::text)::uuid, add primary key(id);
+      alter table public.facturas_proveedor add column if not exists total numeric, add column if not exists origen_registro text,
+      add column if not exists proveedor_id uuid, add column if not exists numero text;
+      alter table public.proveedores add column if not exists nit text;
+      alter table storage.objects add column if not exists owner_id text, add column if not exists bucket_id text, add column if not exists name text;
+      ''')
+    if sql("select to_regprocedure('public.es_central()') is null")=='t':
+        src=(migrations/'20260910150614_auditoria_controles_roles_ventas_pagos.sql').read_text(); start=src.index('create or replace function public.es_central()');sql(src[start:src.index('$$;',src.index(' as $$',start)+6)+3],'postgres')
+    # Match the existing production function ACL in this synthetic database.
+    sql('revoke all on function public.es_central() from public,anon; grant execute on function public.es_central() to authenticated,service_role;', 'postgres')
+    for filename in ['20261203213857_factura_proveedor_evidencia.sql','20261204012359_facturas_recibidas_documentales.sql']:
+        sql((migrations/filename).read_text(),'postgres')
     capture('before_management')
     sql((migrations/'20261204212000_cartera_gestion_ordinaria.sql').read_text(),'postgres')
     sql("notify pgrst,'reload schema';")

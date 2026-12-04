@@ -161,6 +161,16 @@ begin
 end $payment$;
 revoke all on function public.cartera_krediya_verificar_pago(uuid,text,text,date,bigint) from public,anon,authenticated,service_role;
 grant execute on function public.cartera_krediya_verificar_pago(uuid,text,text,date,bigint) to authenticated;
+-- Match the restrictive policy already required on every public business table.
+create policy cartera_dedicated_deny on public.factura_proveedor_evidencia
+ as restrictive for all to authenticated
+ using (not (select kora_cartera_policy.cartera_principal_restringido()))
+ with check (not (select kora_cartera_policy.cartera_principal_restringido()));
+create policy cartera_dedicated_deny on public.facturas_recibidas_documentales
+ as restrictive for all to authenticated
+ using (not (select kora_cartera_policy.cartera_principal_restringido()))
+ with check (not (select kora_cartera_policy.cartera_principal_restringido()));
+
 -- Extend only the existing POST allowlist for explicitly enrolled Cartera managers.
 do $routes$
 declare
@@ -174,7 +184,19 @@ declare
   '/rpc/cartera_krediya_agenda_promesas','rpc/cartera_krediya_agenda_promesas',
   '/rpc/cartera_krediya_verificar_pago','rpc/cartera_krediya_verificar_pago'$path$;
  expected text;
+ invoice_anchor constant text:=$names$'facturas_proveedor'$names$;
+ invoice_list constant text:=$names$'factura_proveedor_evidencia','facturas_proveedor','facturas_recibidas_documentales'$names$;
 begin
+ -- Register exactly the two previously deployed invoice relations. The readiness
+ -- check still rejects every missing/extra table, wrong owner or missing RLS.
+ if md5(check_before)<>'1aa33278e21a4d732470bc8a5dd60769' or md5(guard_before)<>prior then
+  raise exception 'cartera_gestion_version_inesperada';end if;
+ if exists(select from pg_catalog.pg_roles r cross join unnest(array['public.factura_proveedor_evidencia'::regclass,'public.facturas_recibidas_documentales'::regclass]) t(id)
+  where r.rolname in ('kora_cartera_session','kora_cartera_operator') and (
+  has_table_privilege(r.oid,t.id,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') or
+  has_any_column_privilege(r.oid,t.id,'SELECT,INSERT,UPDATE,REFERENCES'))) then raise exception 'cartera_facturas_con_acceso';end if;
+ check_before:=replace(check_before,invoice_anchor,invoice_list);
+ execute check_before;
  perform kora_private.cartera_assert_ready();
  if md5(guard_before)<>prior or position(anchor in guard_before)=0 or position(prior in check_before)=0 then
   raise exception 'cartera_gestion_version_inesperada';

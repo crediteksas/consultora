@@ -3099,6 +3099,42 @@
       "roles": [
         "authenticated"
       ],
+      "table": "factura_proveedor_evidencia",
+      "schema": "public",
+      "command": "*",
+      "check_md5": "283cbe44f257bec96653607b333643fd",
+      "using_md5": "283cbe44f257bec96653607b333643fd",
+      "permissive": false
+    },
+    {
+      "name": "factura_evidencia_central_alta",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "factura_proveedor_evidencia",
+      "schema": "public",
+      "command": "a",
+      "check_md5": "577ecc46082e01fc5fe5f9504c6f5420",
+      "using_md5": null,
+      "permissive": true
+    },
+    {
+      "name": "factura_evidencia_central_lectura",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "factura_proveedor_evidencia",
+      "schema": "public",
+      "command": "r",
+      "check_md5": null,
+      "using_md5": "31934ac23b934564c237304d2e2c9913",
+      "permissive": true
+    },
+    {
+      "name": "cartera_dedicated_deny",
+      "roles": [
+        "authenticated"
+      ],
       "table": "facturas_proveedor",
       "schema": "public",
       "command": "*",
@@ -3116,6 +3152,42 @@
       "command": "*",
       "check_md5": "b326b5062b2f0e69046810717534cb09",
       "using_md5": "b326b5062b2f0e69046810717534cb09",
+      "permissive": true
+    },
+    {
+      "name": "cartera_dedicated_deny",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "facturas_recibidas_documentales",
+      "schema": "public",
+      "command": "*",
+      "check_md5": "283cbe44f257bec96653607b333643fd",
+      "using_md5": "283cbe44f257bec96653607b333643fd",
+      "permissive": false
+    },
+    {
+      "name": "recibidas_documentales_alta",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "facturas_recibidas_documentales",
+      "schema": "public",
+      "command": "a",
+      "check_md5": "59c35ec8f195011dbd172713f2418b62",
+      "using_md5": null,
+      "permissive": true
+    },
+    {
+      "name": "recibidas_documentales_lectura",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "facturas_recibidas_documentales",
+      "schema": "public",
+      "command": "r",
+      "check_md5": null,
+      "using_md5": "31934ac23b934564c237304d2e2c9913",
       "permissive": true
     },
     {
@@ -6597,7 +6669,7 @@
       "identity": "",
       "config_md5": "033ede72622928c856582b307dccfe4b",
       "routine_kind": "f",
-      "definition_md5": "43c7c27dc55c2b71c6150c1acea846e5",
+      "definition_md5": "6a40d94324557012a9ec1896a94914f2",
       "security_definer": true
     },
     {
@@ -8404,6 +8476,40 @@
       "config_md5": "eac5bef9b92039986bf93dc486753f77",
       "routine_kind": "f",
       "definition_md5": "62c421a981947be30b9d7e9fc3c060f4",
+      "security_definer": true
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "name": "es_central",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        },
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        },
+        {
+          "grantee": "service_role",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "public",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "de34fafb0fb7fb4dd04100111a2240b9",
       "security_definer": true
     },
     {
@@ -28793,6 +28899,125 @@
       "definition_md5": null
     },
     {
+      "acl": "{postgres=arwdDxtm/postgres,authenticated=r/postgres}",
+      "rls": true,
+      "kind": "r",
+      "name": "factura_proveedor_evidencia",
+      "owner": "postgres",
+      "grants": [
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "DELETE"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "INSERT"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "MAINTAIN"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "REFERENCES"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "TRIGGER"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "TRUNCATE"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "UPDATE"
+        },
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        }
+      ],
+      "schema": "public",
+      "columns": [
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "factura_id",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "carga_id",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "cufe",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "pdf_path",
+          "type": "text",
+          "identity": "",
+          "generated": "s"
+        },
+        {
+          "acl": null,
+          "name": "xml_path",
+          "type": "text",
+          "identity": "",
+          "generated": "s"
+        },
+        {
+          "acl": null,
+          "name": "registrado_por",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "registrado_en",
+          "type": "timestamp with time zone",
+          "identity": "",
+          "generated": ""
+        }
+      ],
+      "options": null,
+      "force_rls": false,
+      "policy_count": 3,
+      "definition_md5": null
+    },
+    {
       "acl": "{postgres=arwdDxtm/postgres,anon=arwdDxtm/postgres,authenticated=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
       "rls": true,
       "kind": "r",
@@ -28997,7 +29222,7 @@
         {
           "acl": null,
           "name": "id",
-          "type": "integer",
+          "type": "uuid",
           "identity": "",
           "generated": ""
         },
@@ -29007,11 +29232,207 @@
           "type": "text",
           "identity": "",
           "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "total",
+          "type": "numeric",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "origen_registro",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "proveedor_id",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "numero",
+          "type": "text",
+          "identity": "",
+          "generated": ""
         }
       ],
       "options": null,
       "force_rls": false,
       "policy_count": 2,
+      "definition_md5": null
+    },
+    {
+      "acl": "{postgres=arwdDxtm/postgres,authenticated=r/postgres}",
+      "rls": true,
+      "kind": "r",
+      "name": "facturas_recibidas_documentales",
+      "owner": "postgres",
+      "grants": [
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "DELETE"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "INSERT"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "MAINTAIN"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "REFERENCES"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "TRIGGER"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "TRUNCATE"
+        },
+        {
+          "grantee": "postgres",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "UPDATE"
+        },
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        }
+      ],
+      "schema": "public",
+      "columns": [
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "id",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "proveedor_id",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "cufe",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "folio",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "folio_clave",
+          "type": "text",
+          "identity": "",
+          "generated": "s"
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "fecha_emision",
+          "type": "date",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "nit_emisor",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "nit_receptor",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "iva",
+          "type": "numeric(16,2)",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": "{authenticated=a/postgres}",
+          "name": "total",
+          "type": "numeric(16,2)",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "pdf_path",
+          "type": "text",
+          "identity": "",
+          "generated": "s"
+        },
+        {
+          "acl": null,
+          "name": "xml_path",
+          "type": "text",
+          "identity": "",
+          "generated": "s"
+        },
+        {
+          "acl": null,
+          "name": "registrado_por",
+          "type": "uuid",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "registrado_en",
+          "type": "timestamp with time zone",
+          "identity": "",
+          "generated": ""
+        }
+      ],
+      "options": null,
+      "force_rls": false,
+      "policy_count": 3,
       "definition_md5": null
     },
     {
@@ -48680,13 +49101,20 @@
         {
           "acl": null,
           "name": "id",
-          "type": "integer",
+          "type": "uuid",
           "identity": "",
           "generated": ""
         },
         {
           "acl": null,
           "name": "secret",
+          "type": "text",
+          "identity": "",
+          "generated": ""
+        },
+        {
+          "acl": null,
+          "name": "nit",
           "type": "text",
           "identity": "",
           "generated": ""
@@ -56870,7 +57298,45 @@
       {
         "rls": true,
         "kind": "r",
+        "name": "factura_proveedor_evidencia",
+        "policy": {
+          "name": "cartera_dedicated_deny",
+          "roles": [
+            "authenticated"
+          ],
+          "command": "*",
+          "check_md5": "283cbe44f257bec96653607b333643fd",
+          "using_md5": "283cbe44f257bec96653607b333643fd",
+          "permissive": false
+        },
+        "schema": "public",
+        "session_privileged": false,
+        "safe_message_partition": false,
+        "authenticated_permissive": true
+      },
+      {
+        "rls": true,
+        "kind": "r",
         "name": "facturas_proveedor",
+        "policy": {
+          "name": "cartera_dedicated_deny",
+          "roles": [
+            "authenticated"
+          ],
+          "command": "*",
+          "check_md5": "283cbe44f257bec96653607b333643fd",
+          "using_md5": "283cbe44f257bec96653607b333643fd",
+          "permissive": false
+        },
+        "schema": "public",
+        "session_privileged": false,
+        "safe_message_partition": false,
+        "authenticated_permissive": true
+      },
+      {
+        "rls": true,
+        "kind": "r",
+        "name": "facturas_recibidas_documentales",
         "policy": {
           "name": "cartera_dedicated_deny",
           "roles": [

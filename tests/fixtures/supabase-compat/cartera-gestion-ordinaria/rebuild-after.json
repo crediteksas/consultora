@@ -6747,7 +6747,7 @@
       "identity": "p_cut_id uuid, p_credit text, p_request uuid, p_type text, p_channel text, p_note text, p_promise_date date, p_promise_amount bigint, p_after bigint, p_limit integer",
       "config_md5": "033ede72622928c856582b307dccfe4b",
       "routine_kind": "f",
-      "definition_md5": "18adb3b2f6b8b4d0e65ce4a39f07040b",
+      "definition_md5": "233238fc7e08fe5ac9efea12ccb9a209",
       "security_definer": true
     },
     {

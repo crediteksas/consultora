@@ -51,6 +51,7 @@
     "promise persisted exactly once without payment",
     "today contains the expected promise",
     "all contact dispositions and notes persisted",
+    "references cannot be logged as collection calls",
     "resolved promise removed from agenda",
     "payment verification idempotent without posting money",
     "conflicting payment reference rejected",
@@ -60,6 +61,6 @@
     "revoked operator cannot read agenda"
   ],
   "production_writes": 0,
-  "migration_sha256": "c67825f83cb52247a06bdbad80757d792a9c152768eca94765912f067971c93f",
+  "migration_sha256": "9a42ca8aef2362a16054b7fbf56ae32974293a30d841d42d39480b21055fa1f7",
   "prior_migration_sha256": "e4fb9111f0b439677ae11aa29ae70dda0c93870e2a4bbdb61d395aa3b4b61d2f"
 }

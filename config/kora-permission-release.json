@@ -105,7 +105,7 @@
     },
     {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/release.json",
-      "sha256": "21a4f764204eeb793bc6594d7a7a69fa7417c9b064162dd1ab57d72b12084fd7"
+      "sha256": "1089379342b3a24f7fddfa3c3fccb10e32faa8a56bb5aa9cbea735a0684f05eb"
     },
     {
       "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",

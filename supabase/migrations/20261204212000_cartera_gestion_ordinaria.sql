@@ -42,6 +42,7 @@ begin
 
  if p_after is not null or p_limit is not null or p_type is null or p_type not in ('contact_attempt','contacted','note','promise','promise_kept','promise_broken','holder_unreachable','ref1_unreachable','ref2_unreachable','ref1_reached','ref2_reached','contact_review')
   or p_channel is null or p_channel not in ('call','whatsapp','email','platform','internal')
+  or (p_type in ('ref1_unreachable','ref2_unreachable','ref1_reached','ref2_reached') and p_channel<>'internal')
   or p_note is null or length(btrim(p_note)) not between 1 and 600
   or (p_type='promise' and (p_promise_date is null or p_promise_amount is null or p_promise_amount not between 1 and 90071992547409))
   or (p_type<>'promise' and (p_promise_date is not null or p_promise_amount is not null)) then

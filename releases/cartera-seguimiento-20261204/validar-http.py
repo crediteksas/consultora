@@ -92,9 +92,11 @@ def exercise(sql,request,value,check,people,rt,counts,capture,OUT):
     check('today contains the expected promise',any(x['credit']=='agenda123' and x['active'] for x in agenda['items']))
     note={**args,'p_request':str(uuid.uuid4()),'p_type':'note','p_promise_date':None,'p_promise_amount':None}
     for kind in ['note','holder_unreachable','ref1_unreachable','ref2_unreachable','contacted','promise_kept']:
-        value(save,{**note,'p_request':str(uuid.uuid4()),'p_type':kind},actor)
+        value(save,{**note,'p_request':str(uuid.uuid4()),'p_type':kind,'p_channel':'internal' if kind.startswith('ref') else 'call'},actor)
     history=value('/rpc/cobra_krediya_independent_event_history',{'p_credit':'agenda123','p_cut_id':cut['id'],'p_after':None,'p_limit':100},actor)
     check('all contact dispositions and notes persisted',len(history['items'])==7)
+    status,_=request(save,{**note,'p_request':str(uuid.uuid4()),'p_type':'ref1_unreachable','p_channel':'call'},actor)
+    check('references cannot be logged as collection calls',status>=400)
     check('resolved promise removed from agenda',not value('/rpc/cartera_krediya_agenda_promesas',{'p_after':None,'p_limit':10},actor)['items'])
     payment={'p_cut_id':cut['id'],'p_credit':'agenda123','p_reference':'Ref-caja-1','p_amount':12000,'p_date':'2025-12-01'}
     route='/rpc/cartera_krediya_verificar_pago'

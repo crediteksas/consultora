@@ -22,7 +22,7 @@
     "supabase/migrations/20261127222343_cobra_costos_historicos.sql": "0073c11c50a6ad995c4621bff8508ae83f17f2ee8939e31230db8d94577d7230",
     "supabase/migrations/20261130013455_cartera_krediya_operaciones_dedicadas.sql": "d02f49598a275a63201d921b08bb4a0cd401e0851a08bb1de66e79e8ca0ba974",
     "supabase/migrations/20261203163000_cartera_cortes_ordinarios.sql": "e4fb9111f0b439677ae11aa29ae70dda0c93870e2a4bbdb61d395aa3b4b61d2f",
-    "supabase/migrations/20261204212000_cartera_gestion_ordinaria.sql": "c67825f83cb52247a06bdbad80757d792a9c152768eca94765912f067971c93f"
+    "supabase/migrations/20261204212000_cartera_gestion_ordinaria.sql": "9a42ca8aef2362a16054b7fbf56ae32974293a30d841d42d39480b21055fa1f7"
   },
   "isolation_tests": [
     {
@@ -51,11 +51,11 @@
     },
     {
       "path": "tests/security/supabase-compatibility-cartera-gestion-ordinaria.test.mjs",
-      "sha256": "ad72619b08b069fd98779e8a8844496523927af5a65e81ac2aa2783a2e4d5807"
+      "sha256": "8eb297452fd8de4a599938d628c010996043ec9a51477523e991cd59e3425c48"
     }
   ],
   "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
-  "runner_sha256": "35ce216fd2a93ff83e38db69f6254afc3a6ce78cf8f9116ebaa56ceb9cd790a8",
+  "runner_sha256": "ed6383150a9726f1626a9d6257ef737a4bce9e4ce500b94aa9549e97bb961389",
   "upgrade": {
     "before": {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/upgrade-before.json",
@@ -63,11 +63,11 @@
     },
     "after": {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/upgrade-after.json",
-      "sha256": "dd225dad3f563fd73c274f61a35970e441aaab28113daffcf93818c8c86c81ef"
+      "sha256": "e148f73320b8f59c8ad4bb2bf73b5f471522eebf64adf775e17467f45682b4d1"
     },
     "contract": {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/upgrade-contract.json",
-      "sha256": "e149b8443ba56b030ba5293b995fa8e8065762167185719bd03315f27271f690"
+      "sha256": "7b3c7e2a34cd41e4d5261e7232a872d8be8271698256a666b7515e649495fb6a"
     },
     "created": {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/upgrade-created.json",
@@ -81,11 +81,11 @@
     },
     "after": {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/rebuild-after.json",
-      "sha256": "405e360ae1a40e97f781c7c87a054eede53e755569bd834941537d6188b012aa"
+      "sha256": "e46b18e9a8f81229565e83a07a7bb8c251e1d0322c4486e86f8b867e5143ed06"
     },
     "contract": {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/rebuild-contract.json",
-      "sha256": "e149b8443ba56b030ba5293b995fa8e8065762167185719bd03315f27271f690"
+      "sha256": "7b3c7e2a34cd41e4d5261e7232a872d8be8271698256a666b7515e649495fb6a"
     },
     "created": {
       "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/rebuild-created.json",

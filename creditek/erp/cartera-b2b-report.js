@@ -59,5 +59,15 @@
       },...tables.slice(1)]:tables,
     };
   }
-  global.KoraCarteraB2BReport=Object.freeze({build});
+  function auditDay(value){if(!value)return '';const d=new Date(value);if(Number.isNaN(d.getTime()))return '';return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
+  function auditSelection(rows,from,to,client=''){
+    if(!from||!to||from>to)throw new Error('Selecciona un período válido para el historial.');
+    return rows.filter(r=>r.estado==='aplicado'&&(!client||r.cliente_codigo===client)&&(!auditDay(r.autorizado_at)||(auditDay(r.autorizado_at)>=from&&auditDay(r.autorizado_at)<=to))).sort((a,b)=>String(b.autorizado_at||'').localeCompare(String(a.autorizado_at||''))||String(a.id).localeCompare(String(b.id)));
+  }
+  function buildAuditHistory({rows,from,to,client=''}){
+    const selected=auditSelection(rows,from,to,client);
+    if(!selected.length)throw new Error('No hay ajustes aplicados para el período y cliente seleccionados.');
+    return {title:'Historial de ajustes auditados · Cartera B2B',mode:'detailed',scope:{label:client||'Todos los clientes'},route:global.location.pathname+'#historial-ajustes',filters:[['Desde',from],['Hasta',to],['Fecha usada','Autorización en Colombia'],['Cliente',client||'Todos']],tables:[{heading:'Ajustes aplicados',headers:['Autorización (Colombia)','Tienda o cliente','Código','Referencia','Corte de auditoría','Saldo antes del ajuste','Saldo auditado','Diferencia','Motivo','Autorizado por (ID)','ID movimiento','ID ajuste'],columnTypes:['text','text','text','text','date','currency','currency','currency','text','text','text','text'],rows:selected.map(r=>[r.autorizado_at?new Date(r.autorizado_at).toLocaleString('es-CO',{timeZone:'America/Bogota'}):'Sin fecha · revisar',r.nombre_auditado,r.cliente_codigo,r.referencia,date(r.fecha_corte),Number(r.saldo_base),Number(r.saldo_objetivo),(Math.round(Number(r.saldo_objetivo)*100)-Math.round(Number(r.saldo_base)*100))/100,r.motivo,r.autorizado_por||'No registrado',r.movimiento_id||'No registrado',r.id])}]};
+  }
+  global.KoraCarteraB2BReport=Object.freeze({build,auditDay,auditSelection,buildAuditHistory});
 })(typeof window!=='undefined'?window:globalThis);

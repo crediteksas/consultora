@@ -82,11 +82,12 @@
 }
 </style>
       <div class="modal-box" style="max-width:1250px;width:100%">
-        <div style="display:flex;justify-content:space-between;gap:16px"><h2>Conteos y ajustes</h2><button id="conteos-cerrar" class="btn-export">Cerrar</button></div>
-        <p style="margin:12px 0">Un solo archivo para equipos y accesorios. Subirlo no modifica existencias: Mayte u Óscar revisan y autorizan. Reporta cantidades reconstruidas a la fecha del corte: físico + salidas posteriores − entradas posteriores. El sistema compara solamente contra el corte.</p>
+        <div style="display:flex;justify-content:space-between;gap:16px"><h2>Proceso de inventario</h2><button id="conteos-cerrar" class="btn-export">Cerrar</button></div>
+        <p>Selecciona la tienda para iniciar o continuar su inventario.</p>
         <div class="inventario-form"><label>Tienda<select id="conteos-tienda"></select></label>
-        <div class="form-actions"><button id="conteos-crear" class="primary">Inicializar inventario y descargar</button><button id="conteos-ciego" class="secondary">Inicializar inventario con conteo ciego</button></div></div>
+        <div class="form-actions"><button id="conteos-crear" class="primary">Iniciar inventario y descargar Excel</button><button id="conteos-ciego" class="secondary">Iniciar y descargar sin cantidades</button></div></div>
         <p id="conteos-permiso-apertura" style="margin:8px 0">Solo Mayte u Óscar pueden inicializar inventarios. Cada tienda puede tener un solo inventario en proceso, aunque sea de otro día. Las tiendas pueden cargar y corregir el conteo sin cambiar existencias; Mayte u Óscar autorizan su ajuste o cierre.</p>
+        <section id="conteos-detalle" style="margin-top:20px"></section>
         <section id="conteos-tareas-fotos" aria-label="Tareas de fotos pendientes" hidden>
           <h3>Fotos pendientes · tarea de la administradora de cada tienda</h3>
           <p>El ajuste ya está aplicado. Estas fotos pendientes no bloquean la operación ni el cierre de utilidad. Adjuntarlas no vuelve a descontar inventario ni gastos.</p>
@@ -112,8 +113,8 @@
             <label>Referencia del soporte<input id="conteos-nc-soporte" minlength="5" required placeholder="Archivo del conteo o referencia de la foto"></label>
             <button class="secondary" type="submit">Solicitar salida de no conformes</button>
             <p id="conteos-nc-mensaje" role="alert" tabindex="-1" style="white-space:pre-wrap" hidden></p>
-          </form><div id="conteos-no-conformes" style="margin:12px 0"></div>
-          <div id="conteos-nc-resumen" style="margin:12px 0"></div>
+          </form><details><summary>Historial de productos no conformes y gasto anual</summary><div id="conteos-no-conformes" style="margin:12px 0"></div>
+          <div id="conteos-nc-resumen" style="margin:12px 0"></div></details>
         </details>
         <section id="conteos-utilidad-general" hidden tabindex="-1"></section>
         <p id="conteos-mensaje" role="status" style="margin:12px 0;white-space:pre-wrap"></p>
@@ -133,12 +134,11 @@
           </div>
           <p id="conteos-mes-ayuda" class="conteos-ayuda">Sin marcar: incluye también el detalle del inventario. Ambos formatos incluyen logo y trazabilidad.</p>
         </section>
-        <details open><summary>Historial por fecha del corte</summary><div class="inventario-form" style="margin-top:12px">
+        <details><summary>Historial por fecha del corte</summary><div class="inventario-form" style="margin-top:12px">
           <div class="conteos-rango-fechas"><label>Desde<input id="conteos-desde" type="date"></label><label>Hasta<input id="conteos-hasta" type="date"></label></div>
           <label>Responsable (creó, contó o autorizó)<input id="conteos-responsable" placeholder="Nombre"></label>
           <div class="form-actions"><button id="conteos-buscar" class="secondary">Consultar</button><button id="conteos-informe" class="secondary">Descargar informe completo</button><button id="conteos-ultimos" class="secondary" style="display:none">Descargar último corte de todas las tiendas</button></div>
         </div><div id="conteos-historial" style="margin:14px 0"></div></details>
-        <section id="conteos-detalle" style="margin-top:20px"></section>
       </div></div>`);
     el('desde').value=`${local(new Date()).slice(0,4)}-01-01`;
     el('hasta').value=local(new Date()).slice(0,10);
@@ -486,8 +486,19 @@
       const diferencias=lineas.filter(l=>l.diferencia!==null&&l.diferencia!==0);
       const valores=resumirValores(lineas);
       el('detalle').innerHTML=`<h2>${esc(corte.tienda_nombre)} · ${esc(estadoCorte(corte))}</h2>
-        <p style="margin:12px 0">Corte: ${esc(fechaCorte(corte))} · ${lineas.length} referencias/equipos identificados.<br>
-        ${corte.contado_at?`${corteFijo?'Conteo referido al corte':'Conteo del método anterior'}: ${esc(historico?fechaCorte(corte):local(corte.contado_at))} · Registrado por ${esc(corte.contado_nombre)}${corte.recibido_at?' el '+esc(local(corte.recibido_at)):''} · ${diferencias.length} diferencias.`:'Pendiente de subir cantidades reconstruidas al corte.'}</p>
+        <p>Corte: ${esc(fechaCorte(corte))}</p>
+        ${corte.contado_at&&!historico?`<section aria-label="Resultado del inventario" style="padding:16px;margin:12px 0;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc">
+          <h3>Resultado del inventario</h3>
+          <p><strong>${diferencias.length?`${valores.unidadesFaltantes} faltantes · ${valores.unidadesSobrantes} sobrantes`:'Sin diferencias'}</strong></p>
+          <p>Diferencia neta al costo${pendiente?' (pendiente de aplicar)':corte.autorizado_at?' (revisada)':''}: <strong>${valores.impactoNeto<0?'-':''}${money(Math.abs(valores.impactoNeto))}</strong>${valores.sinCosto?' (parcial)':''}</p>
+          <p>Valor de faltantes: ${money(valores.faltantes)} · Valor de sobrantes: ${money(valores.sobrantes)}</p>
+          ${pendiente&&!valores.sinCosto?`<p>${diferencias.length?'Clasifica las diferencias para aplicar el ajuste y cerrar.':'El conteo está listo para revisión y cierre.'}</p>`:''}
+          ${valores.sinCosto?`<p role="alert">${valores.sinCosto} fila(s) sin costo válido. Revisa los costos antes de aprobar.</p>`:''}
+          <details><summary>Ver valoración al corte</summary>
+            <p>Inventario según KORA: ${money(valores.valorSistema)} · Inventario contado: ${money(valores.valorReportado)}</p>
+          </details>
+        </section>`:!corte.contado_at?'<p>Pendiente de cargar el conteo.</p>':''}
+        ${corte.contado_at?`<details><summary>Datos del conteo</summary><p>${lineas.length} referencias/equipos · ${esc(historico?fechaCorte(corte):local(corte.contado_at))} · Registrado por ${esc(corte.contado_nombre)}${corte.recibido_at?' el '+esc(local(corte.recibido_at)):''}</p></details>`:''}
         ${historico?`<div style="margin:12px 0;padding:12px;border:1px solid #b7791f"><strong>Solo comparativo: no modifica inventario.</strong><p>${esc(corte.revision_fuente.nota)}</p><h3>Filas por aclarar</h3>${(corte.revision_fuente.pendientes||[]).map(p=>`<p>${esc(p.nombre)} · ${esc(p.codigo||'Sin código')} · fila ${esc(p.fila)} · base escrita: ${esc(p.base)} · conteo: ${esc(p.conteo)}.<br>${esc(p.motivo)}</p>`).join('')}</div>`:''}
         ${corte.autorizado_at?`<p>Revisión: ${esc(corte.autorizado_nombre)} · ${esc(local(corte.autorizado_at))}<br>Motivo: ${esc(corte.motivo)}<br>Soporte: ${esc(corte.soporte||'—')}</p>`:''}
         <button id="conteos-redescargar" class="btn-export">${historico?'Descargar comparativo':'Descargar este corte'}</button>
@@ -498,15 +509,7 @@
           <label>Archivo único contado<input id="conteos-archivo" type="file" accept=".xlsx" required></label>
           <label><input id="conteos-confirmar-corte" type="checkbox" required> Confirmo que la tienda sumó las salidas y restó las entradas posteriores al corte. El Excel reporta lo que había al corte, no el físico de hoy.</label>
           <button class="btn-export" type="submit">Registrar conteo sin aplicar ajustes</button></form>`:''}
-        <p style="margin:12px 0">${historico?'Diferencia = conteo del archivo − base del archivo. Actual es solo consulta, no una nueva base. Las filas por aclarar no están sumadas a las diferencias.':'Diferencia = cantidad reportada al corte − cantidad del sistema al corte. Propuesto hoy = inventario actual + diferencia. No se descuentan ventas otra vez. Si el resultado es negativo o el IMEI ya cambió de situación, debe conciliarse antes de aplicar.'}</p>
-        ${corte.contado_at&&!historico?`<section role="group" aria-label="Valoración de diferencias del conteo" style="padding:14px;margin:12px 0;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc">
-          <h3>Valoración al costo de tienda · ${diferencias.length} diferencia(s)</h3>
-          <p>Sistema al corte: <strong>${money(valores.valorSistema)}</strong> · Reportado al corte: <strong>${money(valores.valorReportado)}</strong></p>
-          <p>Faltantes: ${valores.unidadesFaltantes} unidades · <strong>${money(valores.faltantes)}</strong> &nbsp; Sobrantes: ${valores.unidadesSobrantes} unidades · <strong>${money(valores.sobrantes)}</strong></p>
-          <p>Impacto neto ${pendiente?'provisional':'registrado'} en la utilidad del corte: <strong>${valores.impactoNeto<0?'-':''}${money(Math.abs(valores.impactoNeto))}</strong>. Abajo puedes revisar la utilidad neta y cerrar este mismo corte, después de aplicar el ajuste.</p>
-          ${valores.sinCosto?`<p role="alert">${valores.sinCosto} fila(s) sin costo válido; los totales están incompletos y no se debe aprobar todavía.</p>`:''}
-          <p>La aprobación aplica las diferencias a existencias una sola vez y registra quién autorizó. El corte original conserva las diferencias como evidencia; no se borran del historial.</p>
-        </section>`:''}
+        <details><summary>Cómo se calcula la diferencia</summary><p>${historico?'Diferencia = conteo del archivo − base del archivo. Actual es solo consulta, no una nueva base. Las filas por aclarar no están sumadas a las diferencias.':'Diferencia = cantidad reportada al corte − cantidad del sistema al corte. Propuesto hoy = inventario actual + diferencia. No se descuentan ventas otra vez. Si el resultado es negativo o el IMEI ya cambió de situación, debe conciliarse antes de aplicar.'}</p></details>
         <label><input type="checkbox" id="conteos-solo-dif" ${pendiente?'checked':''}> Mostrar solo diferencias</label>
         <div class="inventario-form" style="margin:8px 0"><label>Buscar referencia / IMEI<input id="conteos-buscar-linea" type="search" placeholder="Código, nombre o IMEI"></label></div>
         <form id="conteos-edicion" class="inventario-form" hidden novalidate>
@@ -515,10 +518,10 @@
           <div class="form-actions"><button type="submit" class="primary">Guardar correcciones del conteo</button><button id="conteos-edicion-cancelar" type="button" class="secondary">Cancelar edición</button></div>
           <p id="conteos-edicion-mensaje" role="alert" tabindex="-1" style="white-space:pre-wrap" hidden></p>
         </form>
-        <div class="tabla-wrap" style="overflow:auto;max-height:450px;margin:12px 0"><table><thead><tr><th>Referencia / IMEI</th><th>Sistema al corte</th><th>Reportado al corte</th><th>Diferencia</th><th>Actual</th><th>Propuesto hoy / aplicado</th><th>Costo tienda</th><th>Valor diferencia</th><th>Observación</th><th>Decisión</th></tr></thead><tbody id="conteos-lineas"></tbody></table></div>
+        <div class="tabla-wrap" style="overflow:auto;max-height:450px;margin:12px 0"><table><thead><tr><th>Referencia / IMEI</th><th>KORA al corte</th><th>Reportado al corte</th><th>Diferencia</th><th>Actual</th><th>Propuesto hoy / aplicado</th><th>Costo tienda</th><th>Valor diferencia</th><th>Observación</th><th>Decisión</th></tr></thead><tbody id="conteos-lineas"></tbody></table></div>
         ${config.autoriza&&!historico&&(pendiente||corte.estado==='abierto')?`<form id="conteos-form-decidir" class="inventario-form" novalidate>
-          <label>Motivo de la revisión<textarea id="conteos-motivo" minlength="5" required></textarea></label>
-          ${archivoSoporte?`<p id="conteos-archivo-soporte" style="overflow-wrap:anywhere"><strong>Soporte del conteo ya registrado:</strong> ${esc(corte.archivo_nombre)}.<br>Este Excel se usará automáticamente como soporte, con su identificador SHA256. No necesitas otra acta ni adjuntarlo de nuevo.</p>`:''}
+          <label>Motivo de la decisión<textarea id="conteos-motivo" minlength="5" required></textarea></label>
+          ${archivoSoporte?`<p id="conteos-archivo-soporte" style="overflow-wrap:anywhere"><strong>Excel de soporte:</strong> ${esc(corte.archivo_nombre)}</p>`:''}
           <label>${archivoSoporte?'Referencia adicional (opcional)':'Referencia del soporte (obligatoria si no hay Excel registrado)'}<input id="conteos-soporte" placeholder="${archivoSoporte?'Aclaración o referencia adicional, si existe':'Nombre del archivo o referencia documental'}"></label>
           <p>Las fotos de productos «No conforme» pueden adjuntarse después: no bloquean este ajuste ni el cierre de utilidad. Cada foto faltante quedará como tarea de la administradora de la tienda, visible en Inventario y en la campana.</p>
           ${pendiente&&corteFijo?'<button type="button" id="conteos-adjuntar-fotos" class="secondary">Adjuntar fotos de no conformes</button>':''}

@@ -75,6 +75,6 @@ test('la tienda no puede inicializar, pero puede retomar el corte abierto autori
 });
 
 test('ambos botones identifican que inicializan inventario',()=>{
-  assert.match(source,/id="conteos-crear"[^>]*>Inicializar inventario y descargar/);
-  assert.match(source,/id="conteos-ciego"[^>]*>Inicializar inventario con conteo ciego/);
+  assert.match(source,/id="conteos-crear"[^>]*>Iniciar inventario/);
+  assert.match(source,/id="conteos-ciego"[^>]*>Iniciar y descargar sin cantidades/);
 });

@@ -26,7 +26,7 @@ test('presupuesto mantiene el día de Colombia cuando UTC ya cambió de mes',asy
  assert.ok(q.filters.some(f=>f[0]==='gte'&&f[2]==='2026-11-01'));
 });
 const setupProfit=async({role='gerencia',cost=60,filter=[]}={})=>{
- const data={ventas:[{id:'v1',fecha:'2026-11-10',tienda_codigo:'S01',total:100,anulada:false,origen:{nombre:'Tienda ficticia Uno'},venta_items:[{cantidad:1,costo_congelado:cost,productos:{tipo:'serializado'}}]}],venta_items_lectura:[{id:'i1',venta_id:'v1',cantidad:1,costo_congelado:cost,ventas:{tienda_codigo:'S01',fecha:'2026-11-10',anulada:false}}],gastos:[{id:'g1',tienda_codigo:'S01',monto:10,estado:'aprobado',created_at:'2026-11-10T17:00:00Z'},{id:'g2',tienda_codigo:'S01',monto:999,estado:'rechazado',created_at:'2026-11-10T17:00:00Z'}]};
+ const data={ventas:[{id:'v1',fecha:'2026-11-10',tienda_codigo:'S01',total:100,anulada:false,origen:{nombre:'Tienda ficticia Uno'},venta_items:[{cantidad:1,costo_congelado:cost,productos:{tipo:'serializado'}}]}],venta_items_lectura:[{id:'i1',venta_id:'v1',cantidad:1,costo_congelado:cost,ventas:{tienda_codigo:'S01',fecha:'2026-11-10',anulada:false}}],gastos:[{id:'g1',tienda_codigo:'S01',monto:10,estado:'aprobado',created_at:'2026-12-02T17:00:00Z',fecha_resultado:'2026-11-10'},{id:'g2',tienda_codigo:'S01',monto:999,estado:'rechazado',created_at:'2026-11-10T17:00:00Z',fecha_resultado:'2026-11-10'}]};
  const h=await harness({data,role,filter});h.context.fixtureSales=data.ventas;
  h.run(`rangoPersonalizado={desde:'2026-11-01',hasta:'2026-11-25'};periodoActual='personalizado';var fixtureCache={obtener:async key=>({data:key==='bajas'?[{tienda_codigo:'S01',valor:5}]:fixtureSales})};`);return h;
 };

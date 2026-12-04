@@ -1257,7 +1257,7 @@ function crearCacheRefresco() {
       ), { pageSize: 100 }),
     ]),
     gastos: () => queryCache.todas(() => filtrar(
-      sb.from('gastos').select('tienda_codigo, monto, created_at').gte('created_at', `${desde}T05:00:00.000Z`).lt('created_at', `${new Date(Date.parse(`${hasta}T12:00:00Z`) + 86400000).toISOString().slice(0,10)}T05:00:00.000Z`).eq('estado', 'aprobado').order('id'),
+      sb.from('gastos').select('tienda_codigo, monto, fecha_resultado').gte('fecha_resultado', desde).lte('fecha_resultado', hasta).eq('estado', 'aprobado').order('id'),
     )),
     bajas: () => queryCache.todas(() => sb.rpc('gastos_inventario_no_monetarios', {p_desde:desde,p_hasta:hasta,p_tienda:filtro.length===1?filtro[0]:null}).order('id')),
     creditos: () => queryCache.todas(() => filtrar(
@@ -1694,7 +1694,7 @@ async function cargarRentabilidadTienda(cache) {
   const [vRes, viRes, gRes] = await Promise.all([
     queryCache.todas(() => sb.from('ventas').select('id, tienda_codigo, total, origen:tienda_codigo(nombre)').gte('fecha', desde).lte('fecha', hasta).neq('anulada', true).order('id')),
     queryCache.todas(() => sb.from('venta_items_lectura').select('id, venta_id, cantidad, costo_congelado, ventas!inner(tienda_codigo, fecha, anulada)').gte('ventas.fecha', desde).lte('ventas.fecha', hasta).neq('ventas.anulada', true).order('id')),
-    queryCache.todas(() => sb.from('gastos').select('id, tienda_codigo, monto').gte('created_at', `${desde}T05:00:00.000Z`).lt('created_at', `${new Date(Date.parse(`${hasta}T12:00:00Z`) + 86400000).toISOString().slice(0,10)}T05:00:00.000Z`).eq('estado', 'aprobado').order('id')),
+    queryCache.todas(() => sb.from('gastos').select('id, tienda_codigo, monto').gte('fecha_resultado', desde).lte('fecha_resultado', hasta).eq('estado', 'aprobado').order('id')),
   ]);
   exigirRespuestas(vRes, viRes, gRes);
   const bRes = await cache.obtener('bajas');

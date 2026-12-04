@@ -8,7 +8,7 @@ function showStatus(s){if($('status'))$('status').textContent=s;}
 async function task(fn){if(busy)return;busy=true;const controls=[...document.querySelectorAll('#evolution-root button,#evolution-root input,#evolution-root select,#evolution-root textarea')].map(x=>[x,x.disabled]);controls.forEach(([x])=>x.disabled=true);const version=epoch;try{await fn(version);}catch(e){if(epoch===version){showStatus(e.message);if(e.resetIntent)saveIntent=null;}}finally{if(epoch===version){busy=false;controls.forEach(([x,v])=>x.disabled=v);if($('back')){$('back').disabled=page<=0;$('next').disabled=(page+1)*100>=changes.length;}if(rankingDirty&&$('ranking')&&!$('ranking').hidden){rankingDirty=false;void task(loadRanking);}}}}
 function onCutSaved(){rankingDirty=true;if(!busy&&$('ranking')&&!$('ranking').hidden){rankingDirty=false;void task(loadRanking);}}
 function skeleton(){document.getElementById('evolution-root').innerHTML=`<section class="ce-shell"><div class="ce-title"><div><h2>Evolución y provisiones</h2><p>Cada semana, un corte. Cada mes, su propia calidad.</p></div><button id="ce-recover" type="button">Comprobar guardado pendiente</button></div><p id="ce-status" role="status" aria-live="polite"></p><div id="ce-pending"></div><nav class="ce-tabs" aria-label="Análisis de cartera"><button type="button" data-ce-tab="comparison" aria-pressed="false">Comparación semanal</button><button type="button" data-ce-tab="fund" aria-pressed="true">Provisiones</button><button type="button" data-ce-tab="ranking" aria-pressed="false">Ranking de tiendas</button><button type="button" data-ce-tab="profile" aria-pressed="false">Historial para NOVA</button></nav>
-<section id="ce-ranking" hidden><div class="ce-title"><button id="ce-ranking-refresh" type="button">Actualizar ranking</button></div><div id="ce-ranking-result" class="exec-ranking"><p>Consulta el ranking para ver el detalle.</p></div><details><summary>Actualizar con archivo de KrediYA</summary><p>El archivo conserva los estados reportados y no crea pagos ni modifica tiendas.</p><form id="ce-independent-form" class="ce-controls"><label>Mes de venta<input id="ce-independent-month" type="month" required></label><label>Fecha del corte<input id="ce-independent-date" type="date" required></label><label>Archivo de ventas<input id="ce-independent-file" type="file" accept=".xlsx" required></label><button type="submit">Revisar archivo</button></form><p id="ce-independent-info" role="status"></p><button id="ce-independent-save" type="button" hidden>Guardar corte revisado</button></details><details id="ce-payjoy" hidden><summary>Cargar corte de PayJoy</summary><form id="ce-payjoy-form" class="ce-controls"><label>Fecha del corte<input id="ce-payjoy-date" type="date" required></label><label>Archivo de cartera<input id="ce-payjoy-file" type="file" accept=".xlsx" required></label><button>Revisar archivo</button><button type="button" id="ce-payjoy-search">Consultar corte guardado</button></form><p id="ce-payjoy-status" role="status"></p><button type="button" id="ce-payjoy-save" hidden>Guardar corte de PayJoy</button></details><details><summary>Corregir un corte cargado</summary><p>Retira un archivo incorrecto del ranking para poder cargar el correcto. El historial se conserva y no se cambian pagos, tiendas ni liquidaciones.</p><form id="ce-retire-form"><label>Corte cargado<select id="ce-retire-cut" required><option value="">Selecciona un corte</option></select></label><label>Motivo<textarea id="ce-retire-reason" minlength="5" maxlength="600" required></textarea></label><button type="submit">Retirar corte del ranking</button></form></details></section>
+<section id="ce-ranking" hidden><div class="ce-title"><button id="ce-ranking-refresh" type="button">Actualizar ranking</button></div><div id="ce-ranking-result" class="exec-ranking"><p>Consulta el ranking para ver el detalle.</p></div><details><summary>Actualizar con archivo de KrediYA</summary><p>El archivo conserva los estados reportados y no crea pagos ni modifica tiendas.</p><form id="ce-independent-form" class="ce-controls"><label>Mes de venta<input id="ce-independent-month" type="month" required></label><label>Fecha del corte<input id="ce-independent-date" type="date" required></label><label>Archivo de ventas<input id="ce-independent-file" type="file" accept=".xlsx" required></label><button type="submit">Revisar archivo</button></form><p id="ce-independent-info" role="status"></p><button id="ce-independent-save" type="button" hidden>Guardar corte revisado</button></details><details id="ce-agenda-promesas" hidden><summary>Llamadas de hoy · Promesas KrediYA</summary><button type="button" id="ce-agenda-consultar">Consultar promesas de hoy y vencidas</button><div id="ce-agenda-clientes" role="status"></div></details><details id="ce-alo" hidden><summary>Aló Credit · Calidad FPD7 por tienda</summary><form id="ce-alo-form" class="ce-controls"><label>Informe FPD7 de Aló<input type="file" id="ce-alo-file" accept=".xlsx" required></label><button>Revisar informe</button></form><div id="ce-alo-result" role="status"></div></details><details id="ce-payjoy" hidden><summary>PayJoy · Ranking y cortes</summary><form id="ce-payjoy-form" class="ce-controls"><label>Fecha del corte<input id="ce-payjoy-date" type="date" required></label><label>Archivo de cartera<input id="ce-payjoy-file" type="file" accept=".xlsx" required></label><button>Revisar archivo</button><button type="button" id="ce-payjoy-search">Consultar corte guardado</button></form><p id="ce-payjoy-status" role="status"></p><button type="button" id="ce-payjoy-save" hidden>Guardar corte de PayJoy</button></details><details><summary>Corregir un corte cargado</summary><p>Retira un archivo incorrecto del ranking para poder cargar el correcto. El historial se conserva y no se cambian pagos, tiendas ni liquidaciones.</p><form id="ce-retire-form"><label>Corte cargado<select id="ce-retire-cut" required><option value="">Selecciona un corte</option></select></label><label>Motivo<textarea id="ce-retire-reason" minlength="5" maxlength="600" required></textarea></label><button type="submit">Retirar corte del ranking</button></form></details></section>
 <section id="ce-comparison" hidden><div class="ce-controls"><label>Mes de venta<input id="ce-month" type="month" value="2026-10"></label><button id="ce-load" type="button">Consultar cortes</button><label>Corte actual<select id="ce-current"></select></label><label>Comparar con<select id="ce-previous"></select></label><button id="ce-compare" type="button">Comparar cortes</button></div><div id="ce-comparison-result"><p>Consulta los cortes guardados del mes.</p></div><div class="ce-scroll"><table><thead><tr><th>Crédito</th><th>Tienda / aliado</th><th>Pagadas antes / ahora</th><th>Atrasadas antes / ahora</th><th>Cambio observado</th></tr></thead><tbody id="ce-changes"></tbody></table></div><div class="ce-controls"><button id="ce-back" type="button">Anterior</button><span id="ce-page"></span><button id="ce-next" type="button">Siguiente</button></div></section>
 <section id="ce-fund"><div class="ce-title"><h3>Provisión y costos por mes</h3></div><p class="ce-notice">El mes corresponde a la venta del crédito, no necesariamente a la fecha del pago. El cruce incluye solo los costos registrados. Los pagos que ya aparecen en el corte no se descuentan otra vez de los créditos. El saldo es teórico y no confirma dinero disponible en banco.</p><div id="ce-coverage"></div><div class="ce-title"><h3>Fondo de provisiones</h3><button id="ce-refresh-funds" type="button">Actualizar fondo</button></div><p class="ce-notice">Andrea y Mayte preparan los casos. Solo Óscar autoriza. Registrar un uso documenta el soporte; no ejecuta una transferencia ni modifica la deuda del cliente.</p><div id="ce-fund-summary"></div><div class="ce-scroll"><table><thead><tr><th>Mes que aporta</th><th>Generada</th><th>Usos anteriores</th><th>Reservada</th><th>Usada con soporte</th><th>Saldo declarado conciliado</th></tr></thead><tbody id="ce-fund-rows"></tbody></table></div>
 <details id="ce-reconcile" hidden><summary>Conciliar provisión disponible</summary><p>Incluye las provisiones negativas. Descuenta pagos históricos y confirma cuánto dinero está realmente separado. Guarda el documento que soporta esta conciliación.</p><form id="ce-source-form" class="ce-controls"><label>Mes de la provisión<input id="ce-source-month" type="month" required></label><button>Consultar liquidaciones</button></form><p id="ce-source-info"></p><form id="ce-funding-form" hidden><label>Usos anteriores de estas provisiones (COP)<input id="ce-prior" type="number" min="0" step="1" required></label><label>Saldo conciliado de este aporte (COP)<input id="ce-cash" type="number" step="1" required></label><label>Archivo de soporte de la conciliación<input id="ce-fund-file" type="file" required></label><label>Referencia de usos anteriores, si hubo<input id="ce-prior-ref" maxlength="600"></label><label>Archivo de soporte de usos anteriores<input id="ce-prior-file" type="file"></label><p>Se guarda la huella del archivo y su referencia. Conserva el original: no se carga ni se verifica el saldo bancario.</p><label>Referencia del soporte y conciliación<textarea id="ce-fund-evidence" minlength="5" maxlength="600" required></textarea></label><p>Un aporte negativo reduce el fondo acumulado. No se convertirá en cero.</p><button>Confirmar conciliación</button></form></details>
@@ -29,7 +29,7 @@ async function loadRanking(v){
  });if(v!==epoch)return;window.KoraExecutiveRanking.mount(host,ranking,{provisional:ranking.provisional,canManageCredit:c=>D.uuid(c.cutId)&&(c.sourceKind==='independent'||(c.sourceKind==='legacy'&&D.uuid(c.operationId))),onManageCredit:c=>{try{if(c.sourceKind==='legacy')window.CobraQualityPanel.openOperation(c.cutId,c.operationId);else window.KoraIndependentManagement.open({host:document.getElementById('evolution-root'),connection,customer:c});}catch(e){showStatus(e.message);}}});if(!ranking.provisional){const notice=document.createElement('p');notice.className='ce-notice';notice.textContent='Esta sesión no tiene acceso a los costos históricos.';host.append(notice);}retirableCuts=ranking.retirableCuts||[];if(retireIntent&&!retirableCuts.some(c=>c.id===retireIntent.id))retireIntent=null;const selector=$('retire-cut');selector.replaceChildren(new Option('Selecciona un corte',''));for(const c of retirableCuts){const option=new Option(`${c.cohort.slice(0,7)} · corte ${c.cutoff} · ${c.rowCount} créditos`,c.id);selector.add(option);}showStatus('Ranking actualizado con los cortes disponibles.');
  }catch(e){if(v===epoch)host.textContent=e.message;throw e;}
 }
-async function compare(v){if(!current||!$('previous').value)throw Error('Selecciona dos cortes de fechas distintas.');const previous=await connection.loadCut($('previous').value);if(v!==epoch)return;const r=D.compare(previous,current);changes=r.changes;page=0;$('comparison-result').innerHTML=`<div class="ce-strip"><article><span>Antes · ${escape(previous.cutoff)}</span><strong>${percent(r.previous.ratio)}</strong></article><article><span>Actual · ${escape(current.cutoff)}</span><strong>${percent(r.current.ratio)}</strong></article><article><span>Variación en ${r.days} días</span><strong>${r.percentagePoints===null?'No comparable':new Intl.NumberFormat('es-CO',{maximumFractionDigits:2,signDisplay:'always'}).format(r.percentagePoints)+' pp'}</strong></article><article><span>Reportaron más cuotas pagadas</span><strong>${r.counts.payments_reported}</strong></article></div><p class="ce-notice">Mora nominal estimada. La comparación incluye lo informado en cada corte; los cambios del denominador también afectan el porcentaje. ${r.samePopulation?'La población coincide.':`La población cambió: ${r.counts.new} nuevos, ${r.counts.absent} ausentes y ${r.counts.review} en revisión. No atribuyas toda la variación a recaudos.`}</p><p>${r.movements.paid_installments} cuotas adicionales figuran pagadas; ${r.movements.more_overdue} créditos tienen más atraso y ${r.movements.less_overdue} tienen menos. No se registraron abonos ni se identifica quién pagó.</p><p>Sin pagos y con atraso: ${r.previous.zero} → ${r.current.zero}. Un pago y con atraso: ${r.previous.one} → ${r.current.one}.</p>`;renderChanges();showStatus('Comparación lista. No se registraron pagos.');}
+async function compare(v){if(!current||!$('previous').value)throw Error('Selecciona dos cortes de fechas distintas.');const previous=await connection.loadCut($('previous').value);if(v!==epoch)return;const r=D.compare(previous,current);changes=r.changes;page=0;$('comparison-result').innerHTML=`<div class="ce-strip"><article><span>Antes · ${escape(previous.cutoff)}</span><strong>${percent(r.previous.ratio)}</strong></article><article><span>Actual · ${escape(current.cutoff)}</span><strong>${percent(r.current.ratio)}</strong></article><article><span>Meta de mora general del corte</span><strong>${escape(r.current.goal.label)}</strong><small>${r.current.targetMet===null?'Sin evaluar':r.current.targetMet?'Dentro de meta':'Fuera de meta'}</small></article><article><span>Variación en ${r.days} días</span><strong>${r.percentagePoints===null?'No comparable':new Intl.NumberFormat('es-CO',{maximumFractionDigits:2,signDisplay:'always'}).format(r.percentagePoints)+' pp'}</strong></article><article><span>Reportaron más cuotas pagadas</span><strong>${r.counts.payments_reported}</strong></article></div><p class="ce-notice">Mora nominal estimada. La comparación incluye lo informado en cada corte; los cambios del denominador también afectan el porcentaje. ${r.samePopulation?'La población coincide.':`La población cambió: ${r.counts.new} nuevos, ${r.counts.absent} ausentes y ${r.counts.review} en revisión. No atribuyas toda la variación a recaudos.`}</p><p>${r.movements.paid_installments} cuotas adicionales figuran pagadas; ${r.movements.more_overdue} créditos tienen más atraso y ${r.movements.less_overdue} tienen menos. No se registraron abonos ni se identifica quién pagó.</p><p>Sin pagos y con atraso: ${r.previous.zero} → ${r.current.zero}. Un pago y con atraso: ${r.previous.one} → ${r.current.one}.</p>`;renderChanges();showStatus('Comparación lista. No se registraron pagos.');}
 async function loadCoverage(v){
  const host=$('coverage');host.textContent='Consultando provisiones y costos…';
  try{const report=await connection.coverageBook();if(v!==epoch)return;const rows=D.coverageRows(report), amount=x=>x===null?'Pendiente de revisión':money(x*100);
@@ -50,7 +50,70 @@ async function loadProfile(v){$('profile-result').replaceChildren();const id=$('
 async function start(c){connection=c;skeleton();const root=document.getElementById('evolution-root');root.onclick=e=>{const tab=e.target.closest('[data-ce-tab]')?.dataset.ceTab;if(tab&&!busy){if(!saveIntent)showStatus('');for(const id of ['comparison','fund','ranking','profile'])$(id).hidden=id!==tab;root.querySelectorAll('[data-ce-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ceTab===tab)));if(tab==='fund')task(loadFunds);if(tab==='ranking')task(loadRanking);}const id=e.target.closest('[data-ce-review]')?.dataset.ceReview;if(id&&!busy)openReview(id);const pendingKind=e.target.closest('[data-ce-discard]')?.dataset.ceDiscard;if(pendingKind)task(async v=>{const review=fundReviews.get(pendingKind);if(!review)throw Error('Comprueba los pendientes otra vez.');const result=await connection.discardFund(pendingKind,review.reviewToken,$('ack-'+pendingKind).checked);if(v!==epoch)return;fundReviews.delete(pendingKind);saveIntent=null;$('pending').replaceChildren();showStatus(result.state==='discarded'?'Aviso local liberado. El resultado anterior sigue sin confirmar: revisa el libro y el soporte antes de preparar otra solicitud.':result.state==='confirmed'?'El registro ya estaba confirmado; no lo repitas.':'Se encontró otra versión o el aviso ya cambió. Revisa el libro.');await loadFunds(v);});};$('load').onclick=()=>task(loadMonth);$('current').onchange=()=>task(chooseCurrent);$('compare').onclick=()=>task(compare);$('back').onclick=()=>{page--;renderChanges();};$('next').onclick=()=>{page++;renderChanges();};$('refresh-funds').onclick=()=>task(loadFunds);$('ranking-refresh').onclick=()=>task(loadRanking);$('profile-load').onclick=()=>task(loadProfile);$('profile-credit').onchange=()=>$('profile-result').replaceChildren();
 let payjoyIntent=null;
 $('payjoy').hidden=!c.payjoyAvailable;
-$('payjoy-form').oninput=()=>{payjoyIntent=null;$('payjoy-save').hidden=true;$('payjoy-status').textContent='';};
+$('alo').hidden=!c.payjoyAvailable;
+$('agenda-promesas').hidden=!c.payjoyAvailable;
+$('agenda-consultar').onclick=()=>task(async v=>{
+ const host=$('agenda-clientes');host.textContent='Consultando compromisos…';
+ const rows=await connection.withIndependent(async gateway=>{
+  let after=null;const rows=[];
+  for(;;){
+   const {data}=await gateway.rpc('cartera_krediya_agenda_promesas',{p_after:after,p_limit:100});
+   if(!Array.isArray(data?.items)||typeof data.has_more!=='boolean'||data.items.length>100||
+      (data.has_more&&data.items.length!==100))throw Error('No se pudo verificar la agenda.');
+   for(const item of data.items){
+    if(!Number.isSafeInteger(item.event_no)||item.event_no<=(after??0))throw Error('Agenda incompleta.');
+    after=item.event_no;rows.push(item);
+   }
+   if(!data.has_more)return rows;
+  }
+ });
+ if(v!==epoch)return;
+ host.textContent=rows.length?'':'Sin compromisos independientes de KrediYA pendientes para hoy.';
+ rows.sort((a,b)=>a.promise_date.localeCompare(b.promise_date)||a.event_no-b.event_no);
+ for(const item of rows){
+  const line=document.createElement('p');
+  line.textContent=[item.promise_date,item.customer||item.credit,item.store,item.active?'Confirmar pago':'Revisar el corte antes de llamar'].filter(Boolean).join(' · ');
+  if(item.active){
+   const manage=document.createElement('button');manage.type='button';manage.textContent='Gestionar';
+   manage.onclick=()=>window.KoraIndependentManagement.open({host,connection,customer:{credit:item.credit,customer:item.customer,
+    reportedStore:item.store,cutId:item.cut_id,sourceKind:'independent'}});
+   line.append(' ',manage);
+  }
+  host.append(line);
+ }
+});
+
+$('alo-file').onchange=()=>$('alo-result').replaceChildren();
+$('alo-form').onsubmit=e=>{e.preventDefault();task(async v=>{
+ const file=$('alo-file').files[0],host=$('alo-result');
+ host.replaceChildren();
+ if(!file||!file.size||file.size>5*1024*1024)throw Error('Selecciona un archivo de Aló de hasta 5 MB.');
+ const bytes=await file.arrayBuffer();
+ const ranking=await new Promise((resolve,reject)=>{
+  const worker=new Worker('/creditek/erp/alo-quality-worker.js');
+  const finish=(fn,value)=>{clearTimeout(timer);worker.terminate();fn(value);};
+  const timer=setTimeout(()=>finish(reject,Error('El informe excedió el tiempo de lectura.')),30000);
+  worker.onerror=()=>finish(reject,Error('No se pudo leer el archivo.'));
+  worker.onmessage=({data})=>data.error?finish(reject,Error(data.error)):finish(resolve,data.ranking);
+  worker.postMessage(bytes,[bytes]);
+ });
+ if(v!==epoch)return;
+ const percent=n=>n.toLocaleString('es-CO',{style:'percent',maximumFractionDigits:2});
+ const table=document.createElement('table');table.createCaption().textContent=file.name+' · Vista previa';
+ const head=table.createTHead().insertRow();
+ for(const name of ['Tienda','Ventas evaluadas','Casos FPD7','FPD7','Máximo del archivo','Cumplimiento']){
+  const th=document.createElement('th');th.scope='col';th.textContent=name;head.append(th);
+ }
+ const tbody=table.createTBody();
+ for(const item of ranking){
+  const row=tbody.insertRow();
+  for(const value of [item.store,item.sales,item.cases,item.rate===null?'Sin muestra':percent(item.rate),percent(item.goal),
+   item.meets===null?'Sin evaluar':item.meets?'Cumple':'Supera el máximo'])row.insertCell().textContent=String(value);
+ }
+ host.replaceChildren(table);
+});};
+
+$('payjoy-form').oninput=()=>{document.querySelector('[data-payjoy-ranking]')?.remove();payjoyIntent=null;$('payjoy-save').hidden=true;$('payjoy-status').textContent='';};
 $('payjoy-form').onsubmit=e=>{e.preventDefault();task(async v=>{
  payjoyIntent=null;$('payjoy-save').hidden=true;
  const intent=await window.KoraPayjoyCut.review($('payjoy-file').files[0],$('payjoy-date').value);
@@ -59,6 +122,7 @@ $('payjoy-form').onsubmit=e=>{e.preventDefault();task(async v=>{
  $('payjoy-status').textContent=intent.p_rows.length+' créditos reportados. El corte se guarda como observación de PayJoy.';
 });};
 $('payjoy-search').onclick=()=>task(async v=>{
+ document.querySelector('[data-payjoy-ranking]')?.remove();
  const cutoff=$('payjoy-date').value;
  if(!cutoff)throw Error('Selecciona la fecha del corte de PayJoy.');
  const result=await window.KoraPayjoyCut.summary(c,cutoff);
@@ -66,6 +130,25 @@ $('payjoy-search').onclick=()=>task(async v=>{
  $('payjoy-status').textContent=result
   ? 'Corte del '+cutoff+': '+result.count+' créditos de '+result.stores+' tiendas. En '+result.unknown+' créditos PayJoy dejó el conteo de cuotas faltantes sin informar.'
   : 'Todavía no hay un corte de PayJoy guardado para esta fecha.';
+ if(result){
+  const table=document.createElement('table'),caption=table.createCaption();
+  caption.textContent='PayJoy · Créditos con cuotas faltantes reportadas al '+cutoff;
+  const head=table.createTHead().insertRow();
+  for(const title of ['Tienda','Créditos','Con faltantes','Sin dato','% con faltantes entre informados']){
+   const th=document.createElement('th');th.scope='col';th.textContent=title;head.append(th);
+  }
+  const body=table.createTBody();
+  for(const item of result.ranking){
+   const row=body.insertRow();
+   for(const value of [item.store,item.credits,item.withMissing,item.credits-item.known,
+    item.known?(item.withMissing/item.known).toLocaleString('es-CO',{style:'percent',maximumFractionDigits:1}):'Sin dato']){
+    row.insertCell().textContent=String(value);
+   }
+  }
+  $('payjoy-status').after(table);
+  table.dataset.payjoyRanking='';
+ }
+
 });
 $('payjoy-save').onclick=()=>task(async v=>{
  if(!payjoyIntent)throw Error('Revisa primero el archivo de PayJoy.');

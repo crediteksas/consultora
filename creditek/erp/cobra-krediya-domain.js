@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const goals=typeof module==='object'&&module.exports?require('./krediya-metas.js'):root.KoraKrediyaMetas;
   const DAY = 86400000;
   const REQUIRED = ['Fecha','# Crédito','Cédula','Nombres','Apellidos','Tienda','Monto a Financiar','Monto Cuota','# Cuotas','Frecuencia del Pago','Cuotas cicladas','Cuotas pagadas','Cuotas atrasadas','Estado del contrato','Estado de la solicitud'];
   const clean = value => String(value ?? '').trim();
@@ -100,7 +101,9 @@
     const s={credits:rows.length,stores:new Set(rows.map(r=>r.store)).size,cycledCents:0,arrearsCents:0,zeroAll:0,one:0,oneOverdue:0,overdue:0,calendarMismatches:0};
     for(const r of rows){s.cycledCents+=r.cycledCents;s.arrearsCents+=r.arrearsCents;s.zeroAll+=r.paid===0;s.one+=r.paid===1;s.oneOverdue+=r.group==='one';s.overdue+=r.overdue>0;s.calendarMismatches+=r.calendarMismatch;}
     s.ratio=s.cycledCents>0?s.arrearsCents/s.cycledCents:null;
-    s.targetMetEstimated=s.ratio===null?null:BigInt(s.arrearsCents)*100n<BigInt(s.cycledCents)*22n;
+    const months=new Set(rows.map(r=>r.month)),dates=new Set(rows.map(r=>r.cutoff));
+    s.goal=goals.evaluate(months.size===1?rows[0].month:null,dates.size===1?rows[0].cutoff:null,s.arrearsCents,s.cycledCents);
+    s.targetMetEstimated=s.goal.meets;
     return s;
   }
   function compareCuts(before,after) {
@@ -153,9 +156,11 @@
   function formatRatio(summary){
     if(summary.ratio===null)return 'No calculable';
     const formatted=new Intl.NumberFormat('es-CO',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2}).format(summary.ratio);
-    if(Math.round(summary.ratio*10000)===2200){
-      const left=BigInt(summary.arrearsCents)*100n,right=BigInt(summary.cycledCents)*22n;
-      if(left<right)return '< 22 %';if(left>right)return '> 22 %';
+    const limit=summary.goal?.limit;
+    if(limit!=null && Math.round(summary.ratio*10000)===limit*10){
+      const left=BigInt(summary.arrearsCents)*1000n,right=BigInt(summary.cycledCents)*BigInt(limit);
+      const label=(limit/10).toLocaleString('es-CO')+' %';
+      if(left<right)return '< '+label;if(left>right)return '> '+label;
     }
     return formatted;
   }

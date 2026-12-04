@@ -43,7 +43,8 @@ window.KoraPayjoyCut = (() => {
   async function summary(connection,cutoff) {
     return connection.withIndependent(async gateway=>{
       let count=0,unknown=0,id=null,hash=null;
-      const stores=new Set();
+      const stores=new Map();
+      const orders=new Set();
       for(let offset=0;offset<10000;offset+=100){
         const {data}=await gateway.rpc('cartera_payjoy_leer',{p_cutoff:cutoff,p_offset:offset,p_limit:100});
         if(offset===0 && data===null)return null;
@@ -52,10 +53,23 @@ window.KoraPayjoyCut = (() => {
            (offset && (data.id!==id || data.file_sha256!==hash || data.row_count!==count)))throw Error('Consulta incompleta del corte de PayJoy.');
         id=data.id;hash=data.file_sha256;count=data.row_count;
         for(const row of data.observations){
-          stores.add(row.store_as_reported);
-          if(row.reported_missing===null)unknown++;
+          const store=row.store_as_reported, missing=row.reported_missing;
+          if(typeof store!=='string' || !store.trim() || typeof row.finance_order!=='string' ||
+             !row.finance_order || orders.has(row.finance_order) ||
+             (missing!==null && (!Number.isSafeInteger(missing) || missing<0)))
+            throw Error('El corte tiene observaciones ambiguas.');
+          orders.add(row.finance_order);
+          const item=stores.get(store) || {store,credits:0,known:0,withMissing:0};
+          item.credits++;
+          if(missing===null)unknown++;
+          else {item.known++; if(missing>0)item.withMissing++;}
+          stores.set(store,item);
         }
-        if(offset+data.observations.length===count)return {count,unknown,stores:stores.size};
+        if(offset+data.observations.length===count)return {count,unknown,stores:stores.size,
+          ranking:[...stores.values()].sort((a,b)=>{
+            if(!a.known || !b.known) return Number(!!b.known)-Number(!!a.known) || a.store.localeCompare(b.store,'es');
+            return b.withMissing/b.known-a.withMissing/a.known || a.store.localeCompare(b.store,'es');
+          })};
       }
       throw Error('Consulta incompleta del corte de PayJoy.');
     });

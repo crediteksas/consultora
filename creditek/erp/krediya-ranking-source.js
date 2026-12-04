@@ -37,10 +37,32 @@ async function build({legacyList,readIndependent,readLegacy,asOf,coverage,now=ne
   if(rows.length!==x.row_count)throw Error('Detalle de corte incompleto.');for(const r of rows){if(typeof r.store!=='string'||!r.store.trim())throw Error('Detalle de corte incompleto.');affected.add(r.store.trim());}const cut={cohort,cutoff:x.cutoff,rowCount:x.row_count,cutId:x.id,sourceKind:x.kind,rows};if(canonical&&signature(canonical.rows)!==signature(cut.rows))conflict=true;canonical=cut;
  }if(conflict){if(latestDate.get(cohort)===versions[0].cutoff)currentConflicts.set(cohort,affected);else historicalConflicts.add(cohort);continue;}total+=canonical.rowCount;if(total>30000)throw Error('Demasiados créditos para consultar sin agregación.');cuts.push(canonical);}
  for(const x of retired){const month=x.cohort.slice(0,7);if(!latestDate.has(month)||latestDate.get(month)<x.cutoff){const affected=currentConflicts.get(month)||new Set();for(const c of cuts.filter(c=>c.cohort===month))for(const r of c.rows)affected.add(r.store.trim());currentConflicts.set(month,affected);}}
+ const storeHistory=new Map();
+ for(const cut of cuts){
+  const totals=new Map();
+  for(const row of cut.rows){
+   const name=row.store.trim(),entry=totals.get(name)||{cohort:cut.cohort,cutoff:cut.cutoff,active:0,overdue:0,cancelled:0,arrearsCents:0,cycledCents:0,amountsComplete:true};
+   if(row.status==='cancelled_approved')entry.cancelled++;
+   else if(row.status==='signed_approved' && Number.isSafeInteger(row.reported_overdue) && row.reported_overdue>=0){
+    entry.active++;if(row.reported_overdue>0)entry.overdue++;
+    if(Number.isSafeInteger(row.cycled)&&row.cycled>=row.reported_overdue&&Number.isSafeInteger(row.fee_cents)&&row.fee_cents>0){
+     entry.cycledCents+=row.cycled*row.fee_cents;entry.arrearsCents+=row.reported_overdue*row.fee_cents;
+     if(!Number.isSafeInteger(entry.cycledCents)||!Number.isSafeInteger(entry.arrearsCents))throw Error('Importe fuera de rango.');
+    }else entry.amountsComplete=false;
+   }else throw Error('Estado de crédito incompleto en el historial.');
+   totals.set(name,entry);
+  }
+  for(const [name,entry] of totals){
+   if(!storeHistory.has(name))storeHistory.set(name,[]);
+   storeHistory.get(name).push(entry);
+  }
+ }
  const usable=cuts.filter(c=>!currentConflicts.has(c.cohort)),report=R.rank(usable,{asOf});for(const month of historicalConflicts){const affected=new Set(usable.filter(c=>c.cohort===month&&c.cutoff===latestDate.get(month)).flatMap(c=>c.rows.map(r=>r.store.trim())));for(const g of report.results)if(affected.has(g.reportedStore))g.conflicts++;}
  for(const stores of currentConflicts.values())for(const store of stores){let g=report.results.find(x=>x.reportedStore===store);if(!g){g={reportedStore:store,active:0,overdue:0,unknown:0,conflicts:0,cancelled:0,estimatedArrearsCents:0,financedCents:0,financedComplete:false,overdueCustomers:[],months:[],oldestCutoff:null,costs:'not_verified'};report.results.push(g);}g.conflicts++;}
  report.results.sort((a,b)=>(b.active?b.overdue/b.active:-1)-(a.active?a.overdue/a.active:-1)||b.overdue-a.overdue||a.reportedStore.localeCompare(b.reportedStore,'es'));report.historicalConflicts=[...historicalConflicts].sort();report.currentConflicts=[...currentConflicts.keys()].sort();report.retirableCuts=independent.filter(x=>!x.retired&&x.cutoff<=asOf).map(x=>({id:x.id,cohort:x.cohort,cutoff:x.cutoff,rowCount:x.row_count}));
- if(coverage!==undefined){const current=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);if(current!==asOf)throw Error('Los costos disponibles solo corresponden a la consulta actual.');report.provisional=associateCoverage(usable,coverage,asOf,new Set([...historicalConflicts,...currentConflicts.keys()]));}return report;
+ if(coverage!==undefined){const current=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);if(current!==asOf)throw Error('Los costos disponibles solo corresponden a la consulta actual.');report.provisional=associateCoverage(usable,coverage,asOf,new Set([...historicalConflicts,...currentConflicts.keys()]));}for(const group of report.results)group.storeHistory=(storeHistory.get(group.reportedStore)||[])
+  .sort((a,b)=>b.cutoff.localeCompare(a.cutoff)||b.cohort.localeCompare(a.cohort));
+ return report;
 }
 const api={build,associateCoverage};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.KoraKrediyaRankingSource=api;
 })(typeof window!=='undefined'?window:globalThis);

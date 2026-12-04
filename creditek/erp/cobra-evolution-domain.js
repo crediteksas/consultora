@@ -1,6 +1,7 @@
 /* Review candidate. Pure calculations over canonical observations; no credit decisions. */
 (function(root){
 'use strict';
+const goals=typeof module==='object'&&module.exports?require('./krediya-metas.js'):root.KoraKrediyaMetas;
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
 const day=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const month=x=>typeof x==='string'&&/^\d{4}-(0[1-9]|1[0-2])-01$/.test(x);
@@ -17,7 +18,7 @@ function cut(value){
  }
  sum(value.observations,'cycled_cents');sum(value.observations,'arrears_cents');return value;
 }
-function summary(rows){const cycled=sum(rows,'cycled_cents'),arrears=sum(rows,'arrears_cents');return {credits:rows.length,cycled,arrears,ratio:cycled?arrears/cycled:null,zero:rows.filter(r=>r.paid===0&&r.overdue>0).length,one:rows.filter(r=>r.paid===1&&r.overdue>0).length,overdue:rows.filter(r=>r.overdue>0).length,targetMet:cycled?BigInt(arrears)*100n<BigInt(cycled)*22n:null};}
+function summary(rows,cut){const cycled=sum(rows,'cycled_cents'),arrears=sum(rows,'arrears_cents');return {credits:rows.length,cycled,arrears,ratio:cycled?arrears/cycled:null,zero:rows.filter(r=>r.paid===0&&r.overdue>0).length,one:rows.filter(r=>r.paid===1&&r.overdue>0).length,overdue:rows.filter(r=>r.overdue>0).length,goal:goals.evaluate(cut?.cohort_month?.slice(0,7),cut?.cutoff,arrears,cycled),targetMet:goals.evaluate(cut?.cohort_month?.slice(0,7),cut?.cutoff,arrears,cycled).meets};}
 const sameTerms=(a,b)=>['contract','document','customer','store','created','financed_cents','fee_cents','total_installments','frequency'].every(k=>a[k]===b[k]);
 function compare(previous,current){
  cut(previous);cut(current);requireTrue(previous.cohort_month===current.cohort_month,'Compara el mismo mes de venta.');requireTrue(previous.cutoff<current.cutoff,'Selecciona un corte de una fecha anterior.');
@@ -25,7 +26,7 @@ function compare(previous,current){
  for(const r of current.observations){const p=before.get(r.operation_id);let state='new';if(p){state=!sameTerms(p,r)||r.paid<p.paid||r.cycled<p.cycled?'review':r.paid>p.paid?'payments_reported':r.overdue>p.overdue?'new_overdue':r.cycled!==p.cycled?'schedule_changed':'unchanged';if(state!=='review'){oldCommon.push(p);newCommon.push(r);}}
   changes.push({operation_id:r.operation_id,contract:r.contract,customer:r.customer,store:r.store,state,paidBefore:p?.paid??null,paidNow:r.paid,overdueBefore:p?.overdue??null,overdueNow:r.overdue,paidDelta:p&&state!=='review'?r.paid-p.paid:null,overdueDelta:p&&state!=='review'?r.overdue-p.overdue:null,cycledDelta:p&&state!=='review'?r.cycled-p.cycled:null});}
  for(const r of previous.observations)if(!after.has(r.operation_id))changes.push({operation_id:r.operation_id,contract:r.contract,customer:r.customer,store:r.store,state:'absent',paidBefore:r.paid,paidNow:null,overdueBefore:r.overdue,overdueNow:null,paidDelta:null,overdueDelta:null,cycledDelta:null});
- const a=summary(previous.observations),b=summary(current.observations),matchedBefore=summary(oldCommon),matchedAfter=summary(newCommon);
+ const a=summary(previous.observations,previous),b=summary(current.observations,current),matchedBefore=summary(oldCommon,previous),matchedAfter=summary(newCommon,current);
  const comparable=changes.filter(r=>r.paidDelta!==null),movements={paid_credits:comparable.filter(r=>r.paidDelta>0).length,paid_installments:sum(comparable,'paidDelta'),more_overdue:comparable.filter(r=>r.overdueDelta>0).length,less_overdue:comparable.filter(r=>r.overdueDelta<0).length};
  return {previous:a,current:b,days:(Date.parse(current.cutoff)-Date.parse(previous.cutoff))/86400000,changes,counts:Object.fromEntries(['new','review','payments_reported','new_overdue','schedule_changed','unchanged','absent'].map(k=>[k,changes.filter(r=>r.state===k).length])),movements,matchedBefore,matchedAfter,percentagePoints:changes.every(r=>!['new','absent','review'].includes(r.state))&&a.ratio!==null&&b.ratio!==null?(b.ratio-a.ratio)*100:null,samePopulation:changes.every(r=>!['new','absent','review'].includes(r.state)),paymentTransactionsCreated:false};
 }

@@ -35,6 +35,26 @@ function mount(host,report,{onManageCredit,canManageCredit=()=>true,provisional}
  for(const x of ['#','Tienda o aliado','Firmados en corte','Anulados','Financiado','Con atraso','Valor de cuotas atrasadas (estimado)','Al día','Calidad',...(provisional?['Gastos históricos por revisar']:[]),''])tr.append(make('th','',x));head.append(tr);table.append(head);const body=make('tbody');
  const dialog=make('dialog','exec-dialog');dialog.setAttribute('aria-labelledby','exec-dialog-title');host.append(dialog);
  let previousFocus=null,restoreFocus=true;
+ function showStoreHistory(g){
+  previousFocus=document.activeElement;restoreFocus=true;dialog.replaceChildren();
+  const top=make('div','exec-dialog-head'),title=make('h3','','Calidad histórica · '+g.reportedStore);
+  title.id='exec-dialog-title';
+  const close=make('button','exec-close','Cerrar');close.type='button';close.onclick=()=>dialog.close();
+  top.append(title,close);dialog.append(top);
+  const table=make('table'),headers=table.createTHead().insertRow();
+  for(const text of ['Fecha del corte','Mes de venta','Firmados','Anulados','Con atraso','% de créditos con atraso','Mora por valor estimada']){
+   const th=make('th','',text);th.scope='col';headers.append(th);
+  }
+  const body=table.createTBody();
+  for(const observation of g.storeHistory){
+   const row=body.insertRow();
+   for(const value of [observation.cutoff,observation.cohort,observation.active,observation.cancelled,observation.overdue,
+    observation.active?(observation.overdue/observation.active).toLocaleString('es-CO',{style:'percent',maximumFractionDigits:2}):'Sin base',
+    observation.amountsComplete&&observation.cycledCents?(observation.arrearsCents/observation.cycledCents).toLocaleString('es-CO',{style:'percent',maximumFractionDigits:2}):'Sin base monetaria'])
+    row.insertCell().textContent=String(value);
+  }
+  dialog.append(table);dialog.showModal();
+ }
  function showCancellationHistory(g){
   previousFocus=document.activeElement;restoreFocus=true;dialog.replaceChildren();
   const top=make('div','exec-dialog-head'),title=make('h3','','Historial de anulaciones · '+g.reportedStore);
@@ -69,6 +89,9 @@ function mount(host,report,{onManageCredit,canManageCredit=()=>true,provisional}
   const stale=g.oldestCutoff&&(Date.parse(report.asOf)-Date.parse(g.oldestCutoff))/86400000>7;const label=incomplete?'Datos incompletos':g.ratio===null?'Sin datos':stale?'Corte antiguo':g.active<5?(g.overdue?'Alerta · muestra pequeña':'Muestra pequeña'):g.ratio>=0.5?'Alerta alta':g.overdue?'En seguimiento':'Al día';const cls=incomplete||g.ratio===null||stale?'neutral':g.ratio>=0.5?'high':g.overdue?'medium':g.active<5?'neutral':'good';const quality=make('td');quality.append(make('span','exec-quality '+cls,label));if(nameUncertain)quality.append(make('small','','Nombre similar por revisar'));if(incomplete&&g.overdue)quality.append(make('small','','Hay atrasos en los cortes disponibles'));if(g.conflicts)quality.append(make('small','','Datos contradictorios entre cortes'));row.append(quality);
   if(provisional){const p=costs.get(g.reportedStore),cost=make('td','exec-cost');cost.textContent=p?money((p.installmentPesos+p.cancellationPesos)*100):'Sin verificar';cost.title='Suma de registros sin conciliar; puede contener duplicados y no representa pérdida neta.';row.append(cost);}
   const action=make('td');const button=make('button','exec-open',unavailable?'Corte por revisar':'Ver clientes');button.type='button';button.disabled=unavailable;button.onclick=()=>showCustomers(g);action.append(button);
+  if(g.storeHistory?.length){
+   const history=make('button','exec-open','Calidad histórica');history.type='button';history.onclick=()=>showStoreHistory(g);action.append(history);
+  }
   if(g.cancellationHistory?.length){
    const history=make('button','exec-open','Historial de anulaciones');
    history.type='button';history.onclick=()=>showCancellationHistory(g);action.append(history);

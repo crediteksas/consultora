@@ -104,8 +104,8 @@
       "sha256": "e01291172b92895e82fc6ee00582d6ed05cc836831df6e2ef4f791c35150057d"
     },
     {
-      "path": "tests/fixtures/supabase-compat/cartera-cortes-ordinarios/release.json",
-      "sha256": "51cd171b4046a61fd750ecf477fc1e77eb54099ccbfa80737b5694f6a42e12e7"
+      "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/release.json",
+      "sha256": "21a4f764204eeb793bc6594d7a7a69fa7417c9b064162dd1ab57d72b12084fd7"
     },
     {
       "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",

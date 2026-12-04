@@ -166,7 +166,7 @@ test('no inventa éxito sin confirmación y no repite un registro ya confirmado'
 
 test('formulario usa flujo privado, error inline persistente y capas oficiales KORA', async () => {
   const html = await readFile(new URL('../../creditek/erp/proveedores.html',import.meta.url),'utf8');
-  assert.match(html,/proveedores-saldo-inicial\.js\?v=1\.1\.0/);
+  assert.match(html,/proveedores-saldo-inicial\.js\?v=1\.1\.1/);
   assert.match(html,/registroSaldoInicial\.registrar\(datos/);
   assert.match(html,/id="saldo-inicial-estado"[^>]*role="status"/);
   assert.match(html,/#modal-saldo-inicial\s*\{[^}]*--ctk-z-modal, 700/);

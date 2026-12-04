@@ -55,7 +55,10 @@
   function resolverSoporte(path) {
     const ruta = String(path || '');
     const privadoProveedor = /^(compras|pagos-proveedores|saldos-iniciales-proveedores)\//.test(ruta);
-    return { bucket: privadoProveedor ? BUCKET_PROVEEDORES : ruta.startsWith(PREFIX) || ruta.startsWith(PREFIX_PAGOS) ? BUCKET : 'productos-fotos', path };
+    const soportePrivado = ruta.startsWith(PREFIX) || ruta.startsWith(PREFIX_PAGOS)
+      || ruta.startsWith('b2b/clientes/') || ruta.startsWith('aliados/tesoreria/') || ruta.startsWith('finanzas/')
+      || /^[A-Za-z0-9_-]+\/consignaciones\//.test(ruta);
+    return { bucket: privadoProveedor ? BUCKET_PROVEEDORES : soportePrivado ? BUCKET : 'productos-fotos', path };
   }
 
   function crearRegistro({ sb, idempotencyKey = global.crypto.randomUUID(), timeoutMs = 45000 }) {

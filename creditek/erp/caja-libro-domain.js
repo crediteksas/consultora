@@ -38,6 +38,20 @@
         }
       }
     }
+    for (const a of cuadre.anulaciones_libro || []) {
+      if (!a.venta_id || !a.ajuste_id || a.fecha !== cuadre.fecha ||
+          !['cobro_original','anulacion'].includes(a.clase) ||
+          (a.clase === 'cobro_original' ? centavos(a.importe) < 0 : centavos(a.importe) > 0)) {
+        throw new Error('Anulación de caja incompleta. Actualiza el libro.');
+      }
+      if (a.clase === 'cobro_original') {
+        agregar('Venta',a.venta_id,a.fecha,a.registro,'Venta de contado',
+          `Venta #${a.consecutivo} · cobro original conservado en el arqueo`,a.usuario,null,a.importe,null,'Anulada posteriormente');
+      } else {
+        agregar('Anulación',a.ajuste_id,a.fecha,a.registro,'Anulación de venta',
+          `Venta #${a.consecutivo} · ajuste por devolución del producto`,a.usuario,a.autorizado_por,a.importe,null,'Aplicada');
+      }
+    }
     for (const g of gastos) {
       const concepto = Array.isArray(g.conceptos_gasto) ? g.conceptos_gasto[0] : g.conceptos_gasto;
       if (g.estado !== 'aprobado' && !(g.estado === 'registrado' && concepto?.preautorizado)) continue;

@@ -1,0 +1,31 @@
+{
+  "passed": true,
+  "attempt": "61f25978-1257-4210-aff9-f2b3187fd15c",
+  "checks": [
+    "upgrade: full R6 installed with four RPC and restricted session",
+    "upgrade: Cartera catalogs unchanged by delta",
+    "upgrade: exact empty rollback",
+    "upgrade: dedicated session cannot annul",
+    "upgrade: Gerencia annulment works with R6",
+    "upgrade: retry still same receipt",
+    "upgrade: guarded rollback preserves history",
+    "rebuild: full R6 installed with four RPC and restricted session",
+    "rebuild: Cartera catalogs unchanged by delta",
+    "rebuild: exact empty rollback",
+    "rebuild: dedicated session cannot annul",
+    "rebuild: Gerencia annulment works with R6",
+    "rebuild: retry still same receipt",
+    "rebuild: guarded rollback preserves history"
+  ],
+  "production_operations": 0,
+  "external_sends": 0,
+  "scope": "combined historical SQL and new delta in full R6 fictional model; not whole hosted API",
+  "source_sha256": {
+    "releases/ventas-anulacion-cierre-20261204/cartera-cash-fixture.sql": "2c4f165f4849ca35b13a1d010e99e4c10cdf199e9e818193ef9da47092776618",
+    "releases/ventas-anulacion-cierre-20261204/combined-preparation.sql": "452968728cb99efa5ea5257c89e726b46d34001395fb923d748d54244c492ec0",
+    "supabase/migrations/20261121165939_retail_anulacion_inicial_retenida_auditada.sql": "eaeb91557708144e703d25a72015970c10d0737421ff647ca7d34f9facf61cb8",
+    "supabase/migrations/20261124164506_proveedores_retencion_automatica.sql": "c5790348f1925c4ebd2d3c88e4d961fea30eb16090a85c0f2135cb61a89cf66f",
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d",
+    "releases/cartera-access-20261126/compatibility-session-role/candidate/scope-full.sql": "71ca8e5b9b59910168dddf749ac5a7340ee09362277d90014db5475ec99ecd57"
+  }
+}

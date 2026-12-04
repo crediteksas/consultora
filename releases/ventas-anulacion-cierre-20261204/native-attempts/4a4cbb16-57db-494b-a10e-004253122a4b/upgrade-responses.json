@@ -1,0 +1,32 @@
+[
+  {
+    "ok": true,
+    "venta_id": "00000000-0000-4000-8000-000000000010",
+    "ajuste_id": "32c8fe84-d6af-4784-bd0b-6e3f9d82b7f2",
+    "ajuste_caja": -20000,
+    "consecutivo": 7,
+    "ya_aplicado": false,
+    "fecha_efecto": "2026-12-04",
+    "preserva_arqueo": true
+  },
+  {
+    "ok": true,
+    "venta_id": "00000000-0000-4000-8000-000000000010",
+    "ajuste_id": "32c8fe84-d6af-4784-bd0b-6e3f9d82b7f2",
+    "ajuste_caja": -20000,
+    "consecutivo": 7,
+    "ya_aplicado": true,
+    "fecha_efecto": "2026-12-04",
+    "preserva_arqueo": true
+  },
+  {
+    "ok": true,
+    "venta_id": "00000000-0000-4000-8000-000000000010",
+    "ajuste_id": "32c8fe84-d6af-4784-bd0b-6e3f9d82b7f2",
+    "ajuste_caja": -20000,
+    "consecutivo": 7,
+    "ya_aplicado": true,
+    "fecha_efecto": "2026-12-04",
+    "preserva_arqueo": true
+  }
+]

@@ -1,0 +1,39 @@
+{
+  "passed": true,
+  "attempt": "4a4cbb16-57db-494b-a10e-004253122a4b",
+  "checks": [
+    "upgrade: PostgreSQL 17",
+    "upgrade: original guard rejects closed sale",
+    "upgrade: failed attempt leaves all selected records unchanged",
+    "upgrade: existing RPC ownership ACL security and config retained",
+    "upgrade: private authorization table has no API grants",
+    "upgrade: second concurrent request waits for same cash lock",
+    "upgrade: both requests get same receipt",
+    "upgrade: exactly one unit returned and one reversal",
+    "upgrade: original sale movement and validated closes immutable",
+    "upgrade: historic cash unchanged and current/future subtract once",
+    "upgrade: no other debt or new sale",
+    "upgrade: later retry does not mutate",
+    "upgrade: rollback guard aborts entire transaction when history exists",
+    "rebuild: PostgreSQL 17",
+    "rebuild: original guard rejects closed sale",
+    "rebuild: failed attempt leaves all selected records unchanged",
+    "rebuild: existing RPC ownership ACL security and config retained",
+    "rebuild: private authorization table has no API grants",
+    "rebuild: second concurrent request waits for same cash lock",
+    "rebuild: both requests get same receipt",
+    "rebuild: exactly one unit returned and one reversal",
+    "rebuild: original sale movement and validated closes immutable",
+    "rebuild: historic cash unchanged and current/future subtract once",
+    "rebuild: no other debt or new sale",
+    "rebuild: later retry does not mutate",
+    "rebuild: rollback guard aborts entire transaction when history exists"
+  ],
+  "production_operations": 0,
+  "scope": "bounded PG17 cash/inventory and concurrency model; not whole-app/API/Cartera coverage",
+  "source_sha256": {
+    "releases/ventas-anulacion-cierre-20261204/native-proof.py": "0231c7289dcd3462a8edbb44b61c806c60890264de661164ee4a8649a66c9b2c",
+    "releases/ventas-anulacion-cierre-20261204/native-fixture.sql": "4a43021dfa5a6ea26813e1c23587d28ae75eb9d720768a2d530d9af8f4b4803f",
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d"
+  }
+}

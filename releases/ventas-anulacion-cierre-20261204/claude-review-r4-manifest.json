@@ -1,0 +1,18 @@
+{
+  "sent": true,
+  "scope": "R4 exact SQL and SQL tests; UI, baseline and dependencies unchanged from R3. Fictional results only.",
+  "previous_bundle_sha256": "09b9faabe12e26f70debbc14e171d6c91f275ea0424aa303b033b1519330f2ac",
+  "files": {
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": {
+      "source_sha256": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d",
+      "review_sha256": "8e722a1d85886cff7a48ba21ac1e4d2a9e081a672a6e4d673869a3e711d20094"
+    },
+    "tests/erp/ventas-anulacion-cierre.test.mjs": {
+      "source_sha256": "ad221893cbbd33ae70bbeb81ebbebbf5db1e6003f9240f1988789ad6474389d1",
+      "review_sha256": "ad221893cbbd33ae70bbeb81ebbebbf5db1e6003f9240f1988789ad6474389d1"
+    }
+  },
+  "bundle_sha256": "0ac2f3b3cf976004abd7eee1b0383de72f0e9af419ba89c372dc6dcc59c9c257",
+  "verdict": "CHANGES REQUIRED: review-copy UUID inconsistent with prior fictional fixture; source migration unchanged",
+  "review_url": "https://claude.ai/chat/78b3626f-d560-4bbe-9af3-6db6b31aa3d5"
+}

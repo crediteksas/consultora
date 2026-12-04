@@ -1,0 +1,44 @@
+{
+  "sent": true,
+  "bundle_sha256": "09b9faabe12e26f70debbc14e171d6c91f275ea0424aa303b033b1519330f2ac",
+  "files": {
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": {
+      "source_sha256": "46abc2c326e34529a4aceab7c771a80677243432eecd92cd6e2bfed3ebb9a726",
+      "review_sha256": "24c7a95128873ea612b34b90838e9657ddd20630fc50ec5197fbadc189c6bf89"
+    },
+    "tests/erp/ventas-anulacion-cierre.test.mjs": {
+      "source_sha256": "d5a9430d167e8461ad255997cab50b47e676db7bbc88065e4041afe1ecce57fd",
+      "review_sha256": "d5a9430d167e8461ad255997cab50b47e676db7bbc88065e4041afe1ecce57fd"
+    },
+    "tests/erp/ventas-anulacion-cierre-ui.test.mjs": {
+      "source_sha256": "1d2430564d305eefd325b0ebd0268f545190f642a98b27d235f5a9cb20f8a881",
+      "review_sha256": "1d2430564d305eefd325b0ebd0268f545190f642a98b27d235f5a9cb20f8a881"
+    },
+    "tests/erp/fixtures/anulacion-cierre-funciones-previas.sql": {
+      "source_sha256": "80c1ebde90f4af2926cb1ea8073e8b3a0581b214c578909dbac9e034e33a1c44",
+      "review_sha256": "28d13918081303a9ac474edeaaaf2d5196b39346d0f44aa08546f6ea7ceb280a"
+    },
+    "tests/erp/fixtures/anulacion-cierre-dependencias.sql": {
+      "source_sha256": "d3157dc7d425cef214001e4979eb5e99c21ef484a214fdd801e855a440cf8eb7",
+      "review_sha256": "d3157dc7d425cef214001e4979eb5e99c21ef484a214fdd801e855a440cf8eb7"
+    },
+    "tests/erp/fixtures/retencion-inicial-baseline.sql": {
+      "source_sha256": "4d81e09a8886d91fc17f516ba9994ebc05cb31149b383187e3e47a4be30278c2",
+      "review_sha256": "9202946870c00165479a3a795e6dd1a5ddc6e3d641299e52bb991f921475d4a1"
+    },
+    "creditek/erp/caja-libro-domain.js": {
+      "source_sha256": "c0030b7c05292ce852b8716daeb6c0a9fe3ff0e53942eb07ec8e072cd4856794",
+      "review_sha256": "c0030b7c05292ce852b8716daeb6c0a9fe3ff0e53942eb07ec8e072cd4856794"
+    },
+    "creditek/erp/ventas.html (exact executable excerpt; sufficient for vm UI tests)": {
+      "source_sha256": "983f98b649891bd1ae0e2ea2bebe54145df3d379bc17e54f72f2d65e57e9acf1",
+      "review_sha256": "983f98b649891bd1ae0e2ea2bebe54145df3d379bc17e54f72f2d65e57e9acf1"
+    },
+    "frontend.diff": {
+      "source_sha256": "d4d356a9f52af177e3deab1745bb2d2724422ef37a7c01887e5efa946a7b4e14",
+      "review_sha256": "d4d356a9f52af177e3deab1745bb2d2724422ef37a7c01887e5efa946a7b4e14"
+    }
+  },
+  "verdict": "CHANGES REQUIRED",
+  "review_url": "https://claude.ai/chat/78b3626f-d560-4bbe-9af3-6db6b31aa3d5"
+}

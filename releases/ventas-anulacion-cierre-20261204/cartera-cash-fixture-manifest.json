@@ -1,0 +1,37 @@
+{
+  "scope": "Fictional full Cartera dependency model plus bounded cash tables; not production clone",
+  "calls": 598,
+  "replaced_placeholder_tables": [
+    "public.ventas",
+    "public.creditos",
+    "public.unidades",
+    "public.venta_items",
+    "public.movimientos",
+    "public.retail_b2b_compensations",
+    "public.cuenta_corriente",
+    "public.venta_ajustes_administrativos",
+    "public.audit_log",
+    "public.kora_incidents",
+    "public.caja_ciclo_config",
+    "public.caja_diaria",
+    "public.caja_cortes",
+    "public.movimientos_caja_tienda",
+    "public.saldo_ajustes_auditoria",
+    "public.periodos",
+    "public.importacion_detalle",
+    "public.conceptos_gasto",
+    "public.gastos",
+    "public.stock_cantidad",
+    "public.addi_liquidaciones",
+    "public.cobros_expected",
+    "public.cobros_allocations",
+    "public.productos",
+    "public.stock_cantidad_lotes"
+  ],
+  "shared_preserved": [
+    "public.perfiles",
+    "public.origenes",
+    "public.liquidation_operations",
+    "public.credit_portfolio_obligations"
+  ]
+}

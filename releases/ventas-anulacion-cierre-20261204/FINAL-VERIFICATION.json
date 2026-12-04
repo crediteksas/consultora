@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "candidate_base": "c1940c4be8a9a540762ff690a85bc8448a480f20",
+  "production_ready": false,
+  "production_changed": false,
+  "sale_annulled": false,
+  "review": "APPROVED BOUNDED R5",
+  "specific_tests": 26,
+  "proofs": {
+    "concurrency": {
+      "path": "native-attempts/4a4cbb16-57db-494b-a10e-004253122a4b/result.json",
+      "sha256": "4b3689182e6cb713ce25609e0280b09d95853205e32c531c59f5a7d178d9d6b1"
+    },
+    "combined_r6": {
+      "path": "combined-native-attempts/61f25978-1257-4210-aff9-f2b3187fd15c/result.json",
+      "sha256": "cac3c79e7866cc791f48044ed422e21aadaa1bef20f25856833bfc7c3a93d800"
+    },
+    "http": {
+      "path": "http-attempts/c2fd6c85-0623-477e-9084-095dadb61b3b/result.json",
+      "sha256": "79aefcc7d4e850519fe5df9dbd197decd725dff95bd6c03b9cfa8d17af1ceb9c"
+    },
+    "visual": {
+      "path": "visual-result.json",
+      "sha256": "1a9664f2b62fad98c35c3fb61350a047854cb2d3bc0340e656c95b9b47c235d6"
+    },
+    "permission_gate": {
+      "path": "permission-gate-result.json",
+      "sha256": "6bf391f8946e4b641e9d8ca8a3a0991de01f14f4f3d38720618e492cd761ea75"
+    }
+  },
+  "source_sha256": {
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d",
+    "creditek/erp/ventas.html": "2169df9388364fb9d885c64efb69a656c307c816430535b232db37e0fca4962c",
+    "creditek/erp/caja.html": "37990fc238f47ace1ebe5a086e89c26bb833b95ef5e67667889d4eb672e9d682",
+    "creditek/erp/caja-libro-domain.js": "c0030b7c05292ce852b8716daeb6c0a9fe3ff0e53942eb07ec8e072cd4856794",
+    "tests/erp/ventas-anulacion-cierre.test.mjs": "bf16f89f5993b46b9751e3d116c497ceca092f0e035c11fb461daade1fc3af17",
+    "tests/erp/ventas-anulacion-cierre-ui.test.mjs": "1d2430564d305eefd325b0ebd0268f545190f642a98b27d235f5a9cb20f8a881"
+  },
+  "blockers": [
+    "Cartera owner confirmed UI pause in canonical and requested separate candidate; official main-only pipeline cannot activate it incidentally",
+    "Pre-release fresh state/session, atomic migration runner and final combined commit gate required"
+  ],
+  "official_tests": {
+    "passed": 1893,
+    "failed": 0,
+    "log_sha256": "2b0dbfec4523a06c3387231181ed9aa9e452038c9aa1f219c44b21f712556c26"
+  },
+  "review_manifest": {
+    "path": "claude-review-r5-manifest.json",
+    "sha256": "86e86a4e1da4a642429d2a87f894602f49d79f7d04b35a967ef97310d2c4f4ab"
+  },
+  "candidate_ready_for_user_review": true
+}

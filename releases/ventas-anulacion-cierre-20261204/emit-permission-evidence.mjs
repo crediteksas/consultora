@@ -1,0 +1,30 @@
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+const root='/Users/oscarm/.codex/worktrees/ventas-anulacion-cierre/consultora';
+const read=p=>readFileSync(root+'/'+p);const json=p=>JSON.parse(read(p));
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const {checkPermissionContract}=await import(pathToFileURL(root+'/scripts/supabase-compat/check-permission-contract.mjs'));
+const {verifySupabasePermissionRelease}=await import(pathToFileURL(root+'/scripts/supabase-compat/release-gate.mjs'));
+const folder='tests/fixtures/supabase-compat/ventas-anulacion-cierre',testPath='tests/security/supabase-compatibility-ventas-anulacion-cierre.test.mjs';
+const oldPath='tests/fixtures/supabase-compat/retenciones-automaticas/release.json';
+const native='releases/ventas-anulacion-cierre-20261204/combined-native-attempts/61f25978-1257-4210-aff9-f2b3187fd15c';
+const key=x=>x.schema+'.'+x.name+(x.identity===undefined?'':'('+x.identity+')');
+const objects=x=>[...x.relations,...x.functions.map(f=>({...f,kind:'function'}))];
+const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
+const pin=(path,value)=>{const body=JSON.stringify(value,null,2)+'\n';writeFileSync(root+'/'+path,body);return{path,sha256:hash(body)}};
+mkdirSync(root+'/'+folder,{recursive:true});
+const release={schema_version:1,project:'kora',scope:'Combined native PG17 historical retained-initial and supplier SQL plus exact annulment delta, full R6 fictional model. Existing supplier R6 overlay restored only in fixture after replacing placeholder. No replay in production; not a full hosted API certification.',supersedes:[{path:oldPath,sha256:hash(read(oldPath))}],migration_sha256:{...json(oldPath).migration_sha256,'supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql':hash(read('supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql'))},isolation_tests:[{path:testPath,sha256:hash(read(testPath))}],test_runner_sha256:hash(read('scripts/run-kora-local-tests.mjs')),native_receipt:{path:native+'/result.json',sha256:hash(read(native+'/result.json'))}};
+for(const s of ['upgrade','rebuild']){
+ const before=json(native+'/'+s+'-before.json'),after=json(native+'/'+s+'-after.json');
+ const prior=new Map(objects(before).map(x=>[key(x),x]));
+ const oldKeys=new Set(json(json(oldPath)[s].contract.path).objects.map(key));
+ const changed=objects(after).filter(x=>oldKeys.has(key(x))||!prior.has(key(x))||stable(x)!==stable(prior.get(key(x))));
+ const contract={schema_version:1,project:'kora',objects:changed.map(x=>({...x,grants:x.grants.filter(g=>g.grantee!==x.owner),column_acls:{},isolation_test:testPath,justification:'Exact bounded combined native model. Existing access preserved, R6 restricted session remains denied, annulment permit is private and transaction-bound.'})),allow_catalog_changes:Object.fromEntries(['policies','triggers'].map(k=>[k,stable(after[k])]))};
+ const created=changed.map(({schema,name,kind,identity})=>({schema,name,kind,identity}));
+ const checked=checkPermissionContract({before,after,contract,created});if(!checked.ok)throw Error(checked.errors.join('\n'));
+ release[s]=Object.fromEntries(Object.entries({before,after,contract,created}).map(([k,v])=>[k,pin(folder+'/'+s+'-'+k+'.json',v)]));
+}
+const ref=pin(folder+'/release.json',release),config=json('config/kora-permission-release.json');
+config.additional_releases=config.additional_releases.filter(x=>x.path!==ref.path);config.additional_releases.push(ref);pin('config/kora-permission-release.json',config);
+const result=await verifySupabasePermissionRelease({root});pin('releases/ventas-anulacion-cierre-20261204/permission-gate-result.json',result);console.log(JSON.stringify({ok:result.ok,changed:result.changed_files.length,scenarios:result.checked.length}));

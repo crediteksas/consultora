@@ -1,0 +1,36 @@
+[
+  {
+    "acl": [
+      "postgres=X/postgres",
+      "authenticated=X/postgres"
+    ],
+    "name": "anular_venta_administrativa(uuid,text)",
+    "owner": "postgres",
+    "config": [
+      "search_path=public, pg_temp"
+    ],
+    "security_definer": true
+  },
+  {
+    "acl": [
+      "postgres=X/postgres"
+    ],
+    "name": "caja_componentes_rango(text,date,date)",
+    "owner": "postgres",
+    "config": [
+      "search_path=public, pg_temp"
+    ],
+    "security_definer": true
+  },
+  {
+    "acl": [
+      "postgres=X/postgres"
+    ],
+    "name": "caja_guardar_movimiento()",
+    "owner": "postgres",
+    "config": [
+      "search_path=public, pg_temp"
+    ],
+    "security_definer": true
+  }
+]

@@ -1,0 +1,28 @@
+
+> consultora@3.4.0 build:environment
+> npm run config:check && npm run config:generate -- --output=config/generated/kora-environment.generated.js && npm run build:public && npm run build:kora && npm run config:verify-artifact
+
+
+> consultora@3.4.0 config:check
+> node scripts/check-kora-config-security.mjs
+
+Configuración pública KORA validada [REDACTED]
+
+> consultora@3.4.0 config:generate
+> node scripts/generate-kora-environment.mjs --output=config/generated/kora-environment.generated.js
+
+Configuración KORA production generada correctamente [REDACTED]
+
+> consultora@3.4.0 build:public
+> node scripts/build-public.mjs && node scripts/verify-public-artifact.mjs
+
+
+> consultora@3.4.0 build:kora
+> node scripts/build-kora.mjs
+
+Build KORA generado en dist/kora
+
+> consultora@3.4.0 config:verify-artifact
+> node scripts/verify-kora-environment-artifact.mjs
+
+Artefacto de entorno KORA validado [REDACTED]

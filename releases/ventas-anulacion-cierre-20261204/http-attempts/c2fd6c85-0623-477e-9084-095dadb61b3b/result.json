@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "attempt": "c2fd6c85-0623-477e-9084-095dadb61b3b",
+  "checks": [
+    "anonymous denied",
+    "denied actor 3/authenticated",
+    "denied actor 4/authenticated",
+    "denied actor 1/kora_cartera_session",
+    "expired invented JWT denied",
+    "two-argument endpoint requires confirmation for closed day",
+    "explicit false rejected",
+    "three-argument named overload resolves and cancels",
+    "HTTP retry returns same receipt",
+    "one persisted authorization and exact invented amount"
+  ],
+  "production_operations": 0,
+  "external_sends": 0,
+  "scope": "PostgREST16.5 PG17 named overload and invented JWT; not real GoTrue or user session",
+  "binary_sha256": "1f052d64e6ef291ec2cbb82b2ba2eedb588613a283bbcdfb8aefce0bb81f6d7d",
+  "migration_sha256": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d"
+}

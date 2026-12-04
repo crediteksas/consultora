@@ -1,0 +1,20 @@
+{
+  "sent": true,
+  "scope": "R5 exact SQL and SQL tests with same fictional UUID as R3; source SQL unchanged from R4",
+  "files": {
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": {
+      "source_sha256": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d",
+      "review_sha256": "1b85d646a8ad6e350aa79f622853df9f7ed1d1a339ef2fc1a6ccf49b57bcda4a"
+    },
+    "tests/erp/ventas-anulacion-cierre.test.mjs": {
+      "source_sha256": "bf16f89f5993b46b9751e3d116c497ceca092f0e035c11fb461daade1fc3af17",
+      "review_sha256": "bf16f89f5993b46b9751e3d116c497ceca092f0e035c11fb461daade1fc3af17"
+    }
+  },
+  "previous_source_migration_sha256": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d",
+  "bundle_sha256": "2e811139402927c1394e43f690d5ef6daacd7ad216e3d268a35f7d54acda6862",
+  "review_url": "https://claude.ai/chat/78b3626f-d560-4bbe-9af3-6db6b31aa3d5",
+  "verdict": "APPROVED BOUNDED",
+  "reviewed_tests": 26,
+  "review_scope": "Exact R5 fictional code package using R3 fixtures/UI; not production, real JWT, real data or whole-app approval"
+}

@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Combined native PG17 historical retained-initial and supplier SQL plus exact annulment delta, full R6 fictional model. Existing supplier R6 overlay restored only in fixture after replacing placeholder. No replay in production; not a full hosted API certification.",
+  "supersedes": [
+    {
+      "path": "tests/fixtures/supabase-compat/retenciones-automaticas/release.json",
+      "sha256": "4e5c922dc05c33a2822069e97aed251c71a293e054047bf37fe92724a14c34b8"
+    }
+  ],
+  "migration_sha256": {
+    "supabase/migrations/20261121165939_retail_anulacion_inicial_retenida_auditada.sql": "eaeb91557708144e703d25a72015970c10d0737421ff647ca7d34f9facf61cb8",
+    "supabase/migrations/20261124164506_proveedores_retencion_automatica.sql": "c5790348f1925c4ebd2d3c88e4d961fea30eb16090a85c0f2135cb61a89cf66f",
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-ventas-anulacion-cierre.test.mjs",
+      "sha256": "477b98854f23988c410160927a1a774d1d16d2fa5971f2503fc0d94e461374e7"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "native_receipt": {
+    "path": "releases/ventas-anulacion-cierre-20261204/combined-native-attempts/61f25978-1257-4210-aff9-f2b3187fd15c/result.json",
+    "sha256": "cac3c79e7866cc791f48044ed422e21aadaa1bef20f25856833bfc7c3a93d800"
+  },
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/upgrade-before.json",
+      "sha256": "ab5495aedb1d91b282bb048f0c11182da3bc2c5d5b29eb23e0dff0418ccf7e51"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/upgrade-after.json",
+      "sha256": "c4c421fcd2119248cb15dc93d7962130a5f0875423495f90693a85c22767a7c3"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/upgrade-contract.json",
+      "sha256": "7fea06c0d618257e9fa72c92690ba87cdf4396e9bbaa1094891421223b29c695"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/upgrade-created.json",
+      "sha256": "730df38f14f927dc3e4665afc08835bfe84b8acbb26e4e2a3d4725f866fe3719"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/rebuild-before.json",
+      "sha256": "4633b77326a9a8c60f8ff22e116ef2938623bb06fbf059f031a33d7d130cc7d7"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/rebuild-after.json",
+      "sha256": "dfaa4f75ba08003bed174f4353ca35ae566ff68a9c46c36be8421555868db659"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/rebuild-contract.json",
+      "sha256": "7fea06c0d618257e9fa72c92690ba87cdf4396e9bbaa1094891421223b29c695"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/rebuild-created.json",
+      "sha256": "730df38f14f927dc3e4665afc08835bfe84b8acbb26e4e2a3d4725f866fe3719"
+    }
+  }
+}

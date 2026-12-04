@@ -1,0 +1,2 @@
+# Claude R4 — copia de revisión rechazada
+24/24 pruebas reproducidas. Igualdad de ACL, autorización en auditoría y CHECK aprobados acotadamente. Hallazgo: el anonimizador del adjunto cambió el UUID ficticio de 900 a 001 respecto de fixtures R3. Es un error del paquete de revisión: la fuente SQL original no cambió ese literal. Corregido en copia R5 con sustitución uniforme y dos regresiones (código de guardia anterior intacto fuera del bloque nuevo; identidad original acepta y otra rechaza). No es aprobación productiva.

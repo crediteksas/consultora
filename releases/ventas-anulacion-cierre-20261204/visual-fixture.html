@@ -1,0 +1,457 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prueba ficticia — anulación</title><style>
+:root {
+  --azul: #0B1E3D; --turquesa: #00C4CC; --bg: #F5F5F7; --surface: #FFFFFF;
+  --border: rgba(11,30,61,0.08); --text2: #6E6E76; --verde: #16A34A; --amarillo: #D97706; --rojo: #DC2626;
+  --radius: 18px; --radius-sm: 11px;
+  --shadow-sm: 0 1px 2px rgba(11,30,61,0.04), 0 1px 1px rgba(11,30,61,0.03);
+  --shadow-md: 0 12px 28px -10px rgba(11,30,61,0.16);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--azul); -webkit-font-smoothing: antialiased; }
+
+.login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 30% 20%, #EAFBFC 0%, var(--bg) 55%); }
+.login-box { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 40px 32px; width: 100%; max-width: 360px; box-shadow: var(--shadow-md); }
+.login-box img.logo { display: block; height: 40px; margin: 0 auto 22px; object-fit: contain; }
+.login-box input { width: 100%; border: 1px solid transparent; background: var(--bg); border-radius: var(--radius-sm); padding: 13px 14px; font-size: 15px; margin-bottom: 12px; font-family: inherit; transition: all .15s ease; }
+.login-box input:focus { outline: none; background: white; border-color: var(--turquesa); box-shadow: 0 0 0 4px rgba(0,196,204,0.14); }
+.login-box button { width: 100%; background: var(--turquesa); color: white; border: none; border-radius: var(--radius-sm); padding: 13px; font-size: 14.5px; font-weight: 700; cursor: pointer; margin-top: 6px; box-shadow: 0 6px 16px -4px rgba(0,196,204,0.5); transition: transform .12s ease, box-shadow .12s ease; }
+.login-box button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px -4px rgba(0,196,204,0.55); }
+.login-box button:disabled { background: #D2D2D7; box-shadow: none; }
+.login-err { color: var(--rojo); font-size: 12.5px; margin-top: 10px; display: none; }
+.login-err.show { display: block; }
+
+.sin-perfil-screen { min-height: 100vh; display: none; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+.sin-perfil-screen.show { display: flex; }
+.sin-perfil-box { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 40px 32px; max-width: 380px; box-shadow: var(--shadow-md); }
+.sin-perfil-box .icono { font-size: 34px; margin-bottom: 12px; }
+.sin-perfil-box h2 { font-family: 'Montserrat', sans-serif; font-size: 17px; margin-bottom: 8px; }
+.sin-perfil-box p { font-size: 13.5px; color: var(--text2); line-height: 1.5; margin-bottom: 18px; }
+.sin-perfil-box button { border: 1px solid var(--border); background: var(--bg); border-radius: var(--radius-sm); padding: 10px 18px; font-size: 13px; cursor: pointer; color: var(--azul); font-weight: 600; }
+
+#app { display: none; }
+#app.show { display: flex; }
+.navbar { background: rgba(255,255,255,0.72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; gap: 18px; position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
+.navbar img.logo { height: 26px; object-fit: contain; flex-shrink: 0; }
+.nav-links { display: flex; gap: 4px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+.nav-links::-webkit-scrollbar { display: none; }
+.nav-links a { white-space: nowrap; text-decoration: none; color: var(--text2); font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 999px; transition: background .15s ease, color .15s ease; }
+.nav-links a:hover { background: rgba(11,30,61,0.05); color: var(--azul); }
+.nav-links a.active { background: var(--azul); color: white; box-shadow: var(--shadow-sm); }
+.nav-user { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--text2); flex-shrink: 0; }
+.nav-user .quien { text-align: right; line-height: 1.3; }
+.nav-user .quien b { color: var(--azul); font-size: 12.5px; }
+.nav-user button { background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 12px; cursor: pointer; color: var(--text2); font-weight: 600; transition: background .15s ease; }
+.nav-user button:hover { background: #EAEAEC; }
+
+.page { max-width: 1100px; margin: 0 auto; padding: 32px 24px 60px; }
+.page-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.page-top h1 { font-family: 'Montserrat', sans-serif; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.btn-primary { background: var(--turquesa); color: white; border: none; border-radius: 999px; padding: 11px 18px; font-size: 13.5px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 16px -4px rgba(0,196,204,0.5); transition: transform .12s ease; }
+.btn-primary:hover { transform: translateY(-1px); }
+.btn-primary:active { transform: scale(.985); transition-duration: 80ms; }
+
+.banner-ok {
+  position: sticky; top: 74px; z-index: 8; margin: 0 auto 18px; max-width: 1100px;
+  background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; border-radius: var(--radius-sm);
+  padding: 13px 18px; font-size: 13.5px; font-weight: 700; display: none; align-items: center; justify-content: space-between;
+  box-shadow: var(--shadow-sm);
+}
+.banner-ok.show { display: flex; }
+.banner-ok button { background: none; border: none; color: #166534; font-weight: 700; cursor: pointer; font-size: 16px; }
+
+.filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.filter-field { display:flex; flex-direction:column; gap:5px; min-width:170px; }
+.filter-field label { color:var(--text2); font-size:11px; font-weight:700; letter-spacing:.03em; }
+.filters select, .filters input { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); min-height: 44px; padding: 0 16px; font-size: 13px; font-family: inherit; color: var(--azul); }
+.filters select:focus, .filters input:focus { outline: none; border-color: var(--turquesa); box-shadow: 0 0 0 3px rgba(0,196,204,0.12); }
+
+.tabla-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 13px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { background: rgba(11,30,61,0.02); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text2); font-weight: 700; }
+tr:last-child td { border-bottom: none; }
+tbody tr { transition: background-color 150ms ease; }
+tbody tr:hover { background: rgba(11,30,61,0.02); }
+#tbodyVentas tr { cursor: pointer; }
+#tbodyVentas tr:focus { outline: 2px solid var(--turquesa); outline-offset: -2px; }
+#tbodyVentas tr + tr[data-venta-nueva="true"] { border-top: 3px solid rgba(0,196,204,.28); }
+.venta-ref { display:flex; flex-direction:column; gap:3px; }
+.venta-ref strong { color:var(--azul); font-size:12px; }
+.venta-ref small,.trace-id { color:var(--text2); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:10px; }
+.link-detalle { color: var(--turquesa); font-weight: 800; background: none; border: none; cursor: pointer; font-family: inherit; }
+.tag { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.tag.contado { background: #DCFCE7; color: #166534; }
+.tag.credito { background: #DBEAFE; color: #1E40AF; }
+.tag.anulada { background: #FEE2E2; color: #991B1B; }
+#tbodyVentas tr.venta-anulada { opacity: .66; background: #FFF7F7; }
+.empty-state { text-align: center; color: var(--text2); font-size: 14px; padding: 32px 16px; }
+.ventas-resumen { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:18px; }
+.ventas-kpi { background:var(--surface); border:1px solid var(--border); border-top:3px solid var(--turquesa); border-radius:14px; padding:14px 16px; box-shadow:var(--shadow-sm); }
+.ventas-kpi span { display:block; color:var(--text2); font-size:10.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
+.ventas-kpi strong { display:block; font-family:'Montserrat',sans-serif; font-size:21px; margin-top:6px; }
+
+/* ── Wizard ── */
+.modal-bg { display: none; position: fixed; inset: 0; background: rgba(11,30,61,0.35); backdrop-filter: blur(4px); align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.modal-bg.show { display: flex; }
+.modal-box { background: var(--surface); border-radius: 20px; padding: 26px 24px; width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto; box-shadow: var(--shadow-md); }
+.modal-box h2 { font-family: 'Montserrat', sans-serif; font-size: 17px; margin-bottom: 4px; }
+#avisoAnulacion { margin: 4px 0 16px; padding: 14px; border: 1px solid rgba(0, 124, 135, .24); border-radius: 12px; background: #F0FAFB; font-size: 14px; line-height: 1.5; }
+#avisoAnulacion p + label, #avisoAnulacion label + p { margin-top: 12px; }
+#avisoAnulacion label { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
+#ajusteDevolucionConfirmada, #ajusteReembolsoAutorizado { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; accent-color: #007C87; }
+#avisoAnulacion label + p { color: #526079; font-size: 13px; }
+.pasos-indicador { display: flex; gap: 5px; margin: 12px 0 18px; }
+.pasos-indicador span { flex: 1; height: 4px; border-radius: 999px; background: var(--border); }
+.pasos-indicador span.activo { background: var(--turquesa); }
+.paso { display: none; }
+.paso.activo { display: block; }
+
+.tipo-botones { display: flex; gap: 12px; margin-top: 8px; }
+.tipo-botones button {
+  flex: 1; padding: 28px 10px; border-radius: var(--radius); border: 2px solid var(--border); background: var(--bg);
+  font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 15px; cursor: pointer; color: var(--azul);
+  transition: all .15s ease;
+}
+.tipo-botones button:hover { border-color: var(--turquesa); }
+.tipo-botones button.seleccionado { border-color: var(--turquesa); background: #E8FBFC; color: var(--turquesa); }
+
+.campo { margin-bottom: 13px; }
+.campo label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 5px; font-weight: 600; }
+.campo input, .campo select, .campo textarea { width: 100%; border: 1px solid transparent; background: var(--bg); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13.5px; font-family: inherit; transition: all .15s ease; }
+.campo textarea { min-height: 82px; resize: vertical; }
+.campo input:focus, .campo select:focus, .campo textarea:focus { outline: none; background: white; border-color: var(--turquesa); box-shadow: 0 0 0 3px rgba(0,196,204,0.12); }
+.campo-inline { display: flex; gap: 8px; }
+.campo-inline input { flex: 1; }
+.campo-inline button { flex-shrink: 0; background: var(--azul); color: white; border: none; border-radius: var(--radius-sm); padding: 0 16px; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+.cliente-card { background: var(--bg); border-radius: var(--radius-sm); padding: 12px 14px; margin-top: 10px; font-size: 13px; }
+.cliente-card .nombre { font-weight: 700; margin-bottom: 3px; }
+.cliente-card .meta { color: var(--text2); font-size: 12px; }
+.cliente-card button.quitar { margin-top: 8px; background: none; border: none; color: var(--rojo); font-size: 12px; font-weight: 700; cursor: pointer; padding: 0; }
+.aviso-validacion { background: #FEF3C7; color: #92400E; border-radius: var(--radius-sm); padding: 10px 13px; font-size: 12.5px; margin-top: 10px; }
+.aviso-validacion label { display: flex; align-items: center; gap: 7px; margin-top: 7px; font-weight: 600; cursor: pointer; }
+.link-registro { display: inline-block; margin-top: 8px; color: var(--turquesa); font-weight: 700; font-size: 12.5px; text-decoration: none; }
+
+.add-item-botones { display: flex; gap: 8px; margin-bottom: 14px; }
+.add-item-botones button { flex: 1; background: var(--bg); border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 12px; font-size: 12.5px; font-weight: 700; color: var(--azul); cursor: pointer; }
+.item-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 10px; background: var(--bg); position: relative; }
+.item-card .nombre-prod { font-weight: 700; font-size: 13.5px; margin-bottom: 6px; }
+.item-card .btn-quitar-item { position: absolute; top: 10px; right: 10px; background: none; border: none; color: var(--rojo); font-size: 16px; cursor: pointer; }
+.item-card .fila2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.imei-row { display: flex; gap: 6px; }
+.imei-row input { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; font-size: 13px; font-family: inherit; background: white; }
+.imei-row button.btn-scan { border: none; background: var(--azul); color: white; border-radius: 8px; padding: 9px 12px; font-size: 13px; cursor: pointer; flex-shrink: 0; }
+.imei-estado { font-size: 12px; margin-top: 6px; font-weight: 600; }
+.imei-estado.ok { color: var(--verde); }
+.imei-estado.error { color: var(--rojo); }
+.buscador-resultados { border: 1px solid var(--border); border-radius: var(--radius-sm); background: white; margin-top: 4px; max-height: 180px; overflow-y: auto; box-shadow: var(--shadow-sm); }
+.buscador-resultados button { display: block; width: 100%; text-align: left; padding: 9px 12px; border: none; background: none; cursor: pointer; font-size: 13px; border-bottom: 1px solid var(--border); }
+.buscador-resultados button:last-child { border-bottom: none; }
+.buscador-resultados button:hover { background: var(--bg); }
+.stock-hint { font-size: 11.5px; color: var(--text2); margin-top: 4px; }
+
+.resumen-venta { background: var(--bg); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 14px; }
+.resumen-venta .linea { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; }
+.resumen-venta .linea.total { font-weight: 800; font-size: 16px; border-top: 1px dashed var(--border); margin-top: 6px; padding-top: 10px; }
+
+.wizard-nav { display: flex; gap: 8px; margin-top: 18px; }
+.wizard-nav button { flex: 1; border: none; border-radius: 999px; padding: 12px; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: transform .12s ease; }
+.wizard-nav button:hover { transform: translateY(-1px); }
+.wizard-nav .btn-atras { background: var(--bg); color: var(--text2); flex: 0 0 auto; padding: 12px 20px; }
+.wizard-nav .btn-siguiente { background: var(--turquesa); color: white; box-shadow: 0 6px 16px -4px rgba(0,196,204,0.5); }
+.wizard-nav .btn-cerrar-wizard { background: var(--bg); color: var(--text2); flex: 0 0 auto; padding: 12px 20px; }
+.modal-err { color: var(--rojo); font-size: 12.5px; margin-top: 8px; display: none; }
+.modal-err.show { display: block; }
+
+.scanner-overlay { display: none; position: fixed; inset: 0; background: black; z-index: 1100; align-items: center; justify-content: center; flex-direction: column; }
+.scanner-overlay.show { display: flex; }
+.scanner-overlay video { width: 100%; max-width: 480px; border-radius: 12px; }
+.scanner-overlay button { margin-top: 16px; background: white; color: var(--azul); border: none; border-radius: 999px; padding: 10px 20px; font-weight: 700; cursor: pointer; }
+.scanner-hint { color: white; font-size: 12.5px; margin-top: 10px; opacity: .8; }
+.detalle-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.detalle-meta div { background: var(--bg); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12.5px; }
+.detalle-meta b { display: block; color: var(--text2); font-size: 10.5px; text-transform: uppercase; margin-bottom: 3px; }
+.detalle-tabla { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.detalle-total { display: flex; justify-content: space-between; font-weight: 800; font-size: 16px; padding: 14px 2px 4px; }
+.detalle-credito { margin-top: 14px; padding: 12px; background: #EFF6FF; border-radius: var(--radius-sm); font-size: 12.5px; line-height: 1.7; }
+.detalle-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+.detalle-actions button { border: none; border-radius: 999px; padding: 11px 20px; background: var(--azul); color: white; font-weight: 700; cursor: pointer; }
+.detalle-actions { gap: 8px; flex-wrap: wrap; }
+.detalle-actions button.danger { background: var(--rojo); }
+.detalle-actions button.secondary { background: var(--bg); color: var(--azul); border: 1px solid var(--border); }
+.ajuste-historial { margin-top:14px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-sm); font-size:12px; line-height:1.55; }
+.ajuste-historial strong { display:block; margin-bottom:5px; }
+@media (max-width: 560px) { .detalle-meta { grid-template-columns: 1fr; } }
+
+/* Capa visual local de Ventas. No altera datos, cálculos ni comportamiento. */
+.page-top h1 {
+  color: #0B1E3D;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 0;
+}
+
+/* 1. Filtros premium. */
+.filters {
+  background: #FFFFFF;
+  border: 1px solid rgba(11, 30, 61, 0.06);
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(11, 30, 61, 0.04);
+  gap: 12px;
+  padding: 16px;
+}
+
+.filters select,
+.filters input[type="date"],
+.filters button {
+  background: #FFFFFF;
+  border: 1.5px solid rgba(11, 30, 61, 0.12);
+  border-radius: 12px;
+  color: #0B1E3D;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 16px;
+  transition: border-color 200ms cubic-bezier(.25,.46,.45,.94),
+              box-shadow 200ms cubic-bezier(.25,.46,.45,.94),
+              transform 80ms ease;
+}
+
+.filters select:focus-visible,
+.filters input[type="date"]:focus-visible,
+.filters button:focus-visible {
+  border-color: #00C4CC;
+  box-shadow: 0 0 0 3px rgba(0, 196, 204, 0.12);
+  outline: none;
+}
+
+.filters select:active,
+.filters input[type="date"]:active,
+.filters button:active {
+  transform: scale(.985);
+}
+
+/* 2 y 5. Tabla y contenedor premium. */
+.tabla-wrap {
+  background: #FFFFFF;
+  border: 1px solid rgba(11, 30, 61, 0.06);
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(11, 30, 61, 0.04);
+  overflow-x: auto;
+  scrollbar-color: rgba(11, 30, 61, .34) rgba(11, 30, 61, .06);
+  scrollbar-width: thin;
+}
+
+.tabla-section-head { align-items:end; display:flex; gap:16px; justify-content:space-between; margin:2px 2px 9px; }
+.tabla-section-head h2 { font-family:'Montserrat',sans-serif; font-size:15px; letter-spacing:-.01em; }
+.tabla-scroll-hint { color:#64748B; font-size:11.5px; font-weight:600; text-align:right; }
+.tabla-scroll-hint::before { color:#00AAB2; content:'\2194'; font-size:14px; margin-right:6px; }
+.tabla-wrap::-webkit-scrollbar { height:10px; }
+.tabla-wrap::-webkit-scrollbar-track { background:rgba(11,30,61,.06); }
+.tabla-wrap::-webkit-scrollbar-thumb { background:rgba(11,30,61,.34); border:2px solid #FFF; border-radius:999px; }
+
+#tablaVentas { min-width:1120px; table-layout:fixed; }
+#tablaVentas th:nth-child(1) { width:90px; }
+#tablaVentas th:nth-child(2) { width:70px; }
+#tablaVentas th:nth-child(3) { width:105px; }
+#tablaVentas th:nth-child(4) { width:105px; }
+#tablaVentas th:nth-child(5) { width:155px; }
+#tablaVentas th:nth-child(6) { width:175px; }
+#tablaVentas th:nth-child(7) { width:135px; }
+#tablaVentas th:nth-child(8) { width:95px; }
+#tablaVentas th:nth-child(9) { width:105px; }
+#tablaVentas th:nth-child(10) { width:85px; }
+#tablaVentas th,
+#tablaVentas td:nth-child(4),
+#tablaVentas td:nth-child(5),
+#tablaVentas td:nth-child(6),
+#tablaVentas td:nth-child(10) { white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
+#tablaVentas td:nth-child(7) { font-size:12px; }
+#tablaVentas th:first-child,
+#tablaVentas td:first-child { background:#FFF; box-shadow:1px 0 0 rgba(11,30,61,.08); left:0; position:sticky; z-index:2; }
+#tablaVentas thead th:first-child { background:#0B1E3D; z-index:3; }
+#tablaVentas tbody tr:hover td:first-child { background:#F7FEFE; }
+
+.tabla-wrap thead th {
+  background: #0B1E3D;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 14px 16px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tabla-wrap tbody td {
+  border-bottom: 1px solid rgba(11, 30, 61, 0.04);
+  color: #1E293B;
+  font-size: 14px;
+  padding: 14px 16px;
+  transition: background-color 150ms ease;
+}
+
+.tabla-wrap tbody tr:hover td {
+  background: rgba(0, 196, 204, 0.03);
+}
+
+/* 3. Estado vacío compacto y sobrio; no usa iconos ficticios. */
+.tabla-wrap > .empty-state {
+  color: #94A3B8;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0 auto;
+  max-width: 320px;
+  min-height: 0;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.tabla-wrap > .empty-state::before {
+  color: #64748B;
+  content: "SIN RESULTADOS";
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+/* 6. Entrada escalonada. */
+@keyframes ventasFadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.page > * {
+  animation: ventasFadeInUp 350ms cubic-bezier(.16,1,.3,1) backwards;
+}
+
+.page > *:nth-child(1) { animation-delay: 50ms; }
+.page > *:nth-child(2) { animation-delay: 100ms; }
+.page > *:nth-child(3) { animation-delay: 150ms; }
+
+@media (max-width: 560px) {
+  .page { padding-inline: 16px; }
+  .filters { padding: 12px; }
+  .filters select,
+  .filters input[type="date"] { flex: 1 1 100%; width: 100%; }
+  .tabla-wrap > .empty-state { padding: 40px 20px; }
+  .ventas-resumen { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .tabla-section-head { align-items:flex-start; flex-direction:column; gap:4px; }
+  .tabla-scroll-hint { display:none; }
+  #tablaVentas thead { display:none; }
+  #tablaVentas { min-width:0; }
+  #tablaVentas, #tablaVentas tbody, #tablaVentas tr, #tablaVentas td { display:block; width:100%; }
+  #tablaVentas tr { padding:12px 14px; border-bottom:1px solid var(--border); }
+  #tablaVentas td,
+  #tablaVentas td:first-child { background:transparent; box-shadow:none; display:grid; grid-template-columns:92px minmax(0,1fr); gap:10px; left:auto; padding:5px 0; position:static; border:0; white-space:normal; }
+  #tablaVentas td::before { content:attr(data-label); color:var(--text2); font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page > * { animation: none; }
+  .filters select,
+  .filters input[type="date"],
+  .filters button { transition: none; }
+}
+.autorizaciones-ventas { border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:20px; background:var(--card,white); }
+.autorizaciones-ventas p { color:var(--text2); margin:8px 0; }
+.autorizaciones-ventas details { border-top:1px solid var(--border); padding:12px 0; }
+.autorizaciones-ventas summary { cursor:pointer; font-weight:600; line-height:1.5; }
+.autorizaciones-ventas button { padding:8px 12px; margin:4px; cursor:pointer; }
+.autorizaciones-ventas li { margin:8px 0; overflow-wrap:anywhere; }
+.autorizaciones-ventas .autorizacion-error { color:var(--rojo); background:#fff1f2; border:1px solid #fda4af; border-radius:8px; padding:10px 12px; font-weight:600; }
+#avisoAutorizacionVenta { padding:12px; background:#fff6db; color:#694700; border-radius:8px; }
+</style><body><div id="resultado"></div><div id="modalDetalleVenta"></div><div class="modal-bg" id="modalAjusteVenta">
+  <div class="modal-box">
+    <h2>Corrección administrativa</h2>
+    <p class="empty-state" style="padding:6px 0 16px;text-align:left;">La venta original nunca se elimina. Los cambios quedan identificados y auditados.</p>
+    <div class="campo"><label>Acción</label><select id="ajusteTipo"><option value="correccion_datos">Corregir datos administrativos</option><option value="anulacion">Anular venta y devolver inventario</option></select></div>
+    <div id="avisoAnulacion" hidden>
+      <p>Devuelve los artículos al inventario y registra quién anuló y por qué. Si una venta de contado ya tiene arqueo validado, conserva ese cierre y registra el descuento de caja hoy.</p>
+      <label><input type="checkbox" id="ajusteDevolucionConfirmada"> Confirmo que los artículos regresaron a esta tienda en buen estado.</label>
+      <label id="confirmacionReembolsoContado"><input type="checkbox" id="ajusteReembolsoAutorizado"> Autorizo devolver el importe total en efectivo desde la caja de esta tienda.</label>
+      <p id="avisoEntregaEfectivo">La tienda debe entregar el efectivo a la clienta o cliente; esta acción no ejecuta transferencias.</p>
+      <p>Los créditos conciliados, las liquidaciones y las devoluciones parciales requieren su revisión correspondiente.</p>
+    </div>
+    <div id="camposCorreccion">
+      <div class="campo"><label>Nota administrativa</label><input id="ajusteNota" maxlength="500" placeholder="Dato corregido o aclaración"></div>
+      <div class="campo"><label>Referencia del contrato (si aplica)</label><input id="ajusteContrato" maxlength="120" placeholder="Número o referencia"></div>
+      <div class="campo"><label>Plazo (si aplica)</label><input id="ajustePlazo" type="number" min="1" max="120" placeholder="Número de cuotas"></div>
+    </div>
+    <div class="campo"><label>Motivo obligatorio (mínimo 10 caracteres)</label><input id="ajusteMotivo" maxlength="500" placeholder="Explica por qué se realiza el ajuste"></div>
+    <div class="modal-err" id="ajusteVentaErr"></div>
+    <div class="detalle-actions"><button class="secondary" id="btnCancelarAjuste" data-kora-finish-role="dismiss">Cancelar</button><button id="btnAplicarAjuste">Aplicar con trazabilidad</button></div>
+  </div>
+</div>
+
+<script>let detalleVentaActiva={id:'fiction-sale',nota:'',tipo:'contado'},detalleCreditoActivo=null,currentUser={id:'fiction-manager'};let calls=0,attempt=0;const puedeAjustarVentas=()=>true,fmtCOP=n=>'$ '+n;const mostrarBanner=t=>document.getElementById('resultado').textContent=t;const cargarVentas=async()=>{};const sb={auth:{getSession:async()=>({data:{session:{user:{id:currentUser.id}}}})},rpc:async()=>{calls++;if(!attempt++)throw Error('Respuesta perdida ficticia');return{data:{ok:true,ajuste_id:'fiction-receipt',preserva_arqueo:true,fecha_efecto:'2026-12-04',ajuste_caja:-20000,ya_aplicado:true}}}};
+function abrirAjusteVenta() {
+  if (ajusteVentaEnCurso || !detalleVentaActiva || detalleVentaActiva.anulada || !puedeAjustarVentas()) return;
+  document.getElementById('ajusteTipo').value='correccion_datos';
+  document.getElementById('ajusteNota').value=detalleVentaActiva.nota || '';
+  document.getElementById('ajusteContrato').value=detalleCreditoActivo?.contrato_ref || '';
+  document.getElementById('ajustePlazo').value=detalleCreditoActivo?.plazo_meses || '';
+  document.getElementById('ajusteMotivo').value='';
+  document.getElementById('ajusteDevolucionConfirmada').checked=false;
+  document.getElementById('ajusteReembolsoAutorizado').checked=false;
+  document.getElementById('confirmacionReembolsoContado').hidden=detalleVentaActiva?.tipo!=='contado';
+  document.getElementById('avisoEntregaEfectivo').hidden=detalleVentaActiva?.tipo!=='contado';
+  document.getElementById('ajusteVentaErr').classList.remove('show');
+  actualizarCamposAjuste();
+  document.getElementById('modalAjusteVenta').classList.add('show');
+}
+let ajusteVentaEnCurso=false;
+function cerrarAjusteVenta(){ if(!ajusteVentaEnCurso) document.getElementById('modalAjusteVenta').classList.remove('show'); }
+function actualizarCamposAjuste(){
+  const anulacion=document.getElementById('ajusteTipo').value==='anulacion';
+  document.getElementById('camposCorreccion').style.display=anulacion?'none':'';
+  document.getElementById('avisoAnulacion').hidden=!anulacion;
+}
+async function aplicarAjusteVenta(){
+  if(ajusteVentaEnCurso || !detalleVentaActiva || !puedeAjustarVentas()) return;
+  const ventaId=detalleVentaActiva.id;
+  const actorId=currentUser?.id;
+  const tipo=document.getElementById('ajusteTipo').value;
+  const motivo=document.getElementById('ajusteMotivo').value.trim();
+  const err=document.getElementById('ajusteVentaErr');
+  err.classList.remove('show');
+  if(motivo.length<10){err.textContent='El motivo debe tener mínimo 10 caracteres.';err.classList.add('show');return;}
+  if(tipo==='anulacion'){
+    if(!document.getElementById('ajusteDevolucionConfirmada').checked){err.textContent='Confirma que los artículos regresaron a la tienda en buen estado.';err.classList.add('show');return;}
+    if(detalleVentaActiva?.tipo==='contado'&&!document.getElementById('ajusteReembolsoAutorizado').checked){err.textContent='Autoriza la devolución del importe total desde la caja de esta tienda.';err.classList.add('show');return;}
+    if(!confirm('¿Anular esta venta y devolver sus artículos al inventario? Si tiene arqueo validado, el cierre se conserva y el descuento de caja se registra hoy.')) return;
+  }
+  const credito={}; const contrato=document.getElementById('ajusteContrato').value.trim(); const plazo=document.getElementById('ajustePlazo').value;
+  if(detalleCreditoActivo){credito.contrato_ref=contrato||null;if(plazo)credito.plazo_meses=Number(plazo);}
+  const cambios={nota:document.getElementById('ajusteNota').value.trim()||null,...(detalleCreditoActivo?{credito}:{})};
+  const btn=document.getElementById('btnAplicarAjuste');
+  const cancelar=document.getElementById('btnCancelarAjuste');
+  ajusteVentaEnCurso=true;btn.disabled=true;cancelar.disabled=true;
+  const confirmarDevolucionTotal=tipo==='anulacion'&&document.getElementById('ajusteDevolucionConfirmada').checked&&document.getElementById('ajusteReembolsoAutorizado').checked;
+  try {
+    const sesion=await sb.auth.getSession();
+    if(sesion.error || !actorId || sesion.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió o venció. Vuelve a entrar antes de aplicar el ajuste.');
+    let resultado;
+    if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_confirmar_devolucion_total:confirmarDevolucionTotal});
+    else resultado=await sb.rpc('corregir_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_cambios:cambios});
+    const sesionFinal=await sb.auth.getSession();
+    if(sesionFinal.error || sesionFinal.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió durante la operación. Vuelve a entrar y consulta la venta para confirmar su estado.');
+    if(resultado.error) throw resultado.error;
+    if(!resultado.data?.ok || !resultado.data?.ajuste_id) throw new Error(tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; se comprobará si ya fue aplicada.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
+    document.getElementById('modalAjusteVenta').classList.remove('show');
+    document.getElementById('modalDetalleVenta').classList.remove('show');
+    const cierre=resultado.data.preserva_arqueo ? ` · Arqueo original conservado. Ajuste de caja: ${fmtCOP(resultado.data.ajuste_caja)} (${resultado.data.fecha_efecto})` : '';
+    mostrarBanner(`${tipo==='anulacion'?'Venta anulada e inventario restituido':'Datos administrativos corregidos'} · Ajuste ${String(resultado.data.ajuste_id).slice(0,8).toUpperCase()}${cierre}`);
+    try { await cargarVentas(); } catch { mostrarBanner('El ajuste quedó aplicado, pero la lista no se pudo actualizar. Vuelve a consultar la venta antes de hacer otro cambio.'); }
+  } catch(error) {
+    err.textContent=error?.message || (tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; no se devolverá el inventario dos veces.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
+    err.classList.add('show');
+  } finally {
+    ajusteVentaEnCurso=false;btn.disabled=false;cancelar.disabled=false;
+  }
+}
+
+
+document.getElementById('ajusteTipo').addEventListener('change',actualizarCamposAjuste);document.getElementById('btnAplicarAjuste').addEventListener('click',aplicarAjusteVenta);document.getElementById('btnCancelarAjuste').addEventListener('click',cerrarAjusteVenta);abrirAjusteVenta();</script></body></html>

@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "scope": "Exact modal and client functions; fake RPC; no real session or network",
+  "checks": [
+    {
+      "engine": "chromium",
+      "width": 390,
+      "checks": [
+        "return-required",
+        "no-horizontal-overflow",
+        "controls-visible",
+        "lost-response-retry",
+        "single-receipt-presented"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "width": 1440,
+      "checks": [
+        "return-required",
+        "no-horizontal-overflow",
+        "controls-visible",
+        "lost-response-retry",
+        "single-receipt-presented"
+      ]
+    },
+    {
+      "engine": "webkit",
+      "width": 390,
+      "checks": [
+        "return-required",
+        "no-horizontal-overflow",
+        "controls-visible",
+        "lost-response-retry",
+        "single-receipt-presented"
+      ]
+    },
+    {
+      "engine": "webkit",
+      "width": 1440,
+      "checks": [
+        "return-required",
+        "no-horizontal-overflow",
+        "controls-visible",
+        "lost-response-retry",
+        "single-receipt-presented"
+      ]
+    }
+  ]
+}

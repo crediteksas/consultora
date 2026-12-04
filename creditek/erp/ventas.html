@@ -112,6 +112,11 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
 .modal-bg.show { display: flex; }
 .modal-box { background: var(--surface); border-radius: 20px; padding: 26px 24px; width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto; box-shadow: var(--shadow-md); }
 .modal-box h2 { font-family: 'Montserrat', sans-serif; font-size: 17px; margin-bottom: 4px; }
+#avisoAnulacion { margin: 4px 0 16px; padding: 14px; border: 1px solid rgba(0, 124, 135, .24); border-radius: 12px; background: #F0FAFB; font-size: 14px; line-height: 1.5; }
+#avisoAnulacion p + label, #avisoAnulacion label + p { margin-top: 12px; }
+#avisoAnulacion label { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
+#ajusteDevolucionConfirmada, #ajusteReembolsoAutorizado { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; accent-color: #007C87; }
+#avisoAnulacion label + p { color: #526079; font-size: 13px; }
 .pasos-indicador { display: flex; gap: 5px; margin: 12px 0 18px; }
 .pasos-indicador span { flex: 1; height: 4px; border-radius: 999px; background: var(--border); }
 .pasos-indicador span.activo { background: var(--turquesa); }
@@ -472,6 +477,13 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
     <h2>Corrección administrativa</h2>
     <p class="empty-state" style="padding:6px 0 16px;text-align:left;">La venta original nunca se elimina. Los cambios quedan identificados y auditados.</p>
     <div class="campo"><label>Acción</label><select id="ajusteTipo"><option value="correccion_datos">Corregir datos administrativos</option><option value="anulacion">Anular venta y devolver inventario</option></select></div>
+    <div id="avisoAnulacion" hidden>
+      <p>Devuelve los artículos al inventario y registra quién anuló y por qué. Si una venta de contado ya tiene arqueo validado, conserva ese cierre y registra el descuento de caja hoy.</p>
+      <label><input type="checkbox" id="ajusteDevolucionConfirmada"> Confirmo que los artículos regresaron a esta tienda en buen estado.</label>
+      <label id="confirmacionReembolsoContado"><input type="checkbox" id="ajusteReembolsoAutorizado"> Autorizo devolver el importe total en efectivo desde la caja de esta tienda.</label>
+      <p id="avisoEntregaEfectivo">La tienda debe entregar el efectivo a la clienta o cliente; esta acción no ejecuta transferencias.</p>
+      <p>Los créditos conciliados, las liquidaciones y las devoluciones parciales requieren su revisión correspondiente.</p>
+    </div>
     <div id="camposCorreccion">
       <div class="campo"><label>Nota administrativa</label><input id="ajusteNota" maxlength="500" placeholder="Dato corregido o aclaración"></div>
       <div class="campo"><label>Referencia del contrato (si aplica)</label><input id="ajusteContrato" maxlength="120" placeholder="Número o referencia"></div>
@@ -959,39 +971,69 @@ async function abrirDetalleVenta(ventaId) {
 }
 
 function abrirAjusteVenta() {
-  if (!detalleVentaActiva || detalleVentaActiva.anulada || !puedeAjustarVentas()) return;
+  if (ajusteVentaEnCurso || !detalleVentaActiva || detalleVentaActiva.anulada || !puedeAjustarVentas()) return;
   document.getElementById('ajusteTipo').value='correccion_datos';
   document.getElementById('ajusteNota').value=detalleVentaActiva.nota || '';
   document.getElementById('ajusteContrato').value=detalleCreditoActivo?.contrato_ref || '';
   document.getElementById('ajustePlazo').value=detalleCreditoActivo?.plazo_meses || '';
   document.getElementById('ajusteMotivo').value='';
+  document.getElementById('ajusteDevolucionConfirmada').checked=false;
+  document.getElementById('ajusteReembolsoAutorizado').checked=false;
+  document.getElementById('confirmacionReembolsoContado').hidden=detalleVentaActiva?.tipo!=='contado';
+  document.getElementById('avisoEntregaEfectivo').hidden=detalleVentaActiva?.tipo!=='contado';
   document.getElementById('ajusteVentaErr').classList.remove('show');
   actualizarCamposAjuste();
   document.getElementById('modalAjusteVenta').classList.add('show');
 }
-function cerrarAjusteVenta(){ document.getElementById('modalAjusteVenta').classList.remove('show'); }
-function actualizarCamposAjuste(){ document.getElementById('camposCorreccion').style.display=document.getElementById('ajusteTipo').value==='correccion_datos'?'':'none'; }
+let ajusteVentaEnCurso=false;
+function cerrarAjusteVenta(){ if(!ajusteVentaEnCurso) document.getElementById('modalAjusteVenta').classList.remove('show'); }
+function actualizarCamposAjuste(){
+  const anulacion=document.getElementById('ajusteTipo').value==='anulacion';
+  document.getElementById('camposCorreccion').style.display=anulacion?'none':'';
+  document.getElementById('avisoAnulacion').hidden=!anulacion;
+}
 async function aplicarAjusteVenta(){
+  if(ajusteVentaEnCurso || !detalleVentaActiva || !puedeAjustarVentas()) return;
+  const ventaId=detalleVentaActiva.id;
+  const actorId=currentUser?.id;
   const tipo=document.getElementById('ajusteTipo').value;
   const motivo=document.getElementById('ajusteMotivo').value.trim();
   const err=document.getElementById('ajusteVentaErr');
   err.classList.remove('show');
   if(motivo.length<10){err.textContent='El motivo debe tener mínimo 10 caracteres.';err.classList.add('show');return;}
-  if(tipo==='anulacion'&&!confirm('¿Confirmas la anulación? El inventario regresará a la tienda y la venta dejará de sumar en caja y utilidad.'))return;
-  const btn=document.getElementById('btnAplicarAjuste');btn.disabled=true;
-  let resultado;
-  if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:detalleVentaActiva.id,p_motivo:motivo});
-  else {
-    const credito={}; const contrato=document.getElementById('ajusteContrato').value.trim(); const plazo=document.getElementById('ajustePlazo').value;
-    if(detalleCreditoActivo){credito.contrato_ref=contrato||null;if(plazo)credito.plazo_meses=Number(plazo);}
-    resultado=await sb.rpc('corregir_venta_administrativa',{p_venta_id:detalleVentaActiva.id,p_motivo:motivo,p_cambios:{nota:document.getElementById('ajusteNota').value.trim()||null,...(detalleCreditoActivo?{credito}:{})}});
+  if(tipo==='anulacion'){
+    if(!document.getElementById('ajusteDevolucionConfirmada').checked){err.textContent='Confirma que los artículos regresaron a la tienda en buen estado.';err.classList.add('show');return;}
+    if(detalleVentaActiva?.tipo==='contado'&&!document.getElementById('ajusteReembolsoAutorizado').checked){err.textContent='Autoriza la devolución del importe total desde la caja de esta tienda.';err.classList.add('show');return;}
+    if(!confirm('¿Anular esta venta y devolver sus artículos al inventario? Si tiene arqueo validado, el cierre se conserva y el descuento de caja se registra hoy.')) return;
   }
-  btn.disabled=false;
-  if(resultado.error){err.textContent=resultado.error.message;err.classList.add('show');return;}
-  const ajusteId=resultado.data?.ajuste_id;
-  cerrarAjusteVenta();document.getElementById('modalDetalleVenta').classList.remove('show');
-  mostrarBanner(`${tipo==='anulacion'?'Venta anulada e inventario restituido':'Datos administrativos corregidos'} · Ajuste ${String(ajusteId||'').slice(0,8).toUpperCase()}`);
-  await cargarVentas();
+  const credito={}; const contrato=document.getElementById('ajusteContrato').value.trim(); const plazo=document.getElementById('ajustePlazo').value;
+  if(detalleCreditoActivo){credito.contrato_ref=contrato||null;if(plazo)credito.plazo_meses=Number(plazo);}
+  const cambios={nota:document.getElementById('ajusteNota').value.trim()||null,...(detalleCreditoActivo?{credito}:{})};
+  const btn=document.getElementById('btnAplicarAjuste');
+  const cancelar=document.getElementById('btnCancelarAjuste');
+  ajusteVentaEnCurso=true;btn.disabled=true;cancelar.disabled=true;
+  const confirmarDevolucionTotal=tipo==='anulacion'&&document.getElementById('ajusteDevolucionConfirmada').checked&&document.getElementById('ajusteReembolsoAutorizado').checked;
+  try {
+    const sesion=await sb.auth.getSession();
+    if(sesion.error || !actorId || sesion.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió o venció. Vuelve a entrar antes de aplicar el ajuste.');
+    let resultado;
+    if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_confirmar_devolucion_total:confirmarDevolucionTotal});
+    else resultado=await sb.rpc('corregir_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_cambios:cambios});
+    const sesionFinal=await sb.auth.getSession();
+    if(sesionFinal.error || sesionFinal.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió durante la operación. Vuelve a entrar y consulta la venta para confirmar su estado.');
+    if(resultado.error) throw resultado.error;
+    if(!resultado.data?.ok || !resultado.data?.ajuste_id) throw new Error(tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; se comprobará si ya fue aplicada.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
+    document.getElementById('modalAjusteVenta').classList.remove('show');
+    document.getElementById('modalDetalleVenta').classList.remove('show');
+    const cierre=resultado.data.preserva_arqueo ? ` · Arqueo original conservado. Ajuste de caja: ${fmtCOP(resultado.data.ajuste_caja)} (${resultado.data.fecha_efecto})` : '';
+    mostrarBanner(`${tipo==='anulacion'?'Venta anulada e inventario restituido':'Datos administrativos corregidos'} · Ajuste ${String(resultado.data.ajuste_id).slice(0,8).toUpperCase()}${cierre}`);
+    try { await cargarVentas(); } catch { mostrarBanner('El ajuste quedó aplicado, pero la lista no se pudo actualizar. Vuelve a consultar la venta antes de hacer otro cambio.'); }
+  } catch(error) {
+    err.textContent=error?.message || (tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; no se devolverá el inventario dos veces.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
+    err.classList.add('show');
+  } finally {
+    ajusteVentaEnCurso=false;btn.disabled=false;cancelar.disabled=false;
+  }
 }
 
 // La base de datos controla el acceso y calcula costos; el navegador solo presenta.

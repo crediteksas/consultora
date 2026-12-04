@@ -1,0 +1,34 @@
+✔ exige devolución física y motivo; cancelar no invoca la operación (1.095958ms)
+✔ doble clic y cambio de selección no duplican ni cambian la venta enviada (2.125875ms)
+✔ respuesta perdida libera controles y permite reintentar con la misma venta sin duplicar el efecto (0.474ms)
+✔ sesión vencida y respuesta incompleta no presentan éxito (1.153833ms)
+✔ libro conserva el cobro original, muestra anulación actual y cuadra ambos días (6.485667ms)
+✔ cambio de usuario antes del envío no ejecuta; cambio durante la respuesta no revela el resultado (0.703375ms)
+✔ si la consulta posterior falla, comunica que el ajuste ya se aplicó fuera del modal (0.357167ms)
+✔ R3 no envía la anulación sin autorización de reembolso; captura ambas confirmaciones antes de esperar (0.308875ms)
+✔ reproduce bloqueo; anula una vez, conserva cierres y devuelve la unidad sin tocar reemplazos (801.486584ms)
+✔ si hoy también está cerrado, conserva ese cierre y el siguiente arrastre descuenta solo una vez (504.913459ms)
+✔ inventario serializado se devuelve a la misma tienda; ninguna otra unidad cambia (469.282625ms)
+✔ perfiles inactivos, ausentes y tienda no anulan; Auditoría conserva su permiso (470.658167ms)
+✔ un fallo final revierte juntos stock, venta, contramovimiento, caja y auditoría (455.651916ms)
+✔ prohíbe editar el cierre, usar settings para saltar la guardia y escribir el permiso privado (478.925209ms)
+✔ rechaza crédito cerrado, período contable y devolución parcial sin efectos (1353.777542ms)
+✔ venta sin arqueo conserva anulación original e idempotencia sin ajuste adicional (455.714541ms)
+✔ protege inventario ya devuelto, salida ausente o unidad que cambió de tienda (1361.882041ms)
+✔ la guardia eCredit y los abonos Addi siguen bloqueando y revierten el reingreso (912.419875ms)
+✔ preflight rechaza fuente cambiada y revierte la instalación completa (437.377042ms)
+✔ R2 conserva días abiertos con líneas repetidas o sin kardex previo (900.134708ms)
+✔ R3 exige autorización financiera para el día cerrado y la conserva en el recibo privado (917.543583ms)
+✔ la firma nueva conserva exactamente ACL y opciones de concesión de la anterior (1330.870208ms)
+✔ rechaza ACL anterior abierta y revierte la instalación completa (444.246208ms)
+✔ la autorización completa queda en ambos registros de auditoría y el recibo impide inconsistencias (453.412791ms)
+✔ la guardia instalada conserva todo el código anterior fuera de la excepción nueva (458.056208ms)
+✔ el ajuste de saldo conserva su identidad autorizada y rechaza otro actor antes y después (446.452833ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12733.436167

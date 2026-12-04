@@ -1,0 +1,217 @@
+{
+  "caja": [
+    {
+      "ok": true,
+      "caja": {
+        "id": "954b9039-8820-43ba-997d-eb58f206722d",
+        "fecha": "2026-12-02",
+        "estado": "cerrada",
+        "apertura": 0,
+        "tienda_codigo": "FICTICIA",
+        "efectivo_contado": 20000,
+        "efectivo_esperado": 20000,
+        "arrastre_movimientos_incorporado": 0
+      },
+      "neto": 20000,
+      "fecha": "2026-12-02",
+      "apertura": 0,
+      "esperado": 20000,
+      "iniciales": 0,
+      "operaciones": 1,
+      "tienda_codigo": "FICTICIA",
+      "contado_ventas": 20000,
+      "otros_ingresos": 0,
+      "gastos_efectivo": 0,
+      "saldo_por_cobrar": 0,
+      "ajustes_auditoria": 0,
+      "financiado_ventas": 0,
+      "gastos_pendientes": 0,
+      "fecha_inicio_ciclo": "2026-11-24",
+      "salidas_explicitas": 0,
+      "apertura_sin_arqueo": true,
+      "rectificacion_cierre": null,
+      "apertura_cierre_anterior": 0,
+      "arrastre_movimientos_total": 0,
+      "ajuste_arrastre_movimientos": 0
+    },
+    {
+      "ok": true,
+      "caja": {
+        "id": "c58918a2-21f5-4bde-b772-c5bfccdce44d",
+        "fecha": "2026-12-03",
+        "estado": "cerrada",
+        "apertura": 20000,
+        "tienda_codigo": "FICTICIA",
+        "efectivo_contado": 20000,
+        "efectivo_esperado": 20000,
+        "arrastre_movimientos_incorporado": 0
+      },
+      "neto": 0,
+      "fecha": "2026-12-03",
+      "apertura": 20000,
+      "esperado": 20000,
+      "iniciales": 0,
+      "operaciones": 0,
+      "tienda_codigo": "FICTICIA",
+      "contado_ventas": 0,
+      "otros_ingresos": 0,
+      "gastos_efectivo": 0,
+      "saldo_por_cobrar": 0,
+      "ajustes_auditoria": 0,
+      "financiado_ventas": 0,
+      "gastos_pendientes": 0,
+      "fecha_inicio_ciclo": "2026-11-24",
+      "salidas_explicitas": 0,
+      "apertura_sin_arqueo": false,
+      "rectificacion_cierre": null,
+      "apertura_cierre_anterior": 20000,
+      "arrastre_movimientos_total": 0,
+      "ajuste_arrastre_movimientos": 0
+    },
+    {
+      "ok": true,
+      "caja": null,
+      "neto": 0,
+      "fecha": "2026-12-04",
+      "apertura": 20000,
+      "esperado": 20000,
+      "iniciales": 0,
+      "operaciones": 0,
+      "tienda_codigo": "FICTICIA",
+      "contado_ventas": 0,
+      "otros_ingresos": 0,
+      "gastos_efectivo": 0,
+      "saldo_por_cobrar": 0,
+      "ajustes_auditoria": 0,
+      "financiado_ventas": 0,
+      "gastos_pendientes": 0,
+      "fecha_inicio_ciclo": "2026-11-24",
+      "salidas_explicitas": 0,
+      "apertura_sin_arqueo": false,
+      "rectificacion_cierre": null,
+      "apertura_cierre_anterior": 20000,
+      "arrastre_movimientos_total": 0,
+      "ajuste_arrastre_movimientos": 0
+    },
+    {
+      "ok": true,
+      "caja": null,
+      "neto": 0,
+      "fecha": "2026-12-05",
+      "apertura": 20000,
+      "esperado": 20000,
+      "iniciales": 0,
+      "operaciones": 0,
+      "tienda_codigo": "FICTICIA",
+      "contado_ventas": 0,
+      "otros_ingresos": 0,
+      "gastos_efectivo": 0,
+      "saldo_por_cobrar": 0,
+      "ajustes_auditoria": 0,
+      "financiado_ventas": 0,
+      "gastos_pendientes": 0,
+      "fecha_inicio_ciclo": "2026-11-24",
+      "salidas_explicitas": 0,
+      "apertura_sin_arqueo": false,
+      "rectificacion_cierre": null,
+      "apertura_cierre_anterior": 20000,
+      "arrastre_movimientos_total": 0,
+      "ajuste_arrastre_movimientos": 0
+    }
+  ],
+  "stock": [
+    {
+      "cantidad": 5,
+      "updated_at": "2026-12-04T22:56:08.806367+00:00",
+      "producto_id": "00000000-0000-4000-8000-000000000012",
+      "tienda_codigo": "FICTICIA",
+      "costo_promedio": 12000
+    }
+  ],
+  "cortes": [
+    {
+      "fecha": "2026-12-02",
+      "estado": "validada",
+      "tienda_codigo": "FICTICIA",
+      "efectivo_contado": 20000
+    },
+    {
+      "fecha": "2026-12-03",
+      "estado": "validada",
+      "tienda_codigo": "FICTICIA",
+      "efectivo_contado": 20000
+    }
+  ],
+  "ventas": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "nota": null,
+      "tipo": "contado",
+      "fecha": "2026-12-02",
+      "total": 20000,
+      "anulada": false,
+      "vendedor": "00000000-0000-4000-8000-000000000003",
+      "cliente_id": null,
+      "created_at": "2026-12-02T22:56:08.805933+00:00",
+      "consecutivo": 7,
+      "tienda_codigo": "FICTICIA",
+      "efectivo_devuelto_registrado": 0
+    }
+  ],
+  "ajustes": null,
+  "cartera": [
+    {
+      "id": 1,
+      "nota": null,
+      "tipo": "cargo",
+      "monto": 1000,
+      "usuario": null,
+      "concepto": null,
+      "created_at": "2026-12-04T22:56:08.807096+00:00",
+      "referencia_id": null,
+      "tienda_codigo": "FICTICIA",
+      "referencia_tipo": null
+    }
+  ],
+  "cierres": [
+    {
+      "id": "954b9039-8820-43ba-997d-eb58f206722d",
+      "fecha": "2026-12-02",
+      "estado": "cerrada",
+      "apertura": 0,
+      "tienda_codigo": "FICTICIA",
+      "efectivo_contado": 20000,
+      "efectivo_esperado": 20000,
+      "arrastre_movimientos_incorporado": 0
+    },
+    {
+      "id": "c58918a2-21f5-4bde-b772-c5bfccdce44d",
+      "fecha": "2026-12-03",
+      "estado": "cerrada",
+      "apertura": 20000,
+      "tienda_codigo": "FICTICIA",
+      "efectivo_contado": 20000,
+      "efectivo_esperado": 20000,
+      "arrastre_movimientos_incorporado": 0
+    }
+  ],
+  "auditoria": null,
+  "movimientos": [
+    {
+      "id": 1,
+      "nota": null,
+      "tipo": "venta",
+      "costo": 12000,
+      "precio": 20000,
+      "usuario": null,
+      "cantidad": 1,
+      "unidad_id": null,
+      "created_at": "2026-12-04T22:56:08.806875+00:00",
+      "reverso_de": null,
+      "producto_id": "00000000-0000-4000-8000-000000000012",
+      "referencia_id": "00000000-0000-4000-8000-000000000010",
+      "tienda_codigo": "FICTICIA",
+      "referencia_tipo": "venta"
+    }
+  ]
+}

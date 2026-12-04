@@ -1,0 +1,1655 @@
+R3. Only code and fictional tests. No real records, catalogs, ACL snapshots or credentials.
+
+R2 approved bounded. R3 adds a three-argument overload with explicit full-return/refund authorization; the original two-argument API remains but cannot annul a closed day without the confirmation. Ledger persists boolean, exact authorized amount, actor and time. No new roles. UI requires both returned-product confirmation and store-cash refund authorization. This records authorization, not physical cash delivery or a transfer.
+
+UI retry wording distinguishes correction from cancellation, and refresh failure reports persisted success visibly. Mobile notice spacing improved.
+
+Local fidelity remains independent and is NOT included or certified by this review. Full cash refund is the chosen operation; physical delivery remains a store action. The ledger must distinguish authorization from completed delivery. This is not production approval.
+
+The original guard UUID is consistently replaced with a fictional UUID. Its preflight MD5 therefore differs in this review copy; adjust ONLY that fixture pin when reproducing the fictional tests. Do not infer production fidelity.
+
+
+FILE supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql
+-- Anulación de contado tras arqueo: conserva el cierre y registra el efecto hoy.
+-- No aplica ninguna anulación durante la instalación.
+do $preflight$
+begin
+  if md5(pg_get_functiondef('public.anular_venta_administrativa(uuid,text)'::regprocedure)) <> '6478af257e941ba13839f31350c5d861'
+    or md5(pg_get_functiondef('public.caja_guardar_movimiento()'::regprocedure)) <> '9d7b70508e9bb4e4268fd8382cf041ad'
+    or md5(pg_get_functiondef('public.caja_componentes_rango(text,date,date)'::regprocedure)) <> '820213073d29676b31c6448ae4c2e820' then
+    raise exception 'Las funciones de ventas o caja cambiaron. Revisar la migración antes de instalar.';
+  end if;
+end $preflight$;
+
+create table kora_private.venta_anulaciones_auditadas (
+  venta_id uuid primary key references public.ventas(id),
+  ajuste_id uuid not null unique references public.venta_ajustes_administrativos(id) deferrable initially deferred,
+  tienda_codigo text not null,
+  consecutivo bigint not null,
+  fecha_venta date not null,
+  fecha_efecto date not null,
+  preserva_arqueo boolean not null,
+  efectivo_original numeric not null check(efectivo_original >= 0),
+  devolucion_total_autorizada boolean not null,
+  reembolso_autorizado numeric not null check(reembolso_autorizado >= 0),
+  vendedor uuid,
+  venta_creada_en timestamptz not null,
+  autorizado_por uuid not null,
+  motivo text not null check(length(btrim(motivo)) >= 10),
+  venta_antes jsonb not null,
+  venta_prevista jsonb not null,
+  transaccion xid8 not null,
+  aplicada boolean not null default false,
+  created_at timestamptz not null default now(),
+  check(fecha_efecto >= fecha_venta),
+  check(preserva_arqueo or efectivo_original = 0)
+);
+alter table kora_private.venta_anulaciones_auditadas enable row level security;
+revoke all on table kora_private.venta_anulaciones_auditadas from public,anon,authenticated,service_role;
+create index venta_anulaciones_auditadas_efecto_idx on kora_private.venta_anulaciones_auditadas(tienda_codigo,fecha_efecto) where preserva_arqueo and aplicada;
+create index venta_anulaciones_auditadas_origen_idx on kora_private.venta_anulaciones_auditadas(tienda_codigo,fecha_venta) where preserva_arqueo and aplicada;
+
+CREATE OR REPLACE FUNCTION public.caja_guardar_movimiento()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare fila jsonb; anterior jsonb; tienda text; fecha_mov date; venta uuid;
+begin
+  fila:=case when tg_op='DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  -- Excepción de una sola venta exacta, creada por el RPC en esta transacción.
+  -- El cliente no puede crear el permiso ni activarlo mediante un setting.
+  if tg_table_schema='public' and tg_table_name='ventas' and tg_op='UPDATE' then
+    if auth.uid() is not null and coalesce(public.es_central(),false) and exists(
+      select 1 from kora_private.venta_anulaciones_auditadas a
+      where a.venta_id=old.id and a.preserva_arqueo and not a.aplicada
+        and a.transaccion=pg_current_xact_id() and a.autorizado_por=auth.uid()
+        and a.fecha_efecto=(now() at time zone 'America/Bogota')::date
+        and a.venta_antes=to_jsonb(old) and a.venta_prevista=to_jsonb(new)
+        and old.tipo='contado' and not coalesce(old.anulada,false) and new.anulada
+    ) then return new; end if;
+  end if;
+  if tg_op='UPDATE' and tg_table_name='ventas' and
+    kora_private.anulacion_con_inicial_retenida_permitida(tg_table_name,tg_op,to_jsonb(old),to_jsonb(new)) then return new; end if;
+  if tg_table_name in ('ventas','venta_items') and tg_op in ('UPDATE','DELETE')
+    and kora_private.devolucion_parcial_permitida(tg_table_name,tg_op,to_jsonb(old),case when tg_op='UPDATE' then to_jsonb(new) else null end) then
+    if tg_op='DELETE' then return old; else return new; end if;
+  end if;
+
+  if tg_table_name in ('creditos','venta_items') then
+    venta:=(fila->>'venta_id')::uuid;
+    select tienda_codigo,fecha into tienda,fecha_mov from public.ventas where id=venta;
+  else tienda:=fila->>'tienda_codigo'; fecha_mov:=(fila->>'fecha')::date; end if;
+
+  -- Solo el INSERT exacto de una propuesta auditada que el RPC está autorizando.
+  -- El trigger proteger_ajuste_caja y la comprobación final del RPC siguen activos.
+  if tg_op='INSERT' and tg_table_schema='public'
+    and tg_table_name='movimientos_caja_tienda'
+    and fila->>'tipo' in ('ajuste_auditoria_entrada','ajuste_auditoria_salida') then
+    if auth.uid() is distinct from '00000000-0000-4000-8000-000000000900'::uuid
+      or not exists(select 1 from public.perfiles p
+        where p.id=auth.uid() and p.activo and p.rol='gerencia')
+      or fecha_mov is distinct from (now() at time zone 'America/Bogota')::date
+      or (fila->>'autorizado_por')::uuid is distinct from auth.uid()
+      or (fila->>'creado_por')::uuid is distinct from auth.uid()
+      or not exists(
+        select 1 from public.saldo_ajustes_auditoria a
+        where a.id::text=nullif(current_setting('app.saldo_ajuste_id',true),'')
+          and a.id::text=fila->>'idempotency_key'
+          and a.tienda_codigo=tienda and a.estado='pendiente'
+          and a.movimiento_caja_id is null
+          and a.caja_objetivo>=0 and a.caja_objetivo<>a.caja_base
+          and (fila->>'monto')::numeric=abs(a.caja_objetivo-a.caja_base)
+          and fila->>'tipo'=case when a.caja_objetivo>a.caja_base
+            then 'ajuste_auditoria_entrada' else 'ajuste_auditoria_salida' end
+      ) then
+      raise exception 'El movimiento no corresponde a un ajuste auditado autorizado por Gerencia';
+    end if;
+    return new;
+  end if;
+
+  -- El obsequio exacto, pendiente y autorizado no afecta efectivo del corte.
+  if tg_table_name in ('ventas','venta_items') and tg_op in ('INSERT','UPDATE')
+     and (tg_op = 'INSERT' or (tg_table_name = 'ventas'
+       and to_jsonb(old)->>'id' = fila->>'id'
+       and to_jsonb(old)->>'tienda_codigo' = fila->>'tienda_codigo'
+       and to_jsonb(old)->>'fecha' = fila->>'fecha'
+       and to_jsonb(old)->>'tipo' = fila->>'tipo'
+       and (to_jsonb(old)->>'total')::numeric = 0))
+     and kora_private.venta_cero_autorizada_tras_arqueo(tg_table_name,tg_op,fila,tienda,fecha_mov) then
+    return new;
+  end if;
+
+  -- Ambas tiendas/fechas se verifican al reasignar, no solo el destino nuevo.
+  if tg_op='UPDATE' then
+    anterior:=to_jsonb(old);
+    if tg_table_name in ('creditos','venta_items') then
+      if anterior->>'venta_id' is distinct from fila->>'venta_id' then
+        perform public.caja_exigir_apertura(v.tienda_codigo,v.fecha,false) from public.ventas v where v.id=(anterior->>'venta_id')::uuid;
+      end if;
+    else
+      perform public.caja_exigir_apertura(anterior->>'tienda_codigo',(anterior->>'fecha')::date,tg_table_name='gastos');
+    end if;
+  end if;
+  perform public.caja_exigir_apertura(tienda,fecha_mov,tg_table_name='gastos');
+  if tg_op='DELETE' then return old; else return new; end if;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.caja_componentes_rango(p_tienda text, p_desde date, p_hasta date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  with anulaciones as (
+    select a.* from kora_private.venta_anulaciones_auditadas a
+    where a.tienda_codigo=p_tienda and a.preserva_arqueo and a.aplicada
+      and (a.fecha_venta between p_desde and p_hasta or a.fecha_efecto between p_desde and p_hasta)
+  ), efectos as (
+    select coalesce(sum(efectivo_original) filter(where fecha_venta between p_desde and p_hasta),0) origen,
+      coalesce(sum(efectivo_original) filter(where fecha_efecto between p_desde and p_hasta),0) salida,
+      count(*) filter(where fecha_venta between p_desde and p_hasta) operaciones
+    from anulaciones
+  ), libro as (
+    select venta_id,consecutivo,ajuste_id,fecha_venta fecha,venta_creada_en registro,
+      vendedor usuario,autorizado_por,efectivo_original importe,'cobro_original'::text clase
+    from anulaciones where p_desde=p_hasta and fecha_venta=p_desde
+    union all
+    select venta_id,consecutivo,ajuste_id,fecha_efecto,created_at,autorizado_por,autorizado_por,
+      -efectivo_original,'anulacion' from anulaciones where p_desde=p_hasta and fecha_efecto=p_desde
+  ), retenidas as (
+    select coalesce(sum(r.monto),0) monto from kora_private.ventas_iniciales_retenidas r
+    join public.ventas v on v.id=r.venta_id and v.anulada
+    where r.tienda_codigo=p_tienda and v.fecha between p_desde and p_hasta
+  ), v as (
+    select coalesce(sum(v.total+v.efectivo_devuelto_registrado) filter(where v.tipo='contado'),0) contado,
+      coalesce(sum(case when lower(coalesce(c.financiera,''))='addi' and c.medio_pago_complementario is not null and c.medio_pago_complementario<>'efectivo' then 0 else c.cuota_inicial end) filter(where v.tipo='credito'),0) iniciales,
+      coalesce(sum(c.valor_esperado_financiera) filter(where v.tipo='credito'),0) cartera,
+      count(*) operaciones
+    from public.ventas v left join public.creditos c on c.venta_id=v.id
+    where v.tienda_codigo=p_tienda and v.fecha between p_desde and p_hasta
+      and not coalesce(v.anulada,false)
+  ), g as (
+    select coalesce(sum(g.monto) filter(where g.estado='aprobado' or
+      (cg.preautorizado and g.estado='registrado')),0) gastos,
+      count(*) filter(where g.estado='registrado') pendientes
+    from public.gastos g left join public.conceptos_gasto cg on cg.id=g.concepto_id
+    where g.tienda_codigo=p_tienda and g.fecha between p_desde and p_hasta
+  ), m as (
+    select coalesce(sum(monto) filter(where tipo in ('otro_ingreso','abono')),0) ingresos,
+      coalesce(sum(monto) filter(where tipo in ('transferencia_central',
+        'pago_directo_central','retiro','consignacion','devolucion_efectivo')),0) salidas,
+      coalesce(sum(monto) filter(where tipo='ajuste_auditoria_entrada'),0)
+        -coalesce(sum(monto) filter(where tipo='ajuste_auditoria_salida'),0) ajuste
+    from public.movimientos_caja_tienda
+    where tienda_codigo=p_tienda and fecha between p_desde and p_hasta
+  ) select jsonb_build_object('contado_ventas',v.contado+efectos.origen,'iniciales',v.iniciales+retenidas.monto,
+    'financiado_ventas',0,'saldo_por_cobrar',v.cartera,'otros_ingresos',m.ingresos,
+    'gastos_efectivo',g.gastos,'salidas_explicitas',m.salidas,
+    'ajustes_auditoria',m.ajuste-efectos.salida,'anulaciones_ventas',efectos.salida,'gastos_pendientes',g.pendientes,
+    'operaciones',v.operaciones+efectos.operaciones,
+    'anulaciones_libro',coalesce((select jsonb_agg(to_jsonb(l) order by l.registro,l.ajuste_id,l.clase) from libro l),'[]'::jsonb),
+    'neto',v.contado+v.iniciales+retenidas.monto+m.ingresos-g.gastos-m.salidas+m.ajuste+efectos.origen-efectos.salida)
+  from v,g,m,retenidas,efectos;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.anular_venta_administrativa(p_venta_id uuid, p_motivo text, p_confirmar_devolucion_total boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_venta public.ventas%rowtype;
+  v_item record;
+  v_mov record;
+  v_antes jsonb;
+  v_despues jsonb;
+  v_ajuste_id uuid:=gen_random_uuid();
+  v_tienda text;
+  v_registro kora_private.venta_anulaciones_auditadas%rowtype;
+  v_cerrada boolean;
+  v_hoy date:=(now() at time zone 'America/Bogota')::date;
+  v_nota text;
+  v_caja_antes numeric;
+  v_caja_despues numeric;
+  v_mov_count bigint;
+  v_contexto text;
+begin
+  if auth.uid() is null or not coalesce(public.es_central(), false) then
+    raise exception 'Solo Gerencia o Auditoría pueden anular ventas';
+  end if;
+  if p_motivo is null or length(btrim(p_motivo)) < 10 then
+    raise exception 'Explica el motivo de la anulación (mínimo 10 caracteres)';
+  end if;
+  -- Mismo candado que los arqueos; adquirirlo antes de bloquear la venta.
+  select tienda_codigo into v_tienda from public.ventas where id=p_venta_id;
+  if v_tienda is null then raise exception 'Venta no encontrada'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('caja-arrastre:'||v_tienda,0));
+  select * into v_venta from public.ventas where id=p_venta_id for update;
+  if not found then raise exception 'Venta no encontrada'; end if;
+  if v_venta.tienda_codigo is distinct from v_tienda then raise exception 'La tienda de la venta cambió. Actualiza e intenta de nuevo'; end if;
+  select * into v_registro from kora_private.venta_anulaciones_auditadas where venta_id=p_venta_id;
+  if coalesce(v_venta.anulada,false) then
+    if found and v_registro.aplicada and exists(select 1 from public.venta_ajustes_administrativos a
+      where a.id=v_registro.ajuste_id and a.venta_id=p_venta_id and a.tipo='anulacion' and a.estado='aplicado') then
+      return jsonb_build_object('ok',true,'ya_aplicado',true,'ajuste_id',v_registro.ajuste_id,
+        'venta_id',p_venta_id,'consecutivo',v_venta.consecutivo,'preserva_arqueo',v_registro.preserva_arqueo,
+        'fecha_efecto',v_registro.fecha_efecto,'ajuste_caja',-v_registro.efectivo_original);
+    end if;
+    raise exception 'La venta ya está anulada';
+  end if;
+  if found then raise exception 'La venta tiene una anulación inconclusa; requiere revisión'; end if;
+  if v_venta.fecha is null or v_venta.fecha>v_hoy or v_venta.total is null or v_venta.total<0 then
+    raise exception 'La fecha o el total de la venta no es válido para anular';
+  end if;
+  v_cerrada:=exists(select 1 from public.caja_cortes where tienda_codigo=v_tienda
+    and fecha>=v_venta.fecha and estado in ('validada','autorizada'));
+  if v_cerrada and p_confirmar_devolucion_total is distinct from true then
+    raise exception 'Confirma la devolución de los artículos y autoriza el reembolso total desde la caja de la tienda';
+  end if;
+  if v_cerrada and (v_venta.tipo is distinct from 'contado' or exists(select 1 from public.creditos where venta_id=p_venta_id)) then
+    raise exception 'La venta a crédito tiene arqueo validado. Revisa primero su reversión en Conciliación o Tesorería';
+  end if;
+  if v_venta.efectivo_devuelto_registrado>0 then raise exception 'La venta tiene devolución parcial; revisa sus artículos restantes sin repetir el reembolso'; end if;
+
+  if exists (
+    select 1 from public.periodos p
+    where p.tienda_codigo = v_venta.tienda_codigo
+      and v_venta.fecha between p.fecha_inicio and p.fecha_fin
+  ) then
+    raise exception 'La venta pertenece a un período cerrado. No se puede corregir ni anular desde documentos.';
+  end if;
+  -- Bloquea también la fila de crédito antes de comprobar su estado financiero.
+  -- Un valor real registrado (incluso cero) no equivale a un dato ausente.
+  perform 1 from public.creditos c where c.venta_id = p_venta_id for update;
+  if exists (
+    select 1 from public.creditos c
+    where c.venta_id = p_venta_id
+      and (
+        c.estado_conciliacion is distinct from 'pendiente'
+        or c.conciliado_at is not null
+        or c.importacion_id is not null
+        or c.valor_real_financiera is not null
+        or exists (select 1 from public.liquidation_operations lo where lo.credito_id = c.id)
+        or exists (select 1 from public.credit_portfolio_obligations o where o.credito_id = c.id)
+        or exists (select 1 from public.importacion_detalle d where d.credito_id = c.id)
+      )
+  ) then
+    raise exception 'La venta tiene conciliación, importación, liquidación o cartera vinculada. Revisa su reversión en Conciliación o Tesorería antes de anular; no se modificó ningún documento.';
+  end if;
+
+  select jsonb_build_object(
+    'venta',to_jsonb(v_venta),
+    'items',coalesce((select jsonb_agg(to_jsonb(i) order by i.id) from public.venta_items i where i.venta_id=p_venta_id),'[]'::jsonb),
+    'credito',(select to_jsonb(c) from public.creditos c where c.venta_id=p_venta_id)
+  ) into v_antes;
+
+  if v_cerrada and not exists(select 1 from public.venta_items where venta_id=p_venta_id) then
+    raise exception 'La venta no tiene artículos verificables para devolver';
+  end if;
+  v_nota:=concat_ws(E'\n',nullif(v_venta.nota,''),'ANULADA: '||btrim(p_motivo));
+  if v_cerrada then
+    v_caja_antes:=(public.caja_calcular_interno(v_tienda,v_hoy)->>'esperado')::numeric;
+  end if;
+  insert into kora_private.venta_anulaciones_auditadas
+    (venta_id,ajuste_id,tienda_codigo,consecutivo,fecha_venta,fecha_efecto,preserva_arqueo,
+     efectivo_original,devolucion_total_autorizada,reembolso_autorizado,vendedor,venta_creada_en,autorizado_por,motivo,venta_antes,venta_prevista,transaccion)
+  values(p_venta_id,v_ajuste_id,v_tienda,v_venta.consecutivo,v_venta.fecha,
+    case when v_cerrada then v_hoy else v_venta.fecha end,v_cerrada,
+    case when v_cerrada then v_venta.total else 0 end,p_confirmar_devolucion_total is true,
+    case when p_confirmar_devolucion_total is true and v_venta.tipo='contado' then v_venta.total else 0 end,v_venta.vendedor,v_venta.created_at,
+    auth.uid(),btrim(p_motivo),to_jsonb(v_venta),to_jsonb(v_venta)||jsonb_build_object('anulada',true,'nota',v_nota),pg_current_xact_id());
+  v_contexto:=current_setting('app.ajuste_venta_autorizado',true);
+  perform set_config('app.ajuste_venta_autorizado','1',true);
+  for v_item in select * from public.venta_items where venta_id=p_venta_id order by id for update loop
+    if v_cerrada then
+    if v_item.cantidad is null or v_item.cantidad<=0 or v_item.costo_congelado is null or v_item.costo_congelado<0 then
+      raise exception 'El artículo no tiene cantidad o costo verificable';
+    end if;
+    select count(*) into v_mov_count from public.movimientos
+      where referencia_tipo='venta' and referencia_id=p_venta_id::text and tipo='venta'
+        and tienda_codigo=v_tienda and producto_id=v_item.producto_id
+        and unidad_id is not distinct from v_item.unidad_id;
+    if v_mov_count<>1 then raise exception 'La salida de inventario no es única. Requiere revisión'; end if;
+    select * into v_mov from public.movimientos
+      where referencia_tipo='venta' and referencia_id=p_venta_id::text and tipo='venta'
+        and tienda_codigo=v_tienda and producto_id=v_item.producto_id
+        and unidad_id is not distinct from v_item.unidad_id for update;
+    if v_mov.cantidad is distinct from v_item.cantidad or exists(select 1 from public.movimientos where reverso_de=v_mov.id) then
+      raise exception 'La salida de inventario cambió o ya tiene una reversión';
+    end if;
+    else
+      -- Preserve the existing matching rule for sales without a validated close.
+      select * into v_mov from public.movimientos
+        where referencia_tipo='venta' and referencia_id=p_venta_id::text
+          and producto_id=v_item.producto_id and unidad_id is not distinct from v_item.unidad_id
+        order by created_at,id limit 1;
+    end if;
+    if v_item.unidad_id is not null then
+      if v_cerrada and (v_item.cantidad<>1 or not exists(select 1 from public.unidades
+        where id=v_item.unidad_id and producto_id=v_item.producto_id and tienda_actual=v_tienda and estado='vendido' for update)) then
+        raise exception 'La unidad ya cambió de estado o tienda';
+      end if;
+      update public.unidades set estado='disponible' where id=v_item.unidad_id and estado='vendido';
+    else
+      insert into public.stock_cantidad(producto_id,tienda_codigo,cantidad,costo_promedio,updated_at)
+      values(v_item.producto_id,v_venta.tienda_codigo,v_item.cantidad,v_item.costo_congelado,now())
+      on conflict(producto_id,tienda_codigo) do update
+      set cantidad=public.stock_cantidad.cantidad+excluded.cantidad,updated_at=now();
+    end if;
+
+    insert into public.movimientos(tipo,tienda_codigo,producto_id,unidad_id,cantidad,costo,precio,referencia_tipo,referencia_id,reverso_de,usuario,nota)
+    values('ajuste_entrada',v_venta.tienda_codigo,v_item.producto_id,v_item.unidad_id,v_item.cantidad,
+      v_item.costo_congelado,v_item.precio_venta,'anulacion_venta',p_venta_id::text,v_mov.id,auth.uid(),btrim(p_motivo));
+  end loop;
+
+  update public.ventas set anulada=true,nota=v_nota where id=p_venta_id;
+  perform set_config('app.ajuste_venta_autorizado',coalesce(v_contexto,''),true);
+  update kora_private.venta_anulaciones_auditadas set aplicada=true where venta_id=p_venta_id;
+  if v_cerrada then
+    v_caja_despues:=(public.caja_calcular_interno(v_tienda,v_hoy)->>'esperado')::numeric;
+    if v_caja_despues is distinct from v_caja_antes-v_venta.total then
+      raise exception 'La anulación no cuadra con el ajuste de caja; no se aplicó ningún cambio';
+    end if;
+  end if;
+  select to_jsonb(v) into v_despues from public.ventas v where id=p_venta_id;
+
+  insert into public.venta_ajustes_administrativos
+    (id,venta_id,tipo,motivo,valores_anteriores,valores_nuevos,usuario_id)
+  values(v_ajuste_id,p_venta_id,'anulacion',btrim(p_motivo),v_antes,jsonb_build_object('venta',v_despues,
+    'preserva_arqueo',v_cerrada,'fecha_efecto',case when v_cerrada then v_hoy else v_venta.fecha end,
+    'ajuste_caja',case when v_cerrada then -v_venta.total else 0 end),auth.uid())
+  returning id into v_ajuste_id;
+  insert into public.audit_log(usuario,accion,tabla,registro_id,detalle)
+  values(auth.uid()::text,'ANULAR_VENTA_ADMINISTRATIVA','ventas',p_venta_id::text,
+    jsonb_build_object('ajuste_id',v_ajuste_id,'motivo',btrim(p_motivo),'antes',v_antes,'despues',v_despues));
+  return jsonb_build_object('ok',true,'ya_aplicado',false,'ajuste_id',v_ajuste_id,'venta_id',p_venta_id,
+    'consecutivo',v_venta.consecutivo,'preserva_arqueo',v_cerrada,
+    'fecha_efecto',case when v_cerrada then v_hoy else v_venta.fecha end,
+    'ajuste_caja',case when v_cerrada then -v_venta.total else 0 end);
+end;
+$function$;
+
+-- Explicit confirmation endpoint, same active roles as the existing endpoint.
+revoke all on function public.anular_venta_administrativa(uuid,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.anular_venta_administrativa(uuid,text,boolean) to authenticated,service_role;
+
+-- Old tabs retain the two-argument API; a closed day requires the new confirmation.
+-- Existing owner, ACL and signature of this wrapper are preserved by replacement.
+create or replace function public.anular_venta_administrativa(p_venta_id uuid,p_motivo text)
+returns jsonb language sql security definer set search_path=public,pg_temp as $$
+  select public.anular_venta_administrativa(p_venta_id,p_motivo,false);
+$$;
+
+
+
+FILE tests/erp/ventas-anulacion-cierre.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+const read=p=>readFile(new URL(`../../${p}`,import.meta.url),'utf8');
+const baseline=await read('tests/erp/fixtures/retencion-inicial-baseline.sql');
+const functions=await read('tests/erp/fixtures/anulacion-cierre-funciones-previas.sql');
+const dependencies=await read('tests/erp/fixtures/anulacion-cierre-dependencias.sql');
+const migration=await read('supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql');
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const actor=id(1), auditor=id(2), sale=id(10), item=id(11), product=id(12), unit=id(13);
+const reason='Producto ficticio devuelto en buen estado; cambio autorizado';
+const rows=async(db,q,args=[])=>(await db.query(q,args)).rows;
+const call=async(db,s=sale)=>(await rows(db,'select public.anular_venta_administrativa($1,$2,true) r',[s,reason]))[0].r;
+async function owner(db,q,args=[]){await db.exec('reset role');try{return args.length?await rows(db,q,args):(await db.exec(q)).at(-1)?.rows;}finally{await db.exec('set role authenticated');}}
+async function cash(db,offset){return (await owner(db,`select public.caja_calcular_interno('FICTICIA',(now() at time zone 'America/Bogota')::date+${offset}) r`))[0].r;}
+async function snapshot(db){return (await owner(db,`select jsonb_build_object(
+ 'ventas',(select jsonb_agg(to_jsonb(x) order by id) from public.ventas x),
+ 'items',(select jsonb_agg(to_jsonb(x) order by id) from public.venta_items x),
+ 'creditos',(select jsonb_agg(to_jsonb(x) order by id) from public.creditos x),
+ 'stock',(select jsonb_agg(to_jsonb(x) order by producto_id) from public.stock_cantidad x),
+ 'unidades',(select jsonb_agg(to_jsonb(x) order by id) from public.unidades x),
+ 'movimientos',(select jsonb_agg(to_jsonb(x) order by id) from public.movimientos x),
+ 'diaria',(select jsonb_agg(to_jsonb(x) order by fecha) from public.caja_diaria x),
+ 'cortes',(select jsonb_agg(to_jsonb(x) order by fecha) from public.caja_cortes x),
+ 'ajustes',(select jsonb_agg(to_jsonb(x) order by id) from public.venta_ajustes_administrativos x),
+ 'auditoria',(select jsonb_agg(to_jsonb(x) order by id) from public.audit_log x),
+ 'cartera',(select jsonb_agg(to_jsonb(x) order by id) from public.cuenta_corriente x)) r`))[0].r;}
+async function fixture({closed=true,todayClosed=false,serialized=false,apply=true}={}){
+ const db=await PGlite.create();
+ await db.exec(baseline);
+ await db.exec(`set timezone='America/Bogota'; create role service_role;
+   alter table public.perfiles add column tienda_codigo text;
+   create table public.stock_cantidad(producto_id uuid,tienda_codigo text,cantidad integer,costo_promedio numeric,updated_at timestamptz,primary key(producto_id,tienda_codigo));
+   create table kora_private.ventas_iniciales_retenidas(venta_id uuid,tienda_codigo text,monto numeric);
+   create function kora_private.anulacion_con_inicial_retenida_permitida(text,text,jsonb,jsonb) returns boolean language sql as $$select false$$;
+   create function public.es_central() returns boolean language sql stable security definer set search_path='' as $$select coalesce((select activo and rol in ('gerencia','auditoria') from public.perfiles where id=auth.uid()),false)$$;
+   create schema cobros_private; create schema ecredit_private;
+   create table public.addi_liquidaciones(id uuid,venta_id uuid,estado text,cobro_expected_id uuid,updated_at timestamptz);
+   create table public.cobros_expected(id uuid,estado text); create table public.cobros_allocations(expected_id uuid,estado text);
+   create table ecredit_private.ecredit_liquidaciones(venta_id uuid);
+   create table public.productos(id uuid,tipo text);
+   create table public.stock_cantidad_lotes(movimiento_entrada_id bigint unique,producto_id uuid,tienda_codigo text,factura_proveedor_id uuid,cantidad int,costo_unitario numeric,precio_tienda numeric,created_at timestamptz,updated_at timestamptz);
+   insert into public.origenes values('FICTICIA','propia',true),('OTRA','propia',true);
+   insert into public.perfiles(id,nombre,rol,activo,tienda_codigo) values
+     ('${actor}','Gerencia ficticia','gerencia',true,null),('${auditor}','Auditoría ficticia','auditoria',true,null),
+     ('${id(3)}','Tienda ficticia','admin_tienda',true,'FICTICIA'),('${id(4)}','Inactivo ficticio','gerencia',false,null);
+   insert into public.ventas(id,consecutivo,tienda_codigo,vendedor,tipo,total,fecha,created_at)
+     values('${sale}',7,'FICTICIA','${id(3)}','contado',20000,current_date-2,now()-interval '2 days');
+   insert into public.venta_items values('${item}','${sale}','${product}',${serialized?`'${unit}'`:'null'},1,20000,12000);
+   insert into public.stock_cantidad values('${product}','FICTICIA',5,12000,now());
+   insert into public.unidades values('${unit}','IMEI-FICTICIO','vendido','${product}','FICTICIA',12000);
+   insert into public.productos values('${product}','${serialized?'serializado':'cantidad'}');
+   insert into public.movimientos(tipo,tienda_codigo,producto_id,unidad_id,cantidad,costo,precio,referencia_tipo,referencia_id)
+     values('venta','FICTICIA','${product}',${serialized?`'${unit}'`:'null'},1,12000,20000,'venta','${sale}');
+   insert into public.cuenta_corriente(tienda_codigo,tipo,monto) values('FICTICIA','cargo',1000);
+   insert into public.caja_ciclo_config values(true,current_date-10);
+   grant usage on schema public,auth to authenticated,anon,service_role;
+ `);
+ if(closed) await db.exec(`insert into public.caja_diaria(tienda_codigo,fecha,estado,apertura,efectivo_esperado,efectivo_contado)
+   values('FICTICIA',current_date-2,'cerrada',0,20000,20000),('FICTICIA',current_date-1,'cerrada',20000,20000,20000);
+   insert into public.caja_cortes values('FICTICIA',current_date-2,'validada',20000),('FICTICIA',current_date-1,'validada',20000);`);
+ if(todayClosed) await db.exec(`insert into public.caja_diaria(tienda_codigo,fecha,estado,apertura,efectivo_esperado,efectivo_contado) values('FICTICIA',current_date,'cerrada',20000,20000,20000); insert into public.caja_cortes values('FICTICIA',current_date,'validada',20000);`);
+ await db.exec(functions);await db.exec(dependencies);
+ await db.exec(`create trigger cobros_anular_venta_addi after update of anulada on public.ventas for each row execute function cobros_private.anular_venta_addi();
+   create trigger ecredit_proteger_venta before update of anulada,total on public.ventas for each row execute function ecredit_private.ecredit_proteger_venta();
+   create trigger stock_costo before update of cantidad,costo_promedio on public.stock_cantidad for each row execute function public.ponderar_costo_entrada_accesorio();
+   create trigger lotes after insert on public.movimientos for each row execute function public.registrar_lote_cantidad_desde_movimiento();
+   revoke all on function public.anular_venta_administrativa(uuid,text) from public,anon,service_role;
+   grant execute on function public.anular_venta_administrativa(uuid,text) to authenticated;
+   revoke all on function public.caja_componentes_rango(text,date,date),public.caja_calcular_interno(text,date),public.caja_guardar_movimiento() from public,anon,authenticated,service_role;
+   revoke all on function public.calcular_efectivo_esperado_tienda(text,date) from public,anon,service_role;
+   grant execute on function public.calcular_efectivo_esperado_tienda(text,date) to authenticated;
+ `);
+ if(apply) await db.exec(migration);
+ await db.exec(`set request.jwt.claim.sub='${actor}'; set role authenticated;`);
+ return db;
+}
+
+test('reproduce bloqueo; anula una vez, conserva cierres y devuelve la unidad sin tocar reemplazos',async()=>{
+ const db=await fixture({apply:false});try{
+  const before=await snapshot(db);await assert.rejects(db.query('select public.anular_venta_administrativa($1,$2)',[sale,reason]),/arqueo validado/);assert.deepEqual(await snapshot(db),before);
+  await owner(db,migration);
+  const old=await cash(db,-2),previous=await cash(db,-1),today=await cash(db,0);
+  const r=await call(db);assert.equal(r.ok,true);assert.equal(r.ya_aplicado,false);assert.equal(r.ajuste_caja,-20000);
+  const after=await snapshot(db);assert.equal(after.ventas[0].anulada,true);assert.equal(after.stock[0].cantidad,6);
+  for(const key of ['diaria','cortes','creditos','cartera','items','unidades'])assert.deepEqual(after[key],before[key]);
+  assert.deepEqual(after.movimientos[0],before.movimientos[0]);assert.equal(after.movimientos.length,2);assert.equal(after.movimientos[1].reverso_de,before.movimientos[0].id);
+  assert.equal(after.ajustes.length,1);assert.equal(after.auditoria.length,1);
+  assert.equal((await cash(db,-2)).esperado,old.esperado);assert.equal((await cash(db,-1)).esperado,previous.esperado);
+  assert.equal((await cash(db,0)).esperado,today.esperado-20000);assert.equal((await cash(db,1)).esperado,0);
+  assert.equal((await cash(db,-2)).anulaciones_libro[0].clase,'cobro_original');assert.equal((await cash(db,0)).anulaciones_libro[0].clase,'anulacion');
+  const retry=await call(db);assert.equal(retry.ya_aplicado,true);assert.equal(retry.ajuste_id,r.ajuste_id);assert.deepEqual(await snapshot(db),after);
+ }finally{await db.close();}
+});
+test('si hoy también está cerrado, conserva ese cierre y el siguiente arrastre descuenta solo una vez',async()=>{
+ const db=await fixture({todayClosed:true});try{
+  const before=await snapshot(db);await call(db);assert.equal((await cash(db,0)).esperado,0);assert.equal((await cash(db,1)).esperado,0);
+  const after=await snapshot(db);assert.deepEqual(after.diaria,before.diaria);assert.deepEqual(after.cortes,before.cortes);
+  const tomorrow=await cash(db,1);
+  await owner(db,`insert into public.caja_diaria(tienda_codigo,fecha,estado,apertura,efectivo_esperado,efectivo_contado,arrastre_movimientos_incorporado) values('FICTICIA',current_date+1,'cerrada',$1,$2,$2,$3)`,[tomorrow.apertura,tomorrow.esperado,tomorrow.arrastre_movimientos_total]);
+  assert.equal((await cash(db,2)).esperado,0);assert.equal((await cash(db,2)).ajuste_arrastre_movimientos,0);
+ }finally{await db.close();}
+});
+test('inventario serializado se devuelve a la misma tienda; ninguna otra unidad cambia',async()=>{
+ const db=await fixture({serialized:true});try{const before=await snapshot(db);await call(db);const after=await snapshot(db);
+  assert.equal(after.unidades[0].estado,'disponible');assert.equal(after.unidades[0].tienda_actual,'FICTICIA');assert.deepEqual(after.stock,before.stock);
+ }finally{await db.close();}
+});
+test('perfiles inactivos, ausentes y tienda no anulan; Auditoría conserva su permiso',async()=>{
+ const db=await fixture();try{const before=await snapshot(db);
+  for(const uid of ['',id(3),id(4),id(99)]){await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid]);await assert.rejects(call(db),/Solo Gerencia o Auditoría/);assert.deepEqual(await snapshot(db),before);}
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[auditor]);assert.equal((await call(db)).ok,true);
+ }finally{await db.close();}
+});
+test('un fallo final revierte juntos stock, venta, contramovimiento, caja y auditoría',async()=>{
+ const db=await fixture();try{const before=await snapshot(db);
+  await owner(db,"create function public.fallo_final() returns trigger language plpgsql as $$begin raise exception 'Fallo final ficticio'; end$$; create trigger fallo_final before insert on public.audit_log for each row execute function public.fallo_final()");
+  await assert.rejects(call(db),/Fallo final ficticio/);assert.deepEqual(await snapshot(db),before);
+  assert.equal((await owner(db,'select count(*)::int n from kora_private.venta_anulaciones_auditadas'))[0].n,0);
+ }finally{await db.close();}
+});
+test('prohíbe editar el cierre, usar settings para saltar la guardia y escribir el permiso privado',async()=>{
+ const db=await fixture();try{
+  for(const role of ['authenticated','anon','service_role']){
+   await db.exec('reset role; set role '+role);
+   await assert.rejects(db.exec('select * from kora_private.venta_anulaciones_auditadas'),/permission denied/);
+   await assert.rejects(db.exec('insert into kora_private.venta_anulaciones_auditadas default values'),/permission denied/);
+  }
+  await db.exec('reset role; set role authenticated');const before=await snapshot(db);
+  await owner(db,"set app.ajuste_venta_autorizado='1'; set app.venta_anulacion='1'");
+  for(const q of ["update public.ventas set anulada=true", "update public.ventas set total=total+1", "update public.ventas set fecha=current_date"]){await assert.rejects(owner(db,q),/arqueo validado/);assert.deepEqual(await snapshot(db),before);}
+  await call(db);await assert.rejects(owner(db,'update public.ventas set total=total+1'),/arqueo validado/);
+ }finally{await db.close();}
+});
+test('rechaza crédito cerrado, período contable y devolución parcial sin efectos',async()=>{
+ for(const [change,error] of [
+  ["set app.ajuste_venta_autorizado='1'; alter table public.ventas disable trigger caja_ciclo_ventas; update public.ventas set tipo='credito'; alter table public.ventas enable trigger caja_ciclo_ventas",/crédito tiene arqueo/],
+  ["insert into public.periodos values('FICTICIA',current_date-3,current_date)",/período cerrado/],
+  ["set app.ajuste_venta_autorizado='1'; update public.ventas set efectivo_devuelto_registrado=1",/devolución parcial/]
+ ]){const db=await fixture();try{await owner(db,change);const before=await snapshot(db);await assert.rejects(call(db),error);assert.deepEqual(await snapshot(db),before);}finally{await db.close();}}
+});
+test('venta sin arqueo conserva anulación original e idempotencia sin ajuste adicional',async()=>{
+ const db=await fixture({closed:false});try{const r=await call(db);assert.equal(r.preserva_arqueo,false);assert.equal((await cash(db,-2)).esperado,0);assert.equal((await cash(db,0)).anulaciones_ventas,0);assert.equal((await call(db)).ya_aplicado,true);}finally{await db.close();}
+});
+test('protege inventario ya devuelto, salida ausente o unidad que cambió de tienda',async()=>{
+ for(const [change,error] of [
+  ["insert into public.movimientos(tipo,tienda_codigo,producto_id,cantidad,reverso_de) select 'ajuste_entrada',tienda_codigo,producto_id,1,id from public.movimientos",/ya tiene una reversión/],
+  ["insert into public.movimientos(tipo,tienda_codigo,producto_id,unidad_id,cantidad,referencia_tipo,referencia_id) select tipo,tienda_codigo,producto_id,unidad_id,cantidad,referencia_tipo,referencia_id from public.movimientos",/no es única/],
+  ["update public.unidades set tienda_actual='OTRA'",/unidad ya cambió/]
+ ]){const db=await fixture({serialized:true});try{await owner(db,change);const before=await snapshot(db);await assert.rejects(call(db),error);assert.deepEqual(await snapshot(db),before);}finally{await db.close();}}
+});
+test('la guardia eCredit y los abonos Addi siguen bloqueando y revierten el reingreso',async()=>{
+ for(const kind of ['ecredit','addi']){const db=await fixture();try{
+  if(kind==='ecredit')await owner(db,'insert into ecredit_private.ecredit_liquidaciones values($1)',[sale]);
+  else await owner(db,`insert into public.addi_liquidaciones values('${id(60)}','${sale}','pendiente','${id(61)}',now()); insert into public.cobros_allocations values('${id(61)}','activo')`);
+  const before=await snapshot(db);await assert.rejects(call(db),/eCredit ya fue liquidada|Addi tiene un abono/);assert.deepEqual(await snapshot(db),before);
+ }finally{await db.close();}}
+});
+test('preflight rechaza fuente cambiada y revierte la instalación completa',async()=>{
+ const db=await fixture({apply:false});try{
+  await owner(db,"create or replace function public.caja_guardar_movimiento() returns trigger language plpgsql as $$begin return new; end$$");
+  await db.exec('reset role');
+  await assert.rejects(db.exec('begin; '+migration+' commit;'),/funciones de ventas o caja cambiaron/);
+  await db.exec('rollback; set role authenticated');
+  assert.equal((await owner(db,"select to_regclass('kora_private.venta_anulaciones_auditadas') r"))[0].r,null);
+ }finally{await db.close();}
+});
+
+test('R2 conserva días abiertos con líneas repetidas o sin kardex previo',async()=>{
+ for(const kind of ['duplicate','missing']){const db=await fixture({closed:false});try{
+  if(kind==='duplicate')await owner(db,`insert into public.venta_items select '${id(15)}',venta_id,producto_id,unidad_id,cantidad,precio_venta,costo_congelado from public.venta_items;
+   insert into public.movimientos(tipo,tienda_codigo,producto_id,cantidad,costo,precio,referencia_tipo,referencia_id) select tipo,tienda_codigo,producto_id,cantidad,costo,precio,referencia_tipo,referencia_id from public.movimientos;`);
+  else await owner(db,"alter table public.movimientos disable trigger kardex_inmutable;delete from public.movimientos;alter table public.movimientos enable trigger kardex_inmutable;");
+  const result=await call(db);assert.equal(result.ok,true);assert.equal(result.preserva_arqueo,false);
+  assert.equal((await snapshot(db)).stock[0].cantidad,kind==='duplicate'?7:6);
+  assert.equal((await call(db)).ya_aplicado,true);
+ }finally{await db.close();}}
+});
+
+test('R3 exige autorización financiera para el día cerrado y la conserva en el recibo privado',async()=>{
+ const db=await fixture();try{const before=await snapshot(db);
+ for(const suffix of ['',',false',',null'])await assert.rejects(db.query(`select public.anular_venta_administrativa($1,$2${suffix})`,[sale,reason]),/autoriza el reembolso/);
+ assert.deepEqual(await snapshot(db),before);await call(db);
+ const [receipt]=await owner(db,'select devolucion_total_autorizada,reembolso_autorizado,autorizado_por from kora_private.venta_anulaciones_auditadas');
+ assert.equal(receipt.devolucion_total_autorizada,true);assert.equal(Number(receipt.reembolso_autorizado),20000);assert.equal(receipt.autorizado_por,actor);
+ }finally{await db.close();}
+ const open=await fixture({closed:false});try{const r=await open.query('select public.anular_venta_administrativa($1,$2) r',[sale,reason]);assert.equal(r.rows[0].r.ok,true);}finally{await open.close();}
+});
+
+
+
+FILE tests/erp/ventas-anulacion-cierre-ui.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const html=await readFile(new URL('../../creditek/erp/ventas.html',import.meta.url),'utf8');
+const domain=await readFile(new URL('../../creditek/erp/caja-libro-domain.js',import.meta.url),'utf8');
+const source=html.slice(html.indexOf('function abrirAjusteVenta()'),html.indexOf('// La base de datos controla'));
+function fixture(rpc){
+ const elements=new Map();
+ const get=id=>{if(!elements.has(id)){const classes=new Set();elements.set(id,{value:'',checked:false,disabled:false,hidden:false,textContent:'',style:{},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x)}});}return elements.get(id);};
+ let refresh=0;const banners=[],calls=[];
+ const c=vm.createContext({document:{getElementById:get},detalleVentaActiva:{id:'sale-A',nota:'Nota original',tipo:'contado'},detalleCreditoActivo:null,currentUser:{id:'actor'},puedeAjustarVentas:()=>true,confirm:()=>true,fmtCOP:n=>String(n),mostrarBanner:t=>banners.push(t),cargarVentas:async()=>{refresh++;},sb:{auth:{getSession:async()=>({data:{session:{user:{id:"actor"}}}})},rpc:async(...a)=>{calls.push(a);return rpc(...a);}}});
+ vm.runInContext(source,c);c.abrirAjusteVenta();get('ajusteTipo').value='anulacion';get('ajusteMotivo').value='Producto ficticio devuelto en buen estado';get('ajusteDevolucionConfirmada').checked=true;get('ajusteReembolsoAutorizado').checked=true;c.actualizarCamposAjuste();
+ return {c,get,calls,banners,refresh:()=>refresh};
+}
+const success={data:{ok:true,ajuste_id:'fake-receipt',preserva_arqueo:true,ajuste_caja:-20000,fecha_efecto:'2026-12-04'}};
+test('exige devolución física y motivo; cancelar no invoca la operación',async()=>{
+ const f=fixture(async()=>success);f.get('ajusteDevolucionConfirmada').checked=false;
+ await f.c.aplicarAjusteVenta();assert.equal(f.calls.length,0);assert.match(f.get('ajusteVentaErr').textContent,/regresaron/);
+ f.get('ajusteDevolucionConfirmada').checked=true;f.get('ajusteMotivo').value='corto';await f.c.aplicarAjusteVenta();assert.equal(f.calls.length,0);
+ f.get('ajusteMotivo').value='Devolución ficticia confirmada';f.c.confirm=()=>false;await f.c.aplicarAjusteVenta();assert.equal(f.calls.length,0);
+});
+test('doble clic y cambio de selección no duplican ni cambian la venta enviada',async()=>{
+ let finish;const f=fixture(()=>new Promise(r=>{finish=r;}));const pending=f.c.aplicarAjusteVenta();await new Promise(r=>setImmediate(r));
+ assert.equal(f.get('btnAplicarAjuste').disabled,true);assert.equal(f.get('btnCancelarAjuste').disabled,true);
+ await f.c.aplicarAjusteVenta();f.c.detalleVentaActiva={id:'sale-B'};
+ assert.equal(f.calls.length,1);assert.equal(f.calls[0][1].p_venta_id,'sale-A');finish(success);await pending;
+ assert.equal(f.refresh(),1);assert.match(f.banners[0],/Arqueo original conservado/);assert.equal(f.get('btnAplicarAjuste').disabled,false);
+});
+test('respuesta perdida libera controles y permite reintentar con la misma venta sin duplicar el efecto',async()=>{
+ const applied=new Set();let attempt=0;
+ const f=fixture(async(_name,args)=>{applied.add(args.p_venta_id);if(!attempt++)throw new Error('Respuesta perdida ficticia');return {...success,data:{...success.data,ya_aplicado:true}};});
+ await f.c.aplicarAjusteVenta();assert.equal(f.get('btnAplicarAjuste').disabled,false);assert.match(f.get('ajusteVentaErr').textContent,/Respuesta perdida/);
+ await f.c.aplicarAjusteVenta();assert.equal(applied.size,1);assert.equal(f.calls.length,2);assert.equal(f.refresh(),1);
+});
+test('sesión vencida y respuesta incompleta no presentan éxito',async()=>{
+ for(const result of [{error:{message:'Sesión vencida'}},{data:null},{data:{ok:true}}]){
+  const f=fixture(async()=>result);await f.c.aplicarAjusteVenta();assert.equal(f.banners.length,0);assert.equal(f.refresh(),0);assert.equal(f.get('ajusteVentaErr').classList.contains('show'),true);assert.equal(f.get('btnAplicarAjuste').disabled,false);
+ }
+ const f=fixture(async()=>success);f.c.puedeAjustarVentas=()=>false;await f.c.aplicarAjusteVenta();assert.equal(f.calls.length,0);
+});
+test('libro conserva el cobro original, muestra anulación actual y cuadra ambos días',()=>{
+ const c=vm.createContext({});vm.runInContext(domain,c);const build=c.CreditekCajaLibro.construir;
+ const q=(fecha,apertura,esperado,detalle)=>({ok:true,fecha,apertura,esperado,apertura_cierre_anterior:apertura,ajuste_arrastre_movimientos:0,anulaciones_libro:detalle});
+ const a={venta_id:'v1',ajuste_id:'a1',consecutivo:7,fecha:'2026-12-02',registro:'2026-12-02T10:00Z',usuario:'vendedor',autorizado_por:'gerencia',importe:20000,clase:'cobro_original'};
+ const old=build({cuadre:q(a.fecha,0,20000,[a])});assert.equal(old.cuadra,true);assert.equal(old.filas[0].importe,20000);
+ const current={...a,fecha:'2026-12-04',registro:'2026-12-04T10:00Z',importe:-20000,clase:'anulacion'};
+ const today=build({cuadre:q(current.fecha,20000,0,[current])});assert.equal(today.cuadra,true);assert.equal(today.salidas,20000);assert.equal(today.filas[0].tipo,'Anulación de venta');
+ assert.throws(()=>build({cuadre:q(a.fecha,0,20000,[a,a])}),/duplicados/);
+ assert.throws(()=>build({cuadre:q(a.fecha,0,0,[{...a,fecha:'2026-11-01'}])}),/incompleta/);
+ assert.throws(()=>build({cuadre:q(a.fecha,0,0,[{...a,clase:'anulacion'}])}),/incompleta/);
+ assert.throws(()=>build({cuadre:q(a.fecha,0,40000,[a]),ventas:[{id:'v1',fecha:a.fecha,tipo:'contado',total:20000}]}),/duplicados/);
+});
+
+test('cambio de usuario antes del envío no ejecuta; cambio durante la respuesta no revela el resultado',async()=>{
+ const f=fixture(async()=>success);f.c.sb.auth.getSession=async()=>({data:{session:{user:{id:'other'}}}});
+ await f.c.aplicarAjusteVenta();assert.equal(f.calls.length,0);assert.match(f.get('ajusteVentaErr').textContent,/sesión cambió/);
+ let count=0;const g=fixture(async()=>success);g.c.sb.auth.getSession=async()=>({data:{session:{user:{id:++count===1?'actor':'other'}}}});
+ await g.c.aplicarAjusteVenta();assert.equal(g.calls.length,1);assert.equal(g.banners.length,0);assert.match(g.get('ajusteVentaErr').textContent,/confirmar su estado/);
+});
+
+test('si la consulta posterior falla, comunica que el ajuste ya se aplicó fuera del modal',async()=>{
+ const f=fixture(async()=>success);f.c.cargarVentas=async()=>{throw Error('Fallo ficticio de lectura')};
+ await f.c.aplicarAjusteVenta();assert.equal(f.calls.length,1);assert.match(f.banners.at(-1),/quedó aplicado.*no se pudo actualizar/);
+});
+
+test('R3 no envía la anulación sin autorización de reembolso; captura ambas confirmaciones antes de esperar',async()=>{
+ const f=fixture(async()=>success);f.get('ajusteReembolsoAutorizado').checked=false;
+ await f.c.aplicarAjusteVenta();assert.equal(f.calls.length,0);assert.match(f.get('ajusteVentaErr').textContent,/importe total/);
+ f.get('ajusteReembolsoAutorizado').checked=true;await f.c.aplicarAjusteVenta();assert.equal(f.calls[0][1].p_confirmar_devolucion_total,true);
+});
+
+
+
+FILE tests/erp/fixtures/anulacion-cierre-funciones-previas.sql
+CREATE OR REPLACE FUNCTION public.anular_venta_administrativa(p_venta_id uuid, p_motivo text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_venta public.ventas%rowtype;
+  v_item record;
+  v_mov record;
+  v_antes jsonb;
+  v_despues jsonb;
+  v_ajuste_id uuid;
+begin
+  if auth.uid() is null or not coalesce(public.es_central(), false) then
+    raise exception 'Solo Gerencia o Auditoría pueden anular ventas';
+  end if;
+  if p_motivo is null or length(btrim(p_motivo)) < 10 then
+    raise exception 'Explica el motivo de la anulación (mínimo 10 caracteres)';
+  end if;
+  select * into v_venta from public.ventas where id=p_venta_id for update;
+  if not found then raise exception 'Venta no encontrada'; end if;
+  if coalesce(v_venta.anulada,false) then raise exception 'La venta ya está anulada'; end if;
+  if v_venta.efectivo_devuelto_registrado>0 then raise exception 'La venta tiene devolución parcial; revisa sus artículos restantes sin repetir el reembolso'; end if;
+
+  if exists (
+    select 1 from public.periodos p
+    where p.tienda_codigo = v_venta.tienda_codigo
+      and v_venta.fecha between p.fecha_inicio and p.fecha_fin
+  ) then
+    raise exception 'La venta pertenece a un período cerrado. No se puede corregir ni anular desde documentos.';
+  end if;
+  -- Bloquea también la fila de crédito antes de comprobar su estado financiero.
+  -- Un valor real registrado (incluso cero) no equivale a un dato ausente.
+  perform 1 from public.creditos c where c.venta_id = p_venta_id for update;
+  if exists (
+    select 1 from public.creditos c
+    where c.venta_id = p_venta_id
+      and (
+        c.estado_conciliacion is distinct from 'pendiente'
+        or c.conciliado_at is not null
+        or c.importacion_id is not null
+        or c.valor_real_financiera is not null
+        or exists (select 1 from public.liquidation_operations lo where lo.credito_id = c.id)
+        or exists (select 1 from public.credit_portfolio_obligations o where o.credito_id = c.id)
+        or exists (select 1 from public.importacion_detalle d where d.credito_id = c.id)
+      )
+  ) then
+    raise exception 'La venta tiene conciliación, importación, liquidación o cartera vinculada. Revisa su reversión en Conciliación o Tesorería antes de anular; no se modificó ningún documento.';
+  end if;
+
+  select jsonb_build_object(
+    'venta',to_jsonb(v_venta),
+    'items',coalesce((select jsonb_agg(to_jsonb(i) order by i.id) from public.venta_items i where i.venta_id=p_venta_id),'[]'::jsonb),
+    'credito',(select to_jsonb(c) from public.creditos c where c.venta_id=p_venta_id)
+  ) into v_antes;
+
+  perform set_config('app.ajuste_venta_autorizado','1',true);
+  for v_item in select * from public.venta_items where venta_id=p_venta_id order by id for update loop
+    if v_item.unidad_id is not null then
+      update public.unidades set estado='disponible' where id=v_item.unidad_id and estado='vendido';
+    else
+      insert into public.stock_cantidad(producto_id,tienda_codigo,cantidad,costo_promedio,updated_at)
+      values(v_item.producto_id,v_venta.tienda_codigo,v_item.cantidad,v_item.costo_congelado,now())
+      on conflict(producto_id,tienda_codigo) do update
+      set cantidad=public.stock_cantidad.cantidad+excluded.cantidad,updated_at=now();
+    end if;
+
+    select * into v_mov from public.movimientos
+    where referencia_tipo='venta' and referencia_id=p_venta_id::text
+      and producto_id=v_item.producto_id and unidad_id is not distinct from v_item.unidad_id
+    order by created_at,id limit 1;
+    insert into public.movimientos(tipo,tienda_codigo,producto_id,unidad_id,cantidad,costo,precio,referencia_tipo,referencia_id,reverso_de,usuario,nota)
+    values('ajuste_entrada',v_venta.tienda_codigo,v_item.producto_id,v_item.unidad_id,v_item.cantidad,
+      v_item.costo_congelado,v_item.precio_venta,'anulacion_venta',p_venta_id::text,v_mov.id,auth.uid(),btrim(p_motivo));
+  end loop;
+
+  update public.ventas set anulada=true,
+    nota=concat_ws(E'
+',nullif(nota,''),'ANULADA: '||btrim(p_motivo)) where id=p_venta_id;
+  select to_jsonb(v) into v_despues from public.ventas v where id=p_venta_id;
+
+  insert into public.venta_ajustes_administrativos
+    (venta_id,tipo,motivo,valores_anteriores,valores_nuevos,usuario_id)
+  values(p_venta_id,'anulacion',btrim(p_motivo),v_antes,jsonb_build_object('venta',v_despues),auth.uid())
+  returning id into v_ajuste_id;
+  insert into public.audit_log(usuario,accion,tabla,registro_id,detalle)
+  values(auth.uid()::text,'ANULAR_VENTA_ADMINISTRATIVA','ventas',p_venta_id::text,
+    jsonb_build_object('ajuste_id',v_ajuste_id,'motivo',btrim(p_motivo),'antes',v_antes,'despues',v_despues));
+  return jsonb_build_object('ok',true,'ajuste_id',v_ajuste_id,'venta_id',p_venta_id,'consecutivo',v_venta.consecutivo);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.caja_componentes_rango(p_tienda text, p_desde date, p_hasta date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  with retenidas as (
+    select coalesce(sum(r.monto),0) monto from kora_private.ventas_iniciales_retenidas r
+    join public.ventas v on v.id=r.venta_id and v.anulada
+    where r.tienda_codigo=p_tienda and v.fecha between p_desde and p_hasta
+  ), v as (
+    select coalesce(sum(v.total+v.efectivo_devuelto_registrado) filter(where v.tipo='contado'),0) contado,
+      coalesce(sum(case when lower(coalesce(c.financiera,''))='addi' and c.medio_pago_complementario is not null and c.medio_pago_complementario<>'efectivo' then 0 else c.cuota_inicial end) filter(where v.tipo='credito'),0) iniciales,
+      coalesce(sum(c.valor_esperado_financiera) filter(where v.tipo='credito'),0) cartera,
+      count(*) operaciones
+    from public.ventas v left join public.creditos c on c.venta_id=v.id
+    where v.tienda_codigo=p_tienda and v.fecha between p_desde and p_hasta
+      and not coalesce(v.anulada,false)
+  ), g as (
+    select coalesce(sum(g.monto) filter(where g.estado='aprobado' or
+      (cg.preautorizado and g.estado='registrado')),0) gastos,
+      count(*) filter(where g.estado='registrado') pendientes
+    from public.gastos g left join public.conceptos_gasto cg on cg.id=g.concepto_id
+    where g.tienda_codigo=p_tienda and g.fecha between p_desde and p_hasta
+  ), m as (
+    select coalesce(sum(monto) filter(where tipo in ('otro_ingreso','abono')),0) ingresos,
+      coalesce(sum(monto) filter(where tipo in ('transferencia_central',
+        'pago_directo_central','retiro','consignacion','devolucion_efectivo')),0) salidas,
+      coalesce(sum(monto) filter(where tipo='ajuste_auditoria_entrada'),0)
+        -coalesce(sum(monto) filter(where tipo='ajuste_auditoria_salida'),0) ajuste
+    from public.movimientos_caja_tienda
+    where tienda_codigo=p_tienda and fecha between p_desde and p_hasta
+  ) select jsonb_build_object('contado_ventas',v.contado,'iniciales',v.iniciales+retenidas.monto,
+    'financiado_ventas',0,'saldo_por_cobrar',v.cartera,'otros_ingresos',m.ingresos,
+    'gastos_efectivo',g.gastos,'salidas_explicitas',m.salidas,
+    'ajustes_auditoria',m.ajuste,'gastos_pendientes',g.pendientes,
+    'operaciones',v.operaciones,
+    'neto',v.contado+v.iniciales+retenidas.monto+m.ingresos-g.gastos-m.salidas+m.ajuste)
+  from v,g,m,retenidas;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.caja_guardar_movimiento()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare fila jsonb; anterior jsonb; tienda text; fecha_mov date; venta uuid;
+begin
+  fila:=case when tg_op='DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  if tg_op='UPDATE' and tg_table_name='ventas' and
+    kora_private.anulacion_con_inicial_retenida_permitida(tg_table_name,tg_op,to_jsonb(old),to_jsonb(new)) then return new; end if;
+  if tg_table_name in ('ventas','venta_items') and tg_op in ('UPDATE','DELETE')
+    and kora_private.devolucion_parcial_permitida(tg_table_name,tg_op,to_jsonb(old),case when tg_op='UPDATE' then to_jsonb(new) else null end) then
+    if tg_op='DELETE' then return old; else return new; end if;
+  end if;
+
+  if tg_table_name in ('creditos','venta_items') then
+    venta:=(fila->>'venta_id')::uuid;
+    select tienda_codigo,fecha into tienda,fecha_mov from public.ventas where id=venta;
+  else tienda:=fila->>'tienda_codigo'; fecha_mov:=(fila->>'fecha')::date; end if;
+
+  -- Solo el INSERT exacto de una propuesta auditada que el RPC está autorizando.
+  -- El trigger proteger_ajuste_caja y la comprobación final del RPC siguen activos.
+  if tg_op='INSERT' and tg_table_schema='public'
+    and tg_table_name='movimientos_caja_tienda'
+    and fila->>'tipo' in ('ajuste_auditoria_entrada','ajuste_auditoria_salida') then
+    if auth.uid() is distinct from '00000000-0000-4000-8000-000000000900'::uuid
+      or not exists(select 1 from public.perfiles p
+        where p.id=auth.uid() and p.activo and p.rol='gerencia')
+      or fecha_mov is distinct from (now() at time zone 'America/Bogota')::date
+      or (fila->>'autorizado_por')::uuid is distinct from auth.uid()
+      or (fila->>'creado_por')::uuid is distinct from auth.uid()
+      or not exists(
+        select 1 from public.saldo_ajustes_auditoria a
+        where a.id::text=nullif(current_setting('app.saldo_ajuste_id',true),'')
+          and a.id::text=fila->>'idempotency_key'
+          and a.tienda_codigo=tienda and a.estado='pendiente'
+          and a.movimiento_caja_id is null
+          and a.caja_objetivo>=0 and a.caja_objetivo<>a.caja_base
+          and (fila->>'monto')::numeric=abs(a.caja_objetivo-a.caja_base)
+          and fila->>'tipo'=case when a.caja_objetivo>a.caja_base
+            then 'ajuste_auditoria_entrada' else 'ajuste_auditoria_salida' end
+      ) then
+      raise exception 'El movimiento no corresponde a un ajuste auditado autorizado por Gerencia';
+    end if;
+    return new;
+  end if;
+
+  -- El obsequio exacto, pendiente y autorizado no afecta efectivo del corte.
+  if tg_table_name in ('ventas','venta_items') and tg_op in ('INSERT','UPDATE')
+     and (tg_op = 'INSERT' or (tg_table_name = 'ventas'
+       and to_jsonb(old)->>'id' = fila->>'id'
+       and to_jsonb(old)->>'tienda_codigo' = fila->>'tienda_codigo'
+       and to_jsonb(old)->>'fecha' = fila->>'fecha'
+       and to_jsonb(old)->>'tipo' = fila->>'tipo'
+       and (to_jsonb(old)->>'total')::numeric = 0))
+     and kora_private.venta_cero_autorizada_tras_arqueo(tg_table_name,tg_op,fila,tienda,fecha_mov) then
+    return new;
+  end if;
+
+  -- Ambas tiendas/fechas se verifican al reasignar, no solo el destino nuevo.
+  if tg_op='UPDATE' then
+    anterior:=to_jsonb(old);
+    if tg_table_name in ('creditos','venta_items') then
+      if anterior->>'venta_id' is distinct from fila->>'venta_id' then
+        perform public.caja_exigir_apertura(v.tienda_codigo,v.fecha,false) from public.ventas v where v.id=(anterior->>'venta_id')::uuid;
+      end if;
+    else
+      perform public.caja_exigir_apertura(anterior->>'tienda_codigo',(anterior->>'fecha')::date,tg_table_name='gastos');
+    end if;
+  end if;
+  perform public.caja_exigir_apertura(tienda,fecha_mov,tg_table_name='gastos');
+  if tg_op='DELETE' then return old; else return new; end if;
+end;
+$function$;
+
+
+
+FILE tests/erp/fixtures/anulacion-cierre-dependencias.sql
+CREATE OR REPLACE FUNCTION public.registrar_lote_cantidad_desde_movimiento()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if new.tipo = 'compra_entrada'
+     and new.tienda_codigo = 'CENTRAL'
+     and new.referencia_tipo = 'factura_proveedor'
+     and new.referencia_id is not null
+     and exists (
+       select 1
+       from public.productos p
+       where p.id = new.producto_id and p.tipo = 'cantidad'
+     )
+  then
+    insert into public.stock_cantidad_lotes (
+      movimiento_entrada_id,
+      producto_id,
+      tienda_codigo,
+      factura_proveedor_id,
+      cantidad,
+      costo_unitario,
+      precio_tienda,
+      created_at,
+      updated_at
+    )
+    values (
+      new.id,
+      new.producto_id,
+      new.tienda_codigo,
+      new.referencia_id::uuid,
+      new.cantidad,
+      coalesce(new.costo, 0),
+      coalesce(new.precio, 0),
+      new.created_at,
+      now()
+    )
+    on conflict (movimiento_entrada_id) do nothing;
+  end if;
+  return new;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.calcular_efectivo_esperado_tienda(p_tienda_codigo text, p_fecha date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if not exists(select 1 from public.perfiles p where p.id=auth.uid() and p.activo and
+    (p.rol in ('gerencia','auditoria') or (p.rol='admin_tienda' and p.tienda_codigo=p_tienda_codigo))) then
+    raise exception 'No autorizado para consultar esta caja';
+  end if;
+  if p_fecha is null or p_fecha>(now() at time zone 'America/Bogota')::date then
+    raise exception 'Selecciona una fecha válida de Colombia, no una fecha futura';
+  end if;
+  return public.caja_calcular_interno(p_tienda_codigo,p_fecha);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.ponderar_costo_entrada_accesorio()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_cantidad_entrada numeric;
+begin
+  if new.tienda_codigo <> 'CENTRAL'
+     or new.cantidad <= old.cantidad
+     or new.costo_promedio is null
+     or new.costo_promedio < 0
+     or not exists (
+       select 1
+       from public.productos p
+       where p.id = new.producto_id
+         and p.tipo = 'cantidad'
+     ) then
+    return new;
+  end if;
+
+  v_cantidad_entrada := new.cantidad - old.cantidad;
+  if old.cantidad = 0 or old.costo_promedio is null then
+    return new;
+  end if;
+
+  -- OLD conserva el costo histórico antes de que la compra intente sustituirlo
+  -- por el último costo. El UPDATE ya mantiene bloqueada esta fila.
+  new.costo_promedio := (
+    (old.cantidad * old.costo_promedio)
+    + ((new.cantidad - old.cantidad) * new.costo_promedio)
+  ) / nullif(old.cantidad + v_cantidad_entrada, 0);
+
+  return new;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.proteger_registro_venta_confirmada()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if current_setting('app.ajuste_venta_autorizado', true) = '1' then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE'
+     and tg_table_name = 'ventas'
+     and old.total = 0
+     and not coalesce(old.anulada, false)
+     and new.id = old.id
+     and new.tienda_codigo = old.tienda_codigo
+     and new.vendedor is not distinct from old.vendedor
+     and new.tipo = old.tipo
+     and new.cliente_id is not distinct from old.cliente_id
+     and new.fecha = old.fecha
+     and new.nota is not distinct from old.nota
+     and not coalesce(new.anulada, false) then
+    return new;
+  end if;
+
+  raise exception 'Registro de venta inmutable. Usa Corregir o anular venta para conservar la trazabilidad.';
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION cobros_private.anular_venta_addi()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare a public.addi_liquidaciones%rowtype;
+begin
+  if new.anulada and not old.anulada then
+    select * into a from public.addi_liquidaciones where venta_id = new.id for update;
+    if found and a.estado <> 'anulada' then
+      if a.cobro_expected_id is not null then
+        if exists (select 1 from public.cobros_allocations ca
+                   where ca.expected_id = a.cobro_expected_id and ca.estado = 'activo') then
+          raise exception 'La venta Addi tiene un abono aplicado; Gestión debe conciliarlo antes de anular';
+        end if;
+        update public.cobros_expected set estado = 'anulado' where id = a.cobro_expected_id;
+      end if;
+      update public.addi_liquidaciones set estado = 'anulada', updated_at = now() where id = a.id;
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION ecredit_private.ecredit_proteger_venta()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if (new.anulada is distinct from old.anulada or new.total is distinct from old.total)
+    and exists (select 1 from ecredit_private.ecredit_liquidaciones where venta_id=old.id)
+  then raise exception 'La venta eCredit ya fue liquidada'; end if;
+  return new;
+end $function$;
+
+
+
+FILE tests/erp/fixtures/retencion-inicial-baseline.sql
+create role anon; create role authenticated; create schema auth; create schema kora_private;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create table public.origenes(codigo text primary key,tipo text default 'propia',activo boolean default true);
+create table public.perfiles(id uuid primary key,nombre text,rol text,activo boolean default true);
+create table public.ventas(id uuid primary key,consecutivo bigint,tienda_codigo text,vendedor uuid,tipo text,cliente_id uuid,total numeric,fecha date,anulada boolean default false,nota text,created_at timestamptz default now(),efectivo_devuelto_registrado numeric default 0);
+create table public.creditos(id uuid primary key,venta_id uuid unique,financiera text,cuota_inicial numeric,valor_esperado_financiera numeric,valor_real_financiera numeric,contrato_ref text,plazo_meses int,estado_conciliacion text default 'pendiente',conciliado_at timestamptz,importacion_id uuid,created_at timestamptz default now(),medio_pago_complementario text,referencia_pago_complementario text,check(estado_conciliacion in ('pendiente','conciliado','novedad')));
+create table public.unidades(id uuid primary key,imei text,estado text,producto_id uuid,tienda_actual text,costo_remision numeric);
+create table public.venta_items(id uuid primary key,venta_id uuid,producto_id uuid,unidad_id uuid,cantidad integer,precio_venta numeric,costo_congelado numeric);
+create table public.movimientos(id bigserial primary key,tipo text,tienda_codigo text,producto_id uuid,unidad_id uuid,cantidad integer,costo numeric,precio numeric,referencia_tipo text,referencia_id text,reverso_de bigint references public.movimientos(id),usuario uuid,nota text,created_at timestamptz default now());
+create table public.retail_b2b_compensations(id uuid primary key,operation_id uuid,liquidation_id uuid,store_code text,platform text,imei text,compensation_value numeric,initial_value numeric,applied_at timestamptz,reversed_at timestamptz,accepted_at timestamptz);
+create table public.liquidation_operations(id uuid primary key,liquidation_id uuid,plataforma text,imei text,origen_codigo text,credito_id uuid);
+create table public.cuenta_corriente(id bigserial primary key,tienda_codigo text,tipo text,concepto text,monto numeric check(monto>0),referencia_tipo text,referencia_id text,usuario uuid,nota text,created_at timestamptz default now());
+create table public.venta_ajustes_administrativos(id uuid primary key default gen_random_uuid(),venta_id uuid references public.ventas(id),tipo text check(tipo in ('correccion_datos','anulacion')),motivo text,estado text default 'aplicado' check(estado in ('aplicado','revertido')),valores_anteriores jsonb,valores_nuevos jsonb,usuario_id uuid,created_at timestamptz default now());
+create table public.audit_log(id bigserial primary key,usuario text,accion text,tabla text,registro_id text,detalle jsonb,created_at timestamptz default now());
+create table public.kora_incidents(id uuid primary key,incident_code text);
+create table public.caja_ciclo_config(id boolean,fecha_inicio date);
+create table public.caja_diaria(id uuid default gen_random_uuid(),tienda_codigo text,fecha date,estado text,efectivo_contado numeric,efectivo_esperado numeric,apertura numeric,arrastre_movimientos_incorporado numeric default 0);
+create table public.caja_cortes(tienda_codigo text,fecha date,estado text,efectivo_contado numeric);
+create table public.movimientos_caja_tienda(id uuid default gen_random_uuid(),tienda_codigo text,fecha date,tipo text,monto numeric,creado_por uuid,autorizado_por uuid,idempotency_key uuid);
+create table public.saldo_ajustes_auditoria(id uuid,tienda_codigo text,estado text,movimiento_caja_id uuid,caja_objetivo numeric,caja_base numeric);
+create table public.periodos(tienda_codigo text,fecha_inicio date,fecha_fin date);
+create table public.credit_portfolio_obligations(credito_id uuid); create table public.importacion_detalle(credito_id uuid);
+create table public.conceptos_gasto(id uuid,preautorizado boolean);
+create table public.gastos(id uuid,tienda_codigo text,fecha date,concepto_id uuid,monto numeric,estado text);
+create table kora_private.rectificacion_cierre_corozal(cierre_id uuid,estado text,efectivo_corregido numeric,efectivo_original numeric);
+create function kora_private.devolucion_parcial_permitida(text,text,jsonb,jsonb) returns boolean language sql as $$select false$$;
+create function kora_private.venta_cero_autorizada_tras_arqueo(text,text,jsonb,text,date) returns boolean language sql as $$select false$$;
+create function public.caja_pendiente_interno(text) returns date language sql as $$select null::date$$;
+
+CREATE OR REPLACE FUNCTION public.caja_exigir_apertura(p_tienda text, p_fecha date, p_es_gasto boolean DEFAULT false)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare pendiente date; hoy date:=(now() at time zone 'America/Bogota')::date;
+begin
+  if not exists(select 1 from public.origenes where codigo=p_tienda and activo and tipo='propia') then return; end if;
+  if p_fecha is null or p_fecha>hoy then raise exception 'La fecha del movimiento no puede ser futura ni estar vacía'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('caja-arrastre:'||p_tienda,0));
+  if exists(select 1 from public.caja_cortes where tienda_codigo=p_tienda and fecha>=p_fecha and estado in ('validada','autorizada')) then
+    raise exception 'El día ya tiene arqueo validado. La corrección requiere revisión de Gestión; no se modifica el cierre original';
+  end if;
+  if p_fecha<hoy and (p_es_gasto or exists(select 1 from public.perfiles where id=auth.uid() and activo and rol in ('gerencia','auditoria'))) then return; end if;
+  pendiente:=public.caja_pendiente_interno(p_tienda);
+  if pendiente is not null then raise exception 'CAJA_PENDIENTE: valida el efectivo y los gastos del % en Mi tienda > Caja antes de nuevos movimientos',pendiente; end if;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.caja_componentes_rango(p_tienda text, p_desde date, p_hasta date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  with v as (
+    select coalesce(sum(v.total+v.efectivo_devuelto_registrado) filter(where v.tipo='contado'),0) contado,
+      coalesce(sum(case when lower(coalesce(c.financiera,''))='addi' and c.medio_pago_complementario is not null and c.medio_pago_complementario<>'efectivo' then 0 else c.cuota_inicial end) filter(where v.tipo='credito'),0) iniciales,
+      coalesce(sum(c.valor_esperado_financiera) filter(where v.tipo='credito'),0) cartera,
+      count(*) operaciones
+    from public.ventas v left join public.creditos c on c.venta_id=v.id
+    where v.tienda_codigo=p_tienda and v.fecha between p_desde and p_hasta
+      and not coalesce(v.anulada,false)
+  ), g as (
+    select coalesce(sum(g.monto) filter(where g.estado='aprobado' or
+      (cg.preautorizado and g.estado='registrado')),0) gastos,
+      count(*) filter(where g.estado='registrado') pendientes
+    from public.gastos g left join public.conceptos_gasto cg on cg.id=g.concepto_id
+    where g.tienda_codigo=p_tienda and g.fecha between p_desde and p_hasta
+  ), m as (
+    select coalesce(sum(monto) filter(where tipo in ('otro_ingreso','abono')),0) ingresos,
+      coalesce(sum(monto) filter(where tipo in ('transferencia_central',
+        'pago_directo_central','retiro','consignacion','devolucion_efectivo')),0) salidas,
+      coalesce(sum(monto) filter(where tipo='ajuste_auditoria_entrada'),0)
+        -coalesce(sum(monto) filter(where tipo='ajuste_auditoria_salida'),0) ajuste
+    from public.movimientos_caja_tienda
+    where tienda_codigo=p_tienda and fecha between p_desde and p_hasta
+  ) select jsonb_build_object('contado_ventas',v.contado,'iniciales',v.iniciales,
+    'financiado_ventas',0,'saldo_por_cobrar',v.cartera,'otros_ingresos',m.ingresos,
+    'gastos_efectivo',g.gastos,'salidas_explicitas',m.salidas,
+    'ajustes_auditoria',m.ajuste,'gastos_pendientes',g.pendientes,
+    'operaciones',v.operaciones,
+    'neto',v.contado+v.iniciales+m.ingresos-g.gastos-m.salidas+m.ajuste)
+  from v,g,m;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.caja_calcular_interno(p_tienda text, p_fecha date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  anterior public.caja_diaria%rowtype;
+  original public.caja_diaria%rowtype;
+  desde date;
+  dia jsonb;
+  pasado jsonb;
+  registrado numeric;
+  arrastre numeric;
+  incorporado numeric;
+  ajuste numeric;
+  apertura numeric;
+  diferencia_rectificada numeric;
+  rectificacion jsonb;
+begin
+  select * into anterior from public.caja_diaria where tienda_codigo=p_tienda and fecha<p_fecha
+    and estado='cerrada' order by fecha desc limit 1;
+  select min(fecha) into desde from public.caja_diaria where tienda_codigo=p_tienda and fecha<p_fecha and estado='cerrada';
+  desde:=coalesce(desde,'1900-01-01'::date);
+  pasado:=public.caja_componentes_rango(p_tienda,desde,p_fecha-1);
+  -- Incluye los ajustes de auditoría ya incorporados al cierre, no solo ventas/gastos.
+  select coalesce(sum(c.efectivo_esperado-c.apertura),0)
+    into registrado from public.caja_diaria c where c.tienda_codigo=p_tienda and c.fecha between desde and p_fecha-1 and c.estado='cerrada';
+  -- La diferencia entra al arrastre una sola vez. Un arqueo nuevo que ya la
+  -- incorpora guarda el total del arrastre, igual que para otros movimientos.
+  select coalesce(sum(r.efectivo_corregido-r.efectivo_original),0)
+    into diferencia_rectificada
+    from kora_private.rectificacion_cierre_corozal r
+    join public.caja_diaria c on c.id=r.cierre_id
+    where c.tienda_codigo=p_tienda and c.fecha between desde and p_fecha-1
+      and r.estado='autorizada';
+  arrastre:=(pasado->>'neto')::numeric-registrado+diferencia_rectificada;
+  incorporado:=case when anterior.fecha=desde then 0
+    else coalesce(anterior.arrastre_movimientos_incorporado,0) end;
+  ajuste:=arrastre-incorporado;
+  apertura:=coalesce(anterior.efectivo_contado,0)+ajuste;
+  dia:=public.caja_componentes_rango(p_tienda,p_fecha,p_fecha);
+  select * into original from public.caja_diaria where tienda_codigo=p_tienda and fecha=p_fecha;
+  select jsonb_build_object('efectivo_original',r.efectivo_original,
+    'efectivo_corregido',r.efectivo_corregido,'diferencia',r.efectivo_corregido-r.efectivo_original)
+    into rectificacion from kora_private.rectificacion_cierre_corozal r
+    where r.cierre_id=original.id and r.estado='autorizada';
+  return dia || jsonb_build_object('ok',true,'tienda_codigo',p_tienda,'fecha',p_fecha,'apertura',apertura,'esperado',apertura+(dia->>'neto')::numeric,
+    'apertura_cierre_anterior',coalesce(anterior.efectivo_contado,0),
+    'rectificacion_cierre',rectificacion,
+    'ajuste_arrastre_movimientos',ajuste,'arrastre_movimientos_total',arrastre,
+    'apertura_sin_arqueo',anterior.id is null,
+    'fecha_inicio_ciclo',(select fecha_inicio from public.caja_ciclo_config where id),
+    'caja',case when original.id is null then null else to_jsonb(original) end);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.caja_guardar_movimiento()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare fila jsonb; anterior jsonb; tienda text; fecha_mov date; venta uuid;
+begin
+  fila:=case when tg_op='DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  if tg_table_name in ('ventas','venta_items') and tg_op in ('UPDATE','DELETE')
+    and kora_private.devolucion_parcial_permitida(tg_table_name,tg_op,to_jsonb(old),case when tg_op='UPDATE' then to_jsonb(new) else null end) then
+    if tg_op='DELETE' then return old; else return new; end if;
+  end if;
+
+  if tg_table_name in ('creditos','venta_items') then
+    venta:=(fila->>'venta_id')::uuid;
+    select tienda_codigo,fecha into tienda,fecha_mov from public.ventas where id=venta;
+  else tienda:=fila->>'tienda_codigo'; fecha_mov:=(fila->>'fecha')::date; end if;
+
+  -- Solo el INSERT exacto de una propuesta auditada que el RPC está autorizando.
+  -- El trigger proteger_ajuste_caja y la comprobación final del RPC siguen activos.
+  if tg_op='INSERT' and tg_table_schema='public'
+    and tg_table_name='movimientos_caja_tienda'
+    and fila->>'tipo' in ('ajuste_auditoria_entrada','ajuste_auditoria_salida') then
+    if auth.uid() is distinct from '00000000-0000-4000-8000-000000000900'::uuid
+      or not exists(select 1 from public.perfiles p
+        where p.id=auth.uid() and p.activo and p.rol='gerencia')
+      or fecha_mov is distinct from (now() at time zone 'America/Bogota')::date
+      or (fila->>'autorizado_por')::uuid is distinct from auth.uid()
+      or (fila->>'creado_por')::uuid is distinct from auth.uid()
+      or not exists(
+        select 1 from public.saldo_ajustes_auditoria a
+        where a.id::text=nullif(current_setting('app.saldo_ajuste_id',true),'')
+          and a.id::text=fila->>'idempotency_key'
+          and a.tienda_codigo=tienda and a.estado='pendiente'
+          and a.movimiento_caja_id is null
+          and a.caja_objetivo>=0 and a.caja_objetivo<>a.caja_base
+          and (fila->>'monto')::numeric=abs(a.caja_objetivo-a.caja_base)
+          and fila->>'tipo'=case when a.caja_objetivo>a.caja_base
+            then 'ajuste_auditoria_entrada' else 'ajuste_auditoria_salida' end
+      ) then
+      raise exception 'El movimiento no corresponde a un ajuste auditado autorizado por Gerencia';
+    end if;
+    return new;
+  end if;
+
+  -- El obsequio exacto, pendiente y autorizado no afecta efectivo del corte.
+  if tg_table_name in ('ventas','venta_items') and tg_op in ('INSERT','UPDATE')
+     and (tg_op = 'INSERT' or (tg_table_name = 'ventas'
+       and to_jsonb(old)->>'id' = fila->>'id'
+       and to_jsonb(old)->>'tienda_codigo' = fila->>'tienda_codigo'
+       and to_jsonb(old)->>'fecha' = fila->>'fecha'
+       and to_jsonb(old)->>'tipo' = fila->>'tipo'
+       and (to_jsonb(old)->>'total')::numeric = 0))
+     and kora_private.venta_cero_autorizada_tras_arqueo(tg_table_name,tg_op,fila,tienda,fecha_mov) then
+    return new;
+  end if;
+
+  -- Ambas tiendas/fechas se verifican al reasignar, no solo el destino nuevo.
+  if tg_op='UPDATE' then
+    anterior:=to_jsonb(old);
+    if tg_table_name in ('creditos','venta_items') then
+      if anterior->>'venta_id' is distinct from fila->>'venta_id' then
+        perform public.caja_exigir_apertura(v.tienda_codigo,v.fecha,false) from public.ventas v where v.id=(anterior->>'venta_id')::uuid;
+      end if;
+    else
+      perform public.caja_exigir_apertura(anterior->>'tienda_codigo',(anterior->>'fecha')::date,tg_table_name='gastos');
+    end if;
+  end if;
+  perform public.caja_exigir_apertura(tienda,fecha_mov,tg_table_name='gastos');
+  if tg_op='DELETE' then return old; else return new; end if;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.proteger_registro_venta_confirmada()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if current_setting('app.ajuste_venta_autorizado', true) = '1' then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE'
+     and tg_table_name = 'ventas'
+     and old.total = 0
+     and not coalesce(old.anulada, false)
+     and new.id = old.id
+     and new.tienda_codigo = old.tienda_codigo
+     and new.vendedor is not distinct from old.vendedor
+     and new.tipo = old.tipo
+     and new.cliente_id is not distinct from old.cliente_id
+     and new.fecha = old.fecha
+     and new.nota is not distinct from old.nota
+     and not coalesce(new.anulada, false) then
+    return new;
+  end if;
+
+  raise exception 'Registro de venta inmutable. Usa Corregir o anular venta para conservar la trazabilidad.';
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.proteger_libro_cartera_retail()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if coalesce(current_setting('app.mantenimiento_cartera_retail', true), '') <> 'autorizado' then
+    raise exception 'El libro oficial de cartera Retail es inmutable; registre un ajuste compensatorio';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$function$;
+
+create trigger caja_ciclo_ventas before update of total,tipo,fecha,tienda_codigo,anulada on public.ventas for each row execute function public.caja_guardar_movimiento();
+create trigger ventas_confirmadas_inmutables before update or delete on public.ventas for each row execute function public.proteger_registro_venta_confirmada();
+create trigger trg_cartera_inmutable before update or delete on public.cuenta_corriente for each row execute function public.proteger_libro_cartera_retail();
+create function public.test_kardex_inmutable() returns trigger language plpgsql as $$begin raise exception 'Kardex inmutable'; end$$;
+create trigger kardex_inmutable before update or delete on public.movimientos for each row execute function public.test_kardex_inmutable();
+
+
+
+FILE creditek/erp/caja-libro-domain.js
+(function (global) {
+  'use strict';
+  const signos = { abono:1, otro_ingreso:1, ajuste_auditoria_entrada:1,
+    transferencia_central:-1, pago_directo_central:-1, retiro:-1, consignacion:-1,
+    devolucion_efectivo:-1, ajuste_auditoria_salida:-1 };
+  const etiquetas = { abono:'Abono en efectivo', otro_ingreso:'Otro ingreso',
+    ajuste_auditoria_entrada:'Ajuste de Gerencia · aumento', ajuste_auditoria_salida:'Ajuste de Gerencia · disminución',
+    transferencia_central:'Transferencia a central', pago_directo_central:'Pago directo a central',
+    retiro:'Retiro', consignacion:'Consignación', devolucion_efectivo:'Devolución en efectivo' };
+  function centavos(valor) {
+    if (valor === null || valor === undefined || valor === '' || !Number.isFinite(Number(valor))) throw new Error('Importe no disponible en el libro de caja.');
+    return Math.round(Number(valor) * 100);
+  }
+  function monto(valor) {
+    const n = centavos(valor);
+    if (n < 0) throw new Error('Movimiento con importe negativo no esperado. Requiere revisión.');
+    return n / 100;
+  }
+  function construir({ cuadre, ventas = [], gastos = [], movimientos = [] }) {
+    if (!cuadre?.ok) throw new Error('No se pudo comprobar el saldo oficial de caja.');
+    const filas = [];
+    function agregar(origen, id, fecha, registro, tipo, concepto, usuario, autorizado, valor, soporte, estado) {
+      const importe = centavos(valor);
+      if (!importe) return;
+      filas.push({ clave:`${origen}:${id}`, origen, id, fecha, registro, tipo, concepto:concepto || '',
+        usuario, autorizado, importe:importe / 100, soporte:soporte || null, estado });
+    }
+    for (const v of ventas) {
+      if (v.anulada) continue;
+      if (v.tipo === 'contado') {
+        agregar('Venta',v.id,v.fecha,v.created_at,'Venta de contado',`Venta #${v.consecutivo}${Number(v.efectivo_devuelto_registrado)>0 ? " · cobro original; devolución registrada por separado" : ""}`,v.vendedor,null,(centavos(v.total)+centavos(v.efectivo_devuelto_registrado ?? 0))/100,null,'Registrada');
+      } else if (v.tipo === 'credito') {
+        for (const c of (Array.isArray(v.creditos) ? v.creditos : v.creditos ? [v.creditos] : [])) {
+          const addi = String(c.financiera || '').toLowerCase() === 'addi';
+          if (addi && c.medio_pago_complementario && c.medio_pago_complementario !== 'efectivo') continue;
+          agregar('Crédito',c.id || v.id,v.fecha,v.created_at,addi ? 'Otro pago en efectivo · Addi' : 'Inicial recibida en efectivo',
+            `Venta #${v.consecutivo} · ${c.financiera || 'Crédito'}`,v.vendedor,null,c.cuota_inicial ?? 0,null,'Registrada');
+        }
+      }
+    }
+    for (const a of cuadre.anulaciones_libro || []) {
+      if (!a.venta_id || !a.ajuste_id || a.fecha !== cuadre.fecha ||
+          !['cobro_original','anulacion'].includes(a.clase) ||
+          (a.clase === 'cobro_original' ? centavos(a.importe) < 0 : centavos(a.importe) > 0)) {
+        throw new Error('Anulación de caja incompleta. Actualiza el libro.');
+      }
+      if (a.clase === 'cobro_original') {
+        agregar('Venta',a.venta_id,a.fecha,a.registro,'Venta de contado',
+          `Venta #${a.consecutivo} · cobro original conservado en el arqueo`,a.usuario,null,a.importe,null,'Anulada posteriormente');
+      } else {
+        agregar('Anulación',a.ajuste_id,a.fecha,a.registro,'Anulación de venta',
+          `Venta #${a.consecutivo} · ajuste por devolución del producto`,a.usuario,a.autorizado_por,a.importe,null,'Aplicada');
+      }
+    }
+    for (const g of gastos) {
+      const concepto = Array.isArray(g.conceptos_gasto) ? g.conceptos_gasto[0] : g.conceptos_gasto;
+      if (g.estado !== 'aprobado' && !(g.estado === 'registrado' && concepto?.preautorizado)) continue;
+      agregar('Gasto',g.id,g.fecha,g.created_at,concepto?.nombre || 'Gasto',g.descripcion,g.registrado_por,g.aprobado_por,
+        -monto(g.monto),null,g.estado === 'aprobado' ? 'Aprobado' : 'Preautorizado');
+    }
+    for (const m of movimientos) {
+      if (!Object.hasOwn(signos,m.tipo)) throw new Error(`Tipo de movimiento no contemplado: ${m.tipo}. Requiere revisión.`);
+      agregar('Movimiento de caja',m.id,m.fecha,m.created_at,etiquetas[m.tipo],m.observacion,m.creado_por,m.autorizado_por,
+        signos[m.tipo] * monto(m.monto),m.soporte_path,'Aplicado');
+    }
+    filas.sort((a,b) => String(a.registro || '').localeCompare(String(b.registro || '')) || a.clave.localeCompare(b.clave));
+    let saldo = centavos(cuadre.apertura), entradas = 0, salidas = 0;
+    const claves = new Set();
+    for (const f of filas) {
+      if (claves.has(f.clave)) throw new Error('Hay registros duplicados en la consulta. Actualiza el libro.');
+      claves.add(f.clave);
+      const importe = centavos(f.importe);
+      if (importe > 0) entradas += importe; else salidas -= importe;
+      f.saldoAnterior = saldo / 100;
+      saldo += importe;
+      f.saldo = saldo / 100;
+    }
+    const esperado = centavos(cuadre.esperado);
+    return { fecha:cuadre.fecha, apertura:centavos(cuadre.apertura) / 100,
+      aperturaAnterior:centavos(cuadre.apertura_cierre_anterior) / 100,
+      arrastre:centavos(cuadre.ajuste_arrastre_movimientos) / 100,
+      entradas:entradas / 100, salidas:salidas / 100, saldo:saldo / 100,
+      esperado:esperado / 100, diferencia:(saldo - esperado) / 100, cuadra:saldo === esperado,
+      cierre:cuadre.caja, filas,
+      pendientes:gastos.filter(g => g.estado === 'registrado' && !(Array.isArray(g.conceptos_gasto) ? g.conceptos_gasto[0] : g.conceptos_gasto)?.preautorizado).length };
+  }
+  global.CreditekCajaLibro = Object.freeze({ construir });
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+
+FILE creditek/erp/ventas.html (exact executable excerpt; sufficient for vm UI tests)
+function abrirAjusteVenta() {
+  if (ajusteVentaEnCurso || !detalleVentaActiva || detalleVentaActiva.anulada || !puedeAjustarVentas()) return;
+  document.getElementById('ajusteTipo').value='correccion_datos';
+  document.getElementById('ajusteNota').value=detalleVentaActiva.nota || '';
+  document.getElementById('ajusteContrato').value=detalleCreditoActivo?.contrato_ref || '';
+  document.getElementById('ajustePlazo').value=detalleCreditoActivo?.plazo_meses || '';
+  document.getElementById('ajusteMotivo').value='';
+  document.getElementById('ajusteDevolucionConfirmada').checked=false;
+  document.getElementById('ajusteReembolsoAutorizado').checked=false;
+  document.getElementById('confirmacionReembolsoContado').hidden=detalleVentaActiva?.tipo!=='contado';
+  document.getElementById('avisoEntregaEfectivo').hidden=detalleVentaActiva?.tipo!=='contado';
+  document.getElementById('ajusteVentaErr').classList.remove('show');
+  actualizarCamposAjuste();
+  document.getElementById('modalAjusteVenta').classList.add('show');
+}
+let ajusteVentaEnCurso=false;
+function cerrarAjusteVenta(){ if(!ajusteVentaEnCurso) document.getElementById('modalAjusteVenta').classList.remove('show'); }
+function actualizarCamposAjuste(){
+  const anulacion=document.getElementById('ajusteTipo').value==='anulacion';
+  document.getElementById('camposCorreccion').style.display=anulacion?'none':'';
+  document.getElementById('avisoAnulacion').hidden=!anulacion;
+}
+async function aplicarAjusteVenta(){
+  if(ajusteVentaEnCurso || !detalleVentaActiva || !puedeAjustarVentas()) return;
+  const ventaId=detalleVentaActiva.id;
+  const actorId=currentUser?.id;
+  const tipo=document.getElementById('ajusteTipo').value;
+  const motivo=document.getElementById('ajusteMotivo').value.trim();
+  const err=document.getElementById('ajusteVentaErr');
+  err.classList.remove('show');
+  if(motivo.length<10){err.textContent='El motivo debe tener mínimo 10 caracteres.';err.classList.add('show');return;}
+  if(tipo==='anulacion'){
+    if(!document.getElementById('ajusteDevolucionConfirmada').checked){err.textContent='Confirma que los artículos regresaron a la tienda en buen estado.';err.classList.add('show');return;}
+    if(detalleVentaActiva?.tipo==='contado'&&!document.getElementById('ajusteReembolsoAutorizado').checked){err.textContent='Autoriza la devolución del importe total desde la caja de esta tienda.';err.classList.add('show');return;}
+    if(!confirm('¿Anular esta venta y devolver sus artículos al inventario? Si tiene arqueo validado, el cierre se conserva y el descuento de caja se registra hoy.')) return;
+  }
+  const credito={}; const contrato=document.getElementById('ajusteContrato').value.trim(); const plazo=document.getElementById('ajustePlazo').value;
+  if(detalleCreditoActivo){credito.contrato_ref=contrato||null;if(plazo)credito.plazo_meses=Number(plazo);}
+  const cambios={nota:document.getElementById('ajusteNota').value.trim()||null,...(detalleCreditoActivo?{credito}:{})};
+  const btn=document.getElementById('btnAplicarAjuste');
+  const cancelar=document.getElementById('btnCancelarAjuste');
+  ajusteVentaEnCurso=true;btn.disabled=true;cancelar.disabled=true;
+  const confirmarDevolucionTotal=tipo==='anulacion'&&document.getElementById('ajusteDevolucionConfirmada').checked&&document.getElementById('ajusteReembolsoAutorizado').checked;
+  try {
+    const sesion=await sb.auth.getSession();
+    if(sesion.error || !actorId || sesion.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió o venció. Vuelve a entrar antes de aplicar el ajuste.');
+    let resultado;
+    if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_confirmar_devolucion_total:confirmarDevolucionTotal});
+    else resultado=await sb.rpc('corregir_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_cambios:cambios});
+    const sesionFinal=await sb.auth.getSession();
+    if(sesionFinal.error || sesionFinal.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió durante la operación. Vuelve a entrar y consulta la venta para confirmar su estado.');
+    if(resultado.error) throw resultado.error;
+    if(!resultado.data?.ok || !resultado.data?.ajuste_id) throw new Error(tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; se comprobará si ya fue aplicada.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
+    document.getElementById('modalAjusteVenta').classList.remove('show');
+    document.getElementById('modalDetalleVenta').classList.remove('show');
+    const cierre=resultado.data.preserva_arqueo ? ` · Arqueo original conservado. Ajuste de caja: ${fmtCOP(resultado.data.ajuste_caja)} (${resultado.data.fecha_efecto})` : '';
+    mostrarBanner(`${tipo==='anulacion'?'Venta anulada e inventario restituido':'Datos administrativos corregidos'} · Ajuste ${String(resultado.data.ajuste_id).slice(0,8).toUpperCase()}${cierre}`);
+    try { await cargarVentas(); } catch { mostrarBanner('El ajuste quedó aplicado, pero la lista no se pudo actualizar. Vuelve a consultar la venta antes de hacer otro cambio.'); }
+  } catch(error) {
+    err.textContent=error?.message || (tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; no se devolverá el inventario dos veces.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
+    err.classList.add('show');
+  } finally {
+    ajusteVentaEnCurso=false;btn.disabled=false;cancelar.disabled=false;
+  }
+}
+
+
+// La base de datos controla
+
+
+FILE frontend.diff
+diff --git a/creditek/erp/caja.html b/creditek/erp/caja.html
+index d079c84c..512c3e0a 100644
+--- a/creditek/erp/caja.html
++++ b/creditek/erp/caja.html
+@@ -412,6 +412,7 @@ async function calcularCuadrito(tienda, fecha) {
+     totalIniciales,
+     otrosIngresos,
+     ajustesAuditoria,
++    anulacionesVentas:Number(cuadre.anulaciones_ventas || 0),
+     totalGastos,
+     totalGastosResultado,
+     salidasExplicitas,
+@@ -489,7 +490,8 @@ async function cargarCuadritoDatos(tienda, fecha) {
+           <div class="cuadrito-linea"><span class="izq">Saldo por cobrar</span><span class="der">${fmtCOP(c.saldoPorCobrar)}</span></div>
+           <div class="cuadrito-linea"><span class="izq">Total iniciales</span><span class="der">${fmtCOP(c.totalIniciales)}</span></div>
+           <div class="cuadrito-linea"><span class="izq">Otros ingresos</span><span class="der">${fmtCOP(c.otrosIngresos)}</span></div>
+-          ${c.ajustesAuditoria !== 0 ? `<div class="cuadrito-linea"><span class="izq">Ajuste de saldo autorizado por Gerencia · no es ingreso</span><span class="der">${fmtCOP(c.ajustesAuditoria)}</span></div>` : ''}
++          ${c.ajustesAuditoria + c.anulacionesVentas !== 0 ? `<div class="cuadrito-linea"><span class="izq">Ajuste de saldo autorizado por Gerencia · no es ingreso</span><span class="der">${fmtCOP(c.ajustesAuditoria + c.anulacionesVentas)}</span></div>` : ''}
++          ${c.anulacionesVentas !== 0 ? `<div class="cuadrito-linea"><span class="izq">Anulaciones de ventas de días cerrados</span><span class="der">${fmtCOP(-c.anulacionesVentas)}</span></div>` : ''}
+           <div class="cuadrito-linea"><span class="izq">Total gastos</span><span class="der">-${fmtCOP(c.totalGastos)}</span></div>
+           <div class="cuadrito-linea"><span class="izq">Gastos aprobados cargados hoy (utilidad)</span><span class="der">-${fmtCOP(c.totalGastosResultado)}</span></div>
+           <div class="cuadrito-linea"><span class="izq">Utilidad neta de tienda del día</span><span class="der">${fmtUtilidad(c.totalUtilidad)}</span></div>
+@@ -647,7 +649,7 @@ function compartirCuadritoWA(tiendaNombre, fecha, c) {
+   texto += `\n\n*GASTOS*\n`;
+   texto += c.gastos.length ? c.gastos.map(g => `${g.conceptos_gasto?.nombre} — ${fmtCOP(g.monto)}`).join('\n') : 'Sin gastos.';
+   if (c.ajusteArrastre !== 0) texto += `\n\nAjuste por movimientos de días anteriores (incluido en apertura): ${fmtCOP(c.ajusteArrastre)}`;
+-  texto += `\n\n━━━━━━━━━━━━━\nApertura: ${fmtCOP(c.apertura)}\nTotal contado: ${fmtCOP(c.totalContado)}\nFinanciado recibido en tienda: ${fmtCOP(c.totalFinanciado)}\nSaldo por cobrar: ${fmtCOP(c.saldoPorCobrar)}\nTotal iniciales: ${fmtCOP(c.totalIniciales)}\nOtros ingresos: ${fmtCOP(c.otrosIngresos)}\nAjuste de saldo autorizado (no ingreso): ${fmtCOP(c.ajustesAuditoria)}\nGastos en efectivo de caja: -${fmtCOP(c.totalGastos)}\nGastos aprobados cargados hoy (utilidad): -${fmtCOP(c.totalGastosResultado)}\nUtilidad neta de tienda del día: ${fmtUtilidad(c.totalUtilidad)}\nSalidas explícitas: -${fmtCOP(c.salidasExplicitas)}\n*EFECTIVO ESPERADO ACTUALIZADO: ${fmtCOP(c.esperado)}*\n\nREGISTRO DEL CIERRE ORIGINAL\nEsperado al cerrar: ${fmtCOP(c.caja.efectivo_esperado)}\nEfectivo registrado al cerrar: ${fmtCOP(c.caja.efectivo_contado)}\nDiferencia al cerrar: ${fmtCOP(c.caja.diferencia)}`;
++  texto += `\n\n━━━━━━━━━━━━━\nApertura: ${fmtCOP(c.apertura)}\nTotal contado: ${fmtCOP(c.totalContado)}\nFinanciado recibido en tienda: ${fmtCOP(c.totalFinanciado)}\nSaldo por cobrar: ${fmtCOP(c.saldoPorCobrar)}\nTotal iniciales: ${fmtCOP(c.totalIniciales)}\nOtros ingresos: ${fmtCOP(c.otrosIngresos)}\nAjuste de saldo autorizado (no ingreso): ${fmtCOP(c.ajustesAuditoria + c.anulacionesVentas)}\nAnulaciones de ventas de días cerrados: ${fmtCOP(-c.anulacionesVentas)}\nGastos en efectivo de caja: -${fmtCOP(c.totalGastos)}\nGastos aprobados cargados hoy (utilidad): -${fmtCOP(c.totalGastosResultado)}\nUtilidad neta de tienda del día: ${fmtUtilidad(c.totalUtilidad)}\nSalidas explícitas: -${fmtCOP(c.salidasExplicitas)}\n*EFECTIVO ESPERADO ACTUALIZADO: ${fmtCOP(c.esperado)}*\n\nREGISTRO DEL CIERRE ORIGINAL\nEsperado al cerrar: ${fmtCOP(c.caja.efectivo_esperado)}\nEfectivo registrado al cerrar: ${fmtCOP(c.caja.efectivo_contado)}\nDiferencia al cerrar: ${fmtCOP(c.caja.diferencia)}`;
+ 
+   navigator.clipboard?.writeText(texto).then(() => {
+     alert('Cuadrito copiado al portapapeles. Se abrirá WhatsApp para pegarlo.');
+diff --git a/creditek/erp/ventas.html b/creditek/erp/ventas.html
+index b4018b59..4067866b 100644
+--- a/creditek/erp/ventas.html
++++ b/creditek/erp/ventas.html
+@@ -112,6 +112,11 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
+ .modal-bg.show { display: flex; }
+ .modal-box { background: var(--surface); border-radius: 20px; padding: 26px 24px; width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto; box-shadow: var(--shadow-md); }
+ .modal-box h2 { font-family: 'Montserrat', sans-serif; font-size: 17px; margin-bottom: 4px; }
++#avisoAnulacion { margin: 4px 0 16px; padding: 14px; border: 1px solid rgba(0, 124, 135, .24); border-radius: 12px; background: #F0FAFB; font-size: 14px; line-height: 1.5; }
++#avisoAnulacion p + label, #avisoAnulacion label + p { margin-top: 12px; }
++#avisoAnulacion label { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
++#ajusteDevolucionConfirmada, #ajusteReembolsoAutorizado { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; accent-color: #007C87; }
++#avisoAnulacion label + p { color: #526079; font-size: 13px; }
+ .pasos-indicador { display: flex; gap: 5px; margin: 12px 0 18px; }
+ .pasos-indicador span { flex: 1; height: 4px; border-radius: 999px; background: var(--border); }
+ .pasos-indicador span.activo { background: var(--turquesa); }
+@@ -472,6 +477,13 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
+     <h2>Corrección administrativa</h2>
+     <p class="empty-state" style="padding:6px 0 16px;text-align:left;">La venta original nunca se elimina. Los cambios quedan identificados y auditados.</p>
+     <div class="campo"><label>Acción</label><select id="ajusteTipo"><option value="correccion_datos">Corregir datos administrativos</option><option value="anulacion">Anular venta y devolver inventario</option></select></div>
++    <div id="avisoAnulacion" hidden>
++      <p>Devuelve los artículos al inventario y registra quién anuló y por qué. Si una venta de contado ya tiene arqueo validado, conserva ese cierre y registra el descuento de caja hoy.</p>
++      <label><input type="checkbox" id="ajusteDevolucionConfirmada"> Confirmo que los artículos regresaron a esta tienda en buen estado.</label>
++      <label id="confirmacionReembolsoContado"><input type="checkbox" id="ajusteReembolsoAutorizado"> Autorizo devolver el importe total en efectivo desde la caja de esta tienda.</label>
++      <p id="avisoEntregaEfectivo">La tienda debe entregar el efectivo a la clienta o cliente; esta acción no ejecuta transferencias.</p>
++      <p>Los créditos conciliados, las liquidaciones y las devoluciones parciales requieren su revisión correspondiente.</p>
++    </div>
+     <div id="camposCorreccion">
+       <div class="campo"><label>Nota administrativa</label><input id="ajusteNota" maxlength="500" placeholder="Dato corregido o aclaración"></div>
+       <div class="campo"><label>Referencia del contrato (si aplica)</label><input id="ajusteContrato" maxlength="120" placeholder="Número o referencia"></div>
+@@ -959,39 +971,69 @@ async function abrirDetalleVenta(ventaId) {
+ }
+ 
+ function abrirAjusteVenta() {
+-  if (!detalleVentaActiva || detalleVentaActiva.anulada || !puedeAjustarVentas()) return;
++  if (ajusteVentaEnCurso || !detalleVentaActiva || detalleVentaActiva.anulada || !puedeAjustarVentas()) return;
+   document.getElementById('ajusteTipo').value='correccion_datos';
+   document.getElementById('ajusteNota').value=detalleVentaActiva.nota || '';
+   document.getElementById('ajusteContrato').value=detalleCreditoActivo?.contrato_ref || '';
+   document.getElementById('ajustePlazo').value=detalleCreditoActivo?.plazo_meses || '';
+   document.getElementById('ajusteMotivo').value='';
++  document.getElementById('ajusteDevolucionConfirmada').checked=false;
++  document.getElementById('ajusteReembolsoAutorizado').checked=false;
++  document.getElementById('confirmacionReembolsoContado').hidden=detalleVentaActiva?.tipo!=='contado';
++  document.getElementById('avisoEntregaEfectivo').hidden=detalleVentaActiva?.tipo!=='contado';
+   document.getElementById('ajusteVentaErr').classList.remove('show');
+   actualizarCamposAjuste();
+   document.getElementById('modalAjusteVenta').classList.add('show');
+ }
+-function cerrarAjusteVenta(){ document.getElementById('modalAjusteVenta').classList.remove('show'); }
+-function actualizarCamposAjuste(){ document.getElementById('camposCorreccion').style.display=document.getElementById('ajusteTipo').value==='correccion_datos'?'':'none'; }
++let ajusteVentaEnCurso=false;
++function cerrarAjusteVenta(){ if(!ajusteVentaEnCurso) document.getElementById('modalAjusteVenta').classList.remove('show'); }
++function actualizarCamposAjuste(){
++  const anulacion=document.getElementById('ajusteTipo').value==='anulacion';
++  document.getElementById('camposCorreccion').style.display=anulacion?'none':'';
++  document.getElementById('avisoAnulacion').hidden=!anulacion;
++}
+ async function aplicarAjusteVenta(){
++  if(ajusteVentaEnCurso || !detalleVentaActiva || !puedeAjustarVentas()) return;
++  const ventaId=detalleVentaActiva.id;
++  const actorId=currentUser?.id;
+   const tipo=document.getElementById('ajusteTipo').value;
+   const motivo=document.getElementById('ajusteMotivo').value.trim();
+   const err=document.getElementById('ajusteVentaErr');
+   err.classList.remove('show');
+   if(motivo.length<10){err.textContent='El motivo debe tener mínimo 10 caracteres.';err.classList.add('show');return;}
+-  if(tipo==='anulacion'&&!confirm('¿Confirmas la anulación? El inventario regresará a la tienda y la venta dejará de sumar en caja y utilidad.'))return;
+-  const btn=document.getElementById('btnAplicarAjuste');btn.disabled=true;
+-  let resultado;
+-  if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:detalleVentaActiva.id,p_motivo:motivo});
+-  else {
+-    const credito={}; const contrato=document.getElementById('ajusteContrato').value.trim(); const plazo=document.getElementById('ajustePlazo').value;
+-    if(detalleCreditoActivo){credito.contrato_ref=contrato||null;if(plazo)credito.plazo_meses=Number(plazo);}
+-    resultado=await sb.rpc('corregir_venta_administrativa',{p_venta_id:detalleVentaActiva.id,p_motivo:motivo,p_cambios:{nota:document.getElementById('ajusteNota').value.trim()||null,...(detalleCreditoActivo?{credito}:{})}});
++  if(tipo==='anulacion'){
++    if(!document.getElementById('ajusteDevolucionConfirmada').checked){err.textContent='Confirma que los artículos regresaron a la tienda en buen estado.';err.classList.add('show');return;}
++    if(detalleVentaActiva?.tipo==='contado'&&!document.getElementById('ajusteReembolsoAutorizado').checked){err.textContent='Autoriza la devolución del importe total desde la caja de esta tienda.';err.classList.add('show');return;}
++    if(!confirm('¿Anular esta venta y devolver sus artículos al inventario? Si tiene arqueo validado, el cierre se conserva y el descuento de caja se registra hoy.')) return;
++  }
++  const credito={}; const contrato=document.getElementById('ajusteContrato').value.trim(); const plazo=document.getElementById('ajustePlazo').value;
++  if(detalleCreditoActivo){credito.contrato_ref=contrato||null;if(plazo)credito.plazo_meses=Number(plazo);}
++  const cambios={nota:document.getElementById('ajusteNota').value.trim()||null,...(detalleCreditoActivo?{credito}:{})};
++  const btn=document.getElementById('btnAplicarAjuste');
++  const cancelar=document.getElementById('btnCancelarAjuste');
++  ajusteVentaEnCurso=true;btn.disabled=true;cancelar.disabled=true;
++  const confirmarDevolucionTotal=tipo==='anulacion'&&document.getElementById('ajusteDevolucionConfirmada').checked&&document.getElementById('ajusteReembolsoAutorizado').checked;
++  try {
++    const sesion=await sb.auth.getSession();
++    if(sesion.error || !actorId || sesion.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió o venció. Vuelve a entrar antes de aplicar el ajuste.');
++    let resultado;
++    if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_confirmar_devolucion_total:confirmarDevolucionTotal});
++    else resultado=await sb.rpc('corregir_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_cambios:cambios});
++    const sesionFinal=await sb.auth.getSession();
++    if(sesionFinal.error || sesionFinal.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió durante la operación. Vuelve a entrar y consulta la venta para confirmar su estado.');
++    if(resultado.error) throw resultado.error;
++    if(!resultado.data?.ok || !resultado.data?.ajuste_id) throw new Error(tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; se comprobará si ya fue aplicada.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
++    document.getElementById('modalAjusteVenta').classList.remove('show');
++    document.getElementById('modalDetalleVenta').classList.remove('show');
++    const cierre=resultado.data.preserva_arqueo ? ` · Arqueo original conservado. Ajuste de caja: ${fmtCOP(resultado.data.ajuste_caja)} (${resultado.data.fecha_efecto})` : '';
++    mostrarBanner(`${tipo==='anulacion'?'Venta anulada e inventario restituido':'Datos administrativos corregidos'} · Ajuste ${String(resultado.data.ajuste_id).slice(0,8).toUpperCase()}${cierre}`);
++    try { await cargarVentas(); } catch { mostrarBanner('El ajuste quedó aplicado, pero la lista no se pudo actualizar. Vuelve a consultar la venta antes de hacer otro cambio.'); }
++  } catch(error) {
++    err.textContent=error?.message || (tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; no se devolverá el inventario dos veces.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
++    err.classList.add('show');
++  } finally {
++    ajusteVentaEnCurso=false;btn.disabled=false;cancelar.disabled=false;
+   }
+-  btn.disabled=false;
+-  if(resultado.error){err.textContent=resultado.error.message;err.classList.add('show');return;}
+-  const ajusteId=resultado.data?.ajuste_id;
+-  cerrarAjusteVenta();document.getElementById('modalDetalleVenta').classList.remove('show');
+-  mostrarBanner(`${tipo==='anulacion'?'Venta anulada e inventario restituido':'Datos administrativos corregidos'} · Ajuste ${String(ajusteId||'').slice(0,8).toUpperCase()}`);
+-  await cargarVentas();
+ }
+ 
+ // La base de datos controla el acceso y calcula costos; el navegador solo presenta.
+
+
+
+FICTIONAL TEST RESULT
+✔ exige devolución física y motivo; cancelar no invoca la operación (1.088375ms)
+✔ doble clic y cambio de selección no duplican ni cambian la venta enviada (1.888834ms)
+✔ respuesta perdida libera controles y permite reintentar con la misma venta sin duplicar el efecto (0.505708ms)
+✔ sesión vencida y respuesta incompleta no presentan éxito (1.047ms)
+✔ libro conserva el cobro original, muestra anulación actual y cuadra ambos días (6.092125ms)
+✔ cambio de usuario antes del envío no ejecuta; cambio durante la respuesta no revela el resultado (0.807292ms)
+✔ si la consulta posterior falla, comunica que el ajuste ya se aplicó fuera del modal (0.409541ms)
+✔ R3 no envía la anulación sin autorización de reembolso; captura ambas confirmaciones antes de esperar (0.308625ms)
+✔ reproduce bloqueo; anula una vez, conserva cierres y devuelve la unidad sin tocar reemplazos (762.068375ms)
+✔ si hoy también está cerrado, conserva ese cierre y el siguiente arrastre descuenta solo una vez (513.996625ms)
+✔ inventario serializado se devuelve a la misma tienda; ninguna otra unidad cambia (476.049916ms)
+✔ perfiles inactivos, ausentes y tienda no anulan; Auditoría conserva su permiso (484.753042ms)
+✔ un fallo final revierte juntos stock, venta, contramovimiento, caja y auditoría (462.637959ms)
+✔ prohíbe editar el cierre, usar settings para saltar la guardia y escribir el permiso privado (474.752291ms)
+✔ rechaza crédito cerrado, período contable y devolución parcial sin efectos (1413.137334ms)
+✔ venta sin arqueo conserva anulación original e idempotencia sin ajuste adicional (488.152917ms)
+✔ protege inventario ya devuelto, salida ausente o unidad que cambió de tienda (1410.401541ms)
+✔ la guardia eCredit y los abonos Addi siguen bloqueando y revierten el reingreso (1011.857333ms)
+✔ preflight rechaza fuente cambiada y revierte la instalación completa (483.99075ms)
+✔ R2 conserva días abiertos con líneas repetidas o sin kardex previo (937.079541ms)
+✔ R3 exige autorización financiera para el día cerrado y la conserva en el recibo privado (937.801333ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9937.65675

@@ -1,0 +1,10 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const root=process.cwd(),read=p=>readFileSync(root+'/'+p,'utf8');
+const source=read('tests/erp/ventas-anulacion-cierre.test.mjs');
+const body=source.slice(source.indexOf('async function fixture('),source.indexOf("\ntest('reproduce bloqueo"));
+const commands=[];const db={exec:async q=>commands.push(q)};
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const factory=new Function('PGlite','baseline','functions','dependencies','migration','id','actor','auditor','sale','item','product','unit',body+';return fixture;');
+const fixture=factory({create:async()=>db},read('tests/erp/fixtures/retencion-inicial-baseline.sql'),read('tests/erp/fixtures/anulacion-cierre-funciones-previas.sql'),read('tests/erp/fixtures/anulacion-cierre-dependencias.sql'),'not applied',id,id(1),id(2),id(10),id(11),id(12),id(13));
+await fixture({apply:false});
+writeFileSync(root+'/releases/ventas-anulacion-cierre-20261204/native-fixture.sql',commands.join('\n')+'\nreset role;\n');

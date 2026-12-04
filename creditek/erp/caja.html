@@ -412,6 +412,7 @@ async function calcularCuadrito(tienda, fecha) {
     totalIniciales,
     otrosIngresos,
     ajustesAuditoria,
+    anulacionesVentas:Number(cuadre.anulaciones_ventas || 0),
     totalGastos,
     totalGastosResultado,
     salidasExplicitas,
@@ -489,7 +490,8 @@ async function cargarCuadritoDatos(tienda, fecha) {
           <div class="cuadrito-linea"><span class="izq">Saldo por cobrar</span><span class="der">${fmtCOP(c.saldoPorCobrar)}</span></div>
           <div class="cuadrito-linea"><span class="izq">Total iniciales</span><span class="der">${fmtCOP(c.totalIniciales)}</span></div>
           <div class="cuadrito-linea"><span class="izq">Otros ingresos</span><span class="der">${fmtCOP(c.otrosIngresos)}</span></div>
-          ${c.ajustesAuditoria !== 0 ? `<div class="cuadrito-linea"><span class="izq">Ajuste de saldo autorizado por Gerencia · no es ingreso</span><span class="der">${fmtCOP(c.ajustesAuditoria)}</span></div>` : ''}
+          ${c.ajustesAuditoria + c.anulacionesVentas !== 0 ? `<div class="cuadrito-linea"><span class="izq">Ajuste de saldo autorizado por Gerencia · no es ingreso</span><span class="der">${fmtCOP(c.ajustesAuditoria + c.anulacionesVentas)}</span></div>` : ''}
+          ${c.anulacionesVentas !== 0 ? `<div class="cuadrito-linea"><span class="izq">Anulaciones de ventas de días cerrados</span><span class="der">${fmtCOP(-c.anulacionesVentas)}</span></div>` : ''}
           <div class="cuadrito-linea"><span class="izq">Total gastos</span><span class="der">-${fmtCOP(c.totalGastos)}</span></div>
           <div class="cuadrito-linea"><span class="izq">Gastos aprobados cargados hoy (utilidad)</span><span class="der">-${fmtCOP(c.totalGastosResultado)}</span></div>
           <div class="cuadrito-linea"><span class="izq">Utilidad neta de tienda del día</span><span class="der">${fmtUtilidad(c.totalUtilidad)}</span></div>
@@ -647,7 +649,7 @@ function compartirCuadritoWA(tiendaNombre, fecha, c) {
   texto += `\n\n*GASTOS*\n`;
   texto += c.gastos.length ? c.gastos.map(g => `${g.conceptos_gasto?.nombre} — ${fmtCOP(g.monto)}`).join('\n') : 'Sin gastos.';
   if (c.ajusteArrastre !== 0) texto += `\n\nAjuste por movimientos de días anteriores (incluido en apertura): ${fmtCOP(c.ajusteArrastre)}`;
-  texto += `\n\n━━━━━━━━━━━━━\nApertura: ${fmtCOP(c.apertura)}\nTotal contado: ${fmtCOP(c.totalContado)}\nFinanciado recibido en tienda: ${fmtCOP(c.totalFinanciado)}\nSaldo por cobrar: ${fmtCOP(c.saldoPorCobrar)}\nTotal iniciales: ${fmtCOP(c.totalIniciales)}\nOtros ingresos: ${fmtCOP(c.otrosIngresos)}\nAjuste de saldo autorizado (no ingreso): ${fmtCOP(c.ajustesAuditoria)}\nGastos en efectivo de caja: -${fmtCOP(c.totalGastos)}\nGastos aprobados cargados hoy (utilidad): -${fmtCOP(c.totalGastosResultado)}\nUtilidad neta de tienda del día: ${fmtUtilidad(c.totalUtilidad)}\nSalidas explícitas: -${fmtCOP(c.salidasExplicitas)}\n*EFECTIVO ESPERADO ACTUALIZADO: ${fmtCOP(c.esperado)}*\n\nREGISTRO DEL CIERRE ORIGINAL\nEsperado al cerrar: ${fmtCOP(c.caja.efectivo_esperado)}\nEfectivo registrado al cerrar: ${fmtCOP(c.caja.efectivo_contado)}\nDiferencia al cerrar: ${fmtCOP(c.caja.diferencia)}`;
+  texto += `\n\n━━━━━━━━━━━━━\nApertura: ${fmtCOP(c.apertura)}\nTotal contado: ${fmtCOP(c.totalContado)}\nFinanciado recibido en tienda: ${fmtCOP(c.totalFinanciado)}\nSaldo por cobrar: ${fmtCOP(c.saldoPorCobrar)}\nTotal iniciales: ${fmtCOP(c.totalIniciales)}\nOtros ingresos: ${fmtCOP(c.otrosIngresos)}\nAjuste de saldo autorizado (no ingreso): ${fmtCOP(c.ajustesAuditoria + c.anulacionesVentas)}\nAnulaciones de ventas de días cerrados: ${fmtCOP(-c.anulacionesVentas)}\nGastos en efectivo de caja: -${fmtCOP(c.totalGastos)}\nGastos aprobados cargados hoy (utilidad): -${fmtCOP(c.totalGastosResultado)}\nUtilidad neta de tienda del día: ${fmtUtilidad(c.totalUtilidad)}\nSalidas explícitas: -${fmtCOP(c.salidasExplicitas)}\n*EFECTIVO ESPERADO ACTUALIZADO: ${fmtCOP(c.esperado)}*\n\nREGISTRO DEL CIERRE ORIGINAL\nEsperado al cerrar: ${fmtCOP(c.caja.efectivo_esperado)}\nEfectivo registrado al cerrar: ${fmtCOP(c.caja.efectivo_contado)}\nDiferencia al cerrar: ${fmtCOP(c.caja.diferencia)}`;
 
   navigator.clipboard?.writeText(texto).then(() => {
     alert('Cuadrito copiado al portapapeles. Se abrirá WhatsApp para pegarlo.');

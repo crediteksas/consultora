@@ -26,7 +26,7 @@
   <script src="producto-foto.js?v=1.1.0"></script>
   <script src="vendor/fflate-0.8.3.js" defer></script>
   <script src="proveedores-impuestos.js?v=1.1.0" defer></script>
-  <script src="compra-retencion-automatica.js?v=1.1.0" defer></script>
+  <script src="compra-retencion-automatica.js?v=1.2.0" defer></script>
   <script src="/config/kora-environment.generated.js"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
@@ -133,11 +133,11 @@
       <div class="flex-1">
         <p class="font-semibold text-green-900">Compra registrada</p>
         <p class="text-sm text-green-800">
-          Factura <b id="exito-factura"></b> creada por <b id="exito-total"></b>. <span id="exito-retenciones"></span>
+          Documento <b id="exito-factura"></b> registrado por <b id="exito-total"></b>. <span id="exito-retenciones"></span>
           La mercancía entró a <b>Bodega Central</b> y ya puede ser despachada a tiendas.
         </p>
       </div>
-      <a id="btn-remisionar-factura" class="hidden bg-blue-900 text-white px-4 py-2 rounded text-sm font-medium">Remisionar esta factura</a>
+      <a id="btn-remisionar-factura" class="hidden bg-blue-900 text-white px-4 py-2 rounded text-sm font-medium">Despachar a tiendas</a>
       <button id="btn-nueva" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded text-sm font-medium">
         Registrar otra compra
       </button>
@@ -147,10 +147,16 @@
   <!-- =========================== 1. DATOS DE LA FACTURA =========================== -->
   <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-5">
     <details class="mb-4 text-sm text-gray-600"><summary class="font-medium cursor-pointer">¿Cómo registrar una compra de contado?</summary><p class="mt-2">Selecciona “De contado” y la fuente de fondos. KORA ingresa el inventario, paga la factura y registra la salida en Tesorería Central.</p></details>
-    <h2 class="text-lg font-semibold text-gray-800 mb-1">1. Datos de la factura</h2>
+    <h2 class="text-lg font-semibold text-gray-800 mb-1">1. Documento del proveedor</h2>
     <p class="text-xs text-gray-500 mb-4">Encabezado (header) del documento que emite el proveedor.</p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <label class="block">
+        <span class="text-sm font-medium text-gray-700">Documento recibido</span>
+        <select id="documento-compra" class="mt-1 block w-full border border-gray-300 rounded px-3 py-2">
+          <option value="factura">Factura</option><option value="remision">Remisión definitiva</option>
+        </select>
+      </label>
       <label class="block">
         <span class="text-sm font-medium text-gray-700">Proveedor <span class="text-red-500">*</span></span>
         <div class="mt-1 flex gap-2">
@@ -164,20 +170,20 @@
       </label>
 
       <label class="block">
-        <span class="text-sm font-medium text-gray-700">Número de factura <span class="text-red-500">*</span></span>
+        <span class="text-sm font-medium text-gray-700">Número del documento <span class="text-red-500">*</span></span>
         <input id="num-factura" type="text" required maxlength="60"
                class="mt-1 block w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                placeholder="Ej. FV-2026-00123" />
       </label>
 
       <label class="block">
-        <span class="text-sm font-medium text-gray-700">Fecha de la factura <span class="text-red-500">*</span></span>
+        <span class="text-sm font-medium text-gray-700">Fecha del documento <span class="text-red-500">*</span></span>
         <input id="fecha-factura" type="date" required
                class="mt-1 block w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
       </label>
 
       <label class="block">
-        <span class="text-sm font-medium text-gray-700">Soporte obligatorio de la factura (PDF o imagen)</span>
+        <span class="text-sm font-medium text-gray-700">Soporte obligatorio del documento (PDF o imagen)</span>
         <input id="file-soporte" type="file" accept="image/*,application/pdf" required
                class="mt-1 block w-full text-sm text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded file:border-0 file:text-sm file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
         <span id="soporte-status" class="text-xs text-gray-500 mt-1 block"></span>
@@ -249,7 +255,7 @@
     </div>
 
     <dl class="compra-totales" aria-label="Totales de la compra">
-      <div class="summary-card"><dt class="label">Total factura (costo Creditek)</dt><dd class="value" id="total-factura">$ 0</dd></div>
+      <div class="summary-card"><dt class="label">Total al costo de Creditek</dt><dd class="value" id="total-factura">$ 0</dd></div>
       <div class="summary-card"><dt class="label">Total remisión (precio tiendas)</dt><dd class="value" id="total-remision">$ 0</dd></div>
       <div class="summary-card"><dt class="label">Margen bruto</dt><dd class="value" id="total-margen">$ 0</dd></div>
     </dl>
@@ -263,8 +269,8 @@
     <h2 class="font-semibold">Retenciones de Creditek</h2>
     <p id="retencion-instrucciones" class="text-sm text-gray-600 mb-3">Agrega cada retención aplicable. El neto se calcula al registrar la factura.</p>
     <div id="retencion-auto-panel" hidden class="border rounded-lg p-4 mb-4">
-      <h3 class="font-semibold">ReteFuente automática del 2,5 %</h3>
-      <p class="text-sm text-gray-600 mt-1">El costo de los productos incluye IVA cuando aplica. KORA resta ese IVA, calcula la retención y la descuenta una sola vez del neto al proveedor.</p>
+      <h3 class="font-semibold">IVA facturado y base antes de IVA</h3>
+      <p class="text-sm text-gray-600 mt-1">El costo de los productos incluye IVA cuando aplica. KORA guarda el IVA de la factura y aplica la ReteFuente automática cuando corresponde.</p>
       <div class="grid gap-3 sm:grid-cols-2 mt-3">
         <label class="text-sm">Completar desde XML o ZIP (opcional)
           <input id="retencion-auto-xml" type="file" accept=".xml,.zip" class="block w-full mt-1" aria-describedby="retencion-auto-ayuda">
@@ -301,7 +307,7 @@
   <!-- =========================== 3. GUARDAR =========================== -->
   <section class="bg-white rounded-lg shadow-sm border border-gray-200 p-5 flex flex-wrap items-center justify-between gap-3">
     <p class="text-sm text-gray-600">
-      Esta acción entra la mercancía a <b>Bodega Central</b>. A crédito deja saldo pendiente; de contado registra el pago y la salida de fondos.
+      <span id="efecto-documento">La factura ingresa la mercancía a Bodega Central. A crédito crea el saldo al proveedor y de contado registra el pago.</span>
     </p>
     <div class="flex gap-2">
       <button id="btn-limpiar" type="button"
@@ -453,6 +459,7 @@ async function verificarAuth() {
 // ============================================================
 let proveedores = [];   // [{id, nombre, nit}]
 let politicasRetencion = [];
+let vigencias = [];
 let politicasRetencionCargadas = false;
 let xmlRetencionContext = null;
 let xmlRetencionLectura = 0;
@@ -497,12 +504,13 @@ async function cargarProductos() {
   }
 }
 async function cargarCatalogos() {
-  const [pv, pr, cr, rt] = await Promise.all([
+  const [pv, pr, cr, rt, normativa] = await Promise.all([
     SB.from('proveedores').select('id, nombre, nit').eq('activo', true).order('nombre'),
     // SPEC v2 · traer margen_tipo, margen_valor por producto (default de la ficha).
     cargarProductos(),
     SB.from('categorias_producto').select('codigo, nombre, margen_tipo, margen_valor, orden').order('orden'),
-    SB.from('proveedores_retencion_automatica').select('proveedor_id,tarifa_porcentaje').eq('activo',true)
+    SB.from('proveedores_retencion_automatica').select('proveedor_id,tarifa_porcentaje').eq('activo',true),
+    SB.rpc('vigencias_retefuente_compras')
   ]);
 
   if (pv.error) { toast('Error cargando proveedores: ' + pv.error.message, 'error'); return; }
@@ -510,6 +518,7 @@ async function cargarCatalogos() {
   if (cr.error) { toast('Error cargando categorías: ' + cr.error.message, 'error'); return; }
 
   if (rt.error) { toast('No se pudo verificar la retención de proveedores. Actualiza antes de registrar.', 'error'); return; }
+  vigencias = normativa.data || [];
   politicasRetencion = rt.data || [];
   politicasRetencionCargadas = true;
   proveedores = pv.data || [];
@@ -616,7 +625,7 @@ function actualizarTotal() {
   let retenidoAutomatico = 0;
   let retencionPorConfirmar = false;
   const politica = politicaRetencionActiva();
-  if (politica) {
+  if (!esRemisionDefinitiva() && document.getElementById('sel-proveedor').value) {
     const base = document.getElementById('retencion-auto-base');
     base.value = '';
     try {
@@ -624,7 +633,7 @@ function actualizarTotal() {
       base.value = money(calculo.base);
       retenidoAutomatico = calculo.valor;
       const fuente = xmlRetencionContext ? 'IVA leído del XML.' : 'IVA confirmado en la factura.';
-      document.getElementById('retencion-auto-estado').textContent = fuente+' ReteFuente: '+money(calculo.valor)+' sobre '+money(calculo.base)+' antes de IVA.';
+      document.getElementById('retencion-auto-estado').textContent = politica ? fuente+' ReteFuente: '+money(calculo.valor)+' sobre '+money(calculo.base)+' antes de IVA.'+(calculo.valor===0?' Base inferior al mínimo de '+money(calculo.minimo)+'.':'') : fuente+' Base antes de IVA: '+money(calculo.base)+'.';
     } catch (error) {
       retencionPorConfirmar = true;
       document.getElementById('retencion-auto-estado').textContent = error.message;
@@ -907,12 +916,15 @@ async function guardarCrearReferencia() {
 // ============================================================
 // GUARDAR — sube soporte y llama al RPC
 // ============================================================
+const soportesSubidos = new WeakMap();
 async function subirSoporteFactura(nroFactura) {
   const input = document.getElementById('file-soporte');
   const file = input.files && input.files[0];
   if (!file || !file.size) throw new Error('Adjunta el PDF o una imagen de la factura antes de guardar.');
 
   const status = document.getElementById('soporte-status');
+  const previo = soportesSubidos.get(file);
+  if (previo?.numero === nroFactura) return previo.path;
   status.textContent = 'Subiendo soporte...';
 
   const ext = (file.name.split('.').pop() || 'bin').toLowerCase();
@@ -926,6 +938,7 @@ async function subirSoporteFactura(nroFactura) {
     status.textContent = 'Error subiendo soporte: ' + error.message;
     throw new Error('No se pudo subir el soporte: ' + error.message);
   }
+  soportesSubidos.set(file, {numero:nroFactura, path});
   status.textContent = 'Soporte guardado: ' + path;
   return path;
 }
@@ -939,7 +952,8 @@ async function guardarCompra() {
     const provId = document.getElementById('sel-proveedor').value;
     const numero = document.getElementById('num-factura').value.trim();
     const fecha = document.getElementById('fecha-factura').value;
-    const tipoCompra = document.getElementById('tipo-compra').value;
+    const remision = esRemisionDefinitiva();
+    const tipoCompra = remision ? null : document.getElementById('tipo-compra').value;
     const fechaVencimiento = document.getElementById('fecha-vencimiento').value;
     const fuenteFondos = document.getElementById('fuente-fondos').value;
     const nota = document.getElementById('nota-factura').value.trim();
@@ -972,12 +986,11 @@ async function guardarCompra() {
       });
     }
 
-    if (!politicasRetencionCargadas) throw new Error('No se pudo verificar la retención. Actualiza la página.');
-    const politica = politicaRetencionActiva();
-    const baseAutomatica = politica ? calcularRetencionActual(
+    if (!remision && !politicasRetencionCargadas) throw new Error('No se pudo verificar la retención. Actualiza la página.');
+    const fiscal = remision ? null : calcularRetencionActual(
       payload.reduce((total,item)=>total+Number(item.cantidad)*Number(item.costo_unitario),0)
-    ).base : null;
-    const retenciones = Array.from(document.querySelectorAll('#compra-retenciones fieldset')).map(fila => {
+    );
+    const retenciones = remision ? [] : Array.from(document.querySelectorAll('#compra-retenciones fieldset')).map(fila => {
       const campos = [...fila.querySelectorAll('select,input')];
       const invalido = campos.find(campo => !campo.validity.valid);
       if (invalido) {
@@ -990,7 +1003,10 @@ async function guardarCompra() {
     const soportePath = await subirSoporteFactura(numero);
 
     // RPC
-    const { data, error } = await SB.rpc(politica ? 'registrar_compra_proveedor_automatica' : 'registrar_compra_proveedor_operativa', {
+    const { data, error } = remision ? await SB.rpc('registrar_remision_proveedor_definitiva', {
+      p_proveedor_id: provId, p_numero: numero, p_fecha: fecha, p_items: payload,
+      p_soporte_path: soportePath, p_nota: nota || null, p_idempotency_key: compraIdempotencyKey
+    }) : await SB.rpc('registrar_compra_proveedor_con_iva', {
       p_proveedor_id: provId,
       p_numero_factura: numero,
       p_fecha: fecha,
@@ -1002,7 +1018,7 @@ async function guardarCompra() {
       p_nota: nota || null,
       p_idempotency_key: compraIdempotencyKey,
       p_retenciones: retenciones,
-      ...(politica ? {p_base_sin_iva:baseAutomatica} : {}),
+      p_iva_facturado: fiscal.iva,
     });
 
     if (error) throw new Error(error.message);
@@ -1015,6 +1031,7 @@ async function guardarCompra() {
       ? 'Retenciones ' + money(data.total_retenido) + ' · Neto al proveedor ' + money(Number(data.total) - Number(data.total_retenido))
       : '';
     const remisionar = document.getElementById('btn-remisionar-factura');
+    remisionar.textContent = remision ? 'Despachar a tiendas' : 'Remisionar esta factura';
     remisionar.classList.toggle('hidden', !data.factura_id);
     if (data.factura_id) remisionar.href = `bodega-central.html?factura=${encodeURIComponent(data.factura_id)}`;
     document.getElementById('panel-exito').classList.remove('hidden');
@@ -1029,6 +1046,7 @@ async function guardarCompra() {
 }
 
 function limpiarFormulario() {
+  document.getElementById('documento-compra').value = 'factura';
   document.getElementById('sel-proveedor').value = '';
   document.getElementById('num-factura').value = '';
   document.getElementById('fecha-factura').value = fechaHoyColombia();
@@ -1044,7 +1062,7 @@ function limpiarFormulario() {
   items = [];
   compraIdempotencyKey = crypto.randomUUID();
   document.getElementById('compra-retenciones').replaceChildren();
-  cambiarProveedorRetencion();
+  actualizarDocumentoCompra();
   renderItems();
 }
 
@@ -1059,17 +1077,22 @@ function politicaRetencionActiva() {
 function calcularRetencionActual(total) {
   if (xmlRetencionCargando) throw new Error('Espera a que termine la lectura del XML o ZIP.');
   if (xmlRetencionError) throw new Error(xmlRetencionError);
-  const tarifa = politicaRetencionActiva().tarifa_porcentaje;
+  const politica = politicaRetencionActiva();
+  const tarifa = politica?.tarifa_porcentaje;
+  const fecha = politica ? document.getElementById('fecha-factura').value : undefined;
   const bruto = Math.round(total * 100) / 100; // mismo total agregado que el RPC
   const calculadora = window.CreditekRetencionAutomatica;
+  let calculo;
   if (xmlRetencionContext) {
     if (xmlRetencionContext.proveedor !== document.getElementById('sel-proveedor').value
       || xmlRetencionContext.numero !== document.getElementById('num-factura').value)
       throw new Error('Cambió el proveedor o la factura. Carga nuevamente el XML.');
-    return calculadora.calcularDesdeFactura({total:bruto, factura:xmlRetencionContext.factura, tarifa});
+    calculo = calculadora.calcularDesdeFactura({total:bruto, factura:xmlRetencionContext.factura, tarifa, fecha, vigencias});
+  } else {
+    calculo = calculadora.calcularDesdeIVA({total:bruto,
+      iva:document.getElementById('retencion-auto-sin-iva').checked ? 0 : document.getElementById('retencion-auto-iva').value, tarifa, fecha, vigencias});
   }
-  return calculadora.calcularDesdeIVA({total:bruto,
-    iva:document.getElementById('retencion-auto-sin-iva').checked ? 0 : document.getElementById('retencion-auto-iva').value, tarifa});
+  return politica ? calculo : {...calculo, valor:0, neto:bruto};
 }
 function descartarXMLRetencion({conservarArchivo = false} = {}) {
   xmlRetencionLectura++;
@@ -1088,7 +1111,7 @@ function reiniciarRetencion(opciones) {
 function cambiarProveedorRetencion() {
   reiniciarRetencion();
   const activa = Boolean(politicaRetencionActiva());
-  document.getElementById('retencion-auto-panel').hidden = !activa;
+  document.getElementById('retencion-auto-panel').hidden = !document.getElementById('sel-proveedor').value;
   document.getElementById('retencion-instrucciones').textContent=activa ? 'ReteFuente se calcula automáticamente para este proveedor. Agrega otra retención solo si corresponde.' : 'Agrega cada retención aplicable. El neto se calcula al registrar la factura.';
   document.getElementById('compra-agregar-retencion').textContent=activa ? 'Agregar otra retención' : 'Agregar retención';
   document.querySelectorAll('#compra-retenciones fieldset').forEach(fila=>{
@@ -1099,6 +1122,7 @@ function cambiarProveedorRetencion() {
   actualizarTotal();
 }
 document.getElementById('sel-proveedor').addEventListener('change',cambiarProveedorRetencion);
+document.getElementById('fecha-factura').addEventListener('change', actualizarTotal);
 document.getElementById('retencion-auto-iva').addEventListener('input',()=>{
   descartarXMLRetencion();
   actualizarTotal();
@@ -1170,6 +1194,25 @@ compraRetenciones.addEventListener('click', event => {
 });
 document.getElementById('btn-agregar-item').addEventListener('click', nuevoItem);
 document.getElementById('btn-guardar').addEventListener('click', guardarCompra);
+function esRemisionDefinitiva() {
+  return document.getElementById('documento-compra').value === 'remision';
+}
+function actualizarDocumentoCompra() {
+  const remision = esRemisionDefinitiva();
+  const tipo = document.getElementById('tipo-compra');
+  const vencimiento = document.getElementById('fecha-vencimiento');
+  tipo.closest('label').classList.toggle('hidden', remision);
+  vencimiento.closest('label').classList.toggle('hidden', remision);
+  vencimiento.required = !remision && tipo.value === 'credito';
+  document.getElementById('campo-fuente-fondos').classList.toggle('hidden', remision || tipo.value !== 'contado');
+  document.getElementById('retencion-instrucciones').closest('section').classList.toggle('hidden', remision);
+  document.getElementById('efecto-documento').textContent = remision
+    ? 'Entrada a Bodega Central para despacho a tiendas. La remisión queda como documento definitivo, sin cuenta por pagar ni retención.'
+    : 'La factura ingresa la mercancía a Bodega Central. A crédito crea el saldo al proveedor y de contado registra el pago.';
+  document.getElementById('compra-retenciones').replaceChildren();
+  cambiarProveedorRetencion();
+}
+document.getElementById('documento-compra').addEventListener('change', actualizarDocumentoCompra);
 document.getElementById('tipo-compra').addEventListener('change', event => {
   const contado = event.target.value === 'contado';
   document.getElementById('campo-fuente-fondos').classList.toggle('hidden', !contado);

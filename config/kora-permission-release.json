@@ -128,8 +128,8 @@
       "sha256": "8a0dc8fb13d84e5d75a8f54c36c6db3ef245b3b91aa2d6a2cbfd9e3f65f8539c"
     },
     {
-      "path": "tests/fixtures/supabase-compat/ventas-anulacion-cierre/release.json",
-      "sha256": "bcf60fc8f33e9695925b3465114b43d8ff27684fb65c1e786b13c46842849c8b"
+      "path": "tests/fixtures/supabase-compat/documento-proveedor/release.json",
+      "sha256": "b572682648a4bb6bb793fd597a3be33de1b4ee7fdcfa5ab7aec712e01e18ffdd"
     }
   ],
   "upgrade": {

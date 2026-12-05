@@ -80,12 +80,21 @@ test('Mapa paginado, fallo explícito y consulta de solo lectura',async()=>{
 function ui(){
  const page=readFileSync(new URL('../../creditek/erp/pedidos-b2b.html',import.meta.url),'utf8');
  const script=[...page.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).join('\n').replace('boot().catch(e=>{console.error(e);showLoadError(e);});','');
- const elements=new Map(),element=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',classList:{add(){},remove(){}},addEventListener(){},querySelector(){return null;},querySelectorAll(){return[];}});return elements.get(id);};
- const ctx=createContext({window:{SB:{},print(){}},document:{getElementById:element,querySelectorAll:()=>[]},KoraB2BReferencias:R,KoraB2BComparativo:{mount(){}},KoraB2BCierres:{brand:()=>''},KoraB2BListsUI:{download(rows){ctx.downloaded=rows;}},Intl,Map,Date,Number,String,setTimeout(){},console});
+ const elements=new Map(),element=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',closest(sel){assert.equal(sel,'.field');return element(id+'-field');},style:{},classList:{add(){},remove(){}},addEventListener(){},querySelector(){return null;},querySelectorAll(){return[];}});return elements.get(id);};
+ const ctx=createContext({crypto:{randomUUID:()=> '00000000-0000-4000-8000-000000000010'},window:{SB:{},print(){}},document:{getElementById:element,querySelectorAll:()=>[]},KoraB2BReferencias:R,KoraB2BComparativo:{mount(){}},KoraB2BCierres:{brand:()=>''},KoraB2BListsUI:{download(rows){ctx.downloaded=rows;}},Intl,Map,Date,Number,String,setTimeout(){},console});
  runInContext(script,ctx);ctx.mappings=mappings;ctx.fixtureProducts=products;ctx.fixtureProviders=providers;
  runInContext('referenceMap=KoraB2BReferencias.create(mappings);products=fixtureProducts;providers=fixtureProviders;',ctx);
  return {ctx,elements,run:code=>runInContext(code,ctx)};
 }
+test('la recepción pide IVA en factura y oculta los campos financieros en remisión',()=>{
+ const {elements,run}=ui();
+ run("$('purchaseType').value='credito';$('receiptDocument').value='factura';actualizarDocumentoRecepcion()");
+ assert.equal(elements.get('receiptIva-field').hidden,false);
+ run("$('receiptDocument').value='remision';actualizarDocumentoRecepcion()");
+ for(const id of ['receiptIva','purchaseType','dueDate'])assert.equal(elements.get(id+'-field').hidden,true);
+ run("$('receiptDocument').value='factura';$('purchaseType').value='contado';actualizarDocumentoRecepcion()");
+ assert.equal(elements.get('dueDate-field').hidden,true);assert.equal(elements.get('receiptIva-field').hidden,false);
+});
 test('Administrador, pedidos históricos, compra, recepción y CSV no muestran color',()=>{
  const {run,ctx,elements}=ui();
  ctx.line={id:'line',productos:products[1],cantidad_solicitada:2,cantidad_ordenada:0,precio_catalogo:170000,pedidos_b2b:{consecutivo:1,origenes:{nombre:'Chinucell'}}};

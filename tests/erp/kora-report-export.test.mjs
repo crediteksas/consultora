@@ -213,6 +213,7 @@ test('pesos sin centavos en PDF y formato Excel, con datos y tasas intactos',()=
 test('fábricas COP de pantallas operativas muestran pesos enteros; las fuentes exactas quedan separadas',async()=>{
  const {readdir}=await import('node:fs/promises');
  const raw={
+  'proveedores.html':/const ivaCOP =/, // Informe fiscal con centavos y conciliación contra factura.
   'ventas.html':/const exact=/,'presupuestos.html':/const formatoReporte =/,'presupuestos-b2b.js':/headers:\['Indicador','Meta mensual'\]/,
   'cobros-plataformas.js':/exact=n=>/,'finanzas-programadas-domain.js':/function formatMoneyInput\(/,
   'resumen-saldos-b2b-app.js':/const reportMoney =/,'kora-report-export.js':/const money = value/,'banco-creditek.js':/const exact=/,
@@ -231,7 +232,7 @@ test('fábricas COP de pantallas operativas muestran pesos enteros; las fuentes 
    visible++;
   }
  }
- assert.ok(visible>=50,'Cubre las fábricas existentes de todos los negocios');assert.equal(exact,9,'Fuentes numéricas ocultas y editor financiero existentes, sin nuevas excepciones');
+ assert.ok(visible>=50,'Cubre las fábricas existentes de todos los negocios');assert.equal(exact,10,'Fuentes exactas autorizadas, incluido el informe fiscal de proveedores');
 });
 
 test('el menú carga el exportador nuevo y los módulos monetarios tienen versión explícita',async()=>{

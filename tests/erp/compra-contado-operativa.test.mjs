@@ -15,7 +15,7 @@ test('la compra permite crédito o contado sin alterar el flujo de ítems', () =
   assert.match(html, /value="credito"/);
   assert.match(html, /value="contado"/);
   assert.match(html, /id="fuente-fondos"/);
-  assert.match(html, /registrar_compra_proveedor_operativa/);
+  assert.match(html, /registrar_compra_proveedor_con_iva/);
   assert.match(html, /p_items: payload/);
 });
 

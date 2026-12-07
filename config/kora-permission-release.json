@@ -130,6 +130,10 @@
     {
       "path": "tests/fixtures/supabase-compat/documento-proveedor/release.json",
       "sha256": "b572682648a4bb6bb793fd597a3be33de1b4ee7fdcfa5ab7aec712e01e18ffdd"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/proveedor-folios-documentales/release.json",
+      "sha256": "52f010be471afb8e6dc37a9ef38e2f546bf3a1937df0f99531eef5c34c0f9a3f"
     }
   ],
   "upgrade": {

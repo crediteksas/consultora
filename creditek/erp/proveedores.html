@@ -25,6 +25,7 @@
   <script src="proveedores-domain.js?v=1.2.0"></script>
   <script src="vendor/fflate-0.8.3.js" defer></script>
   <script src="proveedores-impuestos.js?v=1.0.0" defer></script>
+  <script src="proveedores-retenciones-anuales.js?v=1.0.0" defer></script>
   <script id="koraReportExport" src="kora-report-export.js?v=1.5.0" defer></script>
   <script src="proveedores-saldo-inicial.js?v=1.1.1"></script>
   <script src="proveedores-certificado-retencion.js?v=1.0.1" defer></script>
@@ -84,12 +85,32 @@
       <a href="pedidos-b2b.html#listasPrecios" class="ctk-btn">Cargar lista de precios</a>
       <button id="btn-actualizar" type="button">Actualizar</button>
       <button id="btn-resumen-fiscal" type="button">IVA y retenciones del mes</button>
+      <button id="btn-retenciones-anuales" type="button">Retenciones del año</button>
       <button id="btn-vencimientos" type="button" aria-expanded="false" aria-controls="panel-vencimientos">Gestionar vencimientos</button>
       <a href="ajustes-gerencia.html" class="ctk-btn">Ajustar saldo / descuento / garantía</a>
       <button id="btn-nuevo-proveedor" type="button">+ Nuevo proveedor</button>
     </div>
   </section>
   <p id="error-cartera" role="alert" class="hidden"></p>
+  <dialog id="retenciones-anuales" aria-labelledby="retenciones-anuales-titulo" class="rounded-xl p-6 w-full max-w-6xl overflow-auto">
+    <h2 id="retenciones-anuales-titulo" class="text-lg font-semibold">Retención en la fuente por proveedor</h2>
+    <form class="flex flex-wrap gap-3 items-end my-3">
+      <label>Año <input name="anio" type="number" min="2000" max="9999" required></label>
+      <button type="submit">Consultar</button>
+      <label>Proveedor <select name="proveedor"><option value="">Todos los proveedores</option></select></label>
+      <button type="button" data-accion="exportar" disabled>Descargar CSV para Excel</button>
+      <button type="button" data-accion="cerrar">Cerrar</button>
+    </form>
+    <p role="status" class="my-2"></p>
+    <div data-resumen class="overflow-auto"></div>
+    <details hidden class="my-3"><summary class="font-semibold">Ver evidencia por folio</summary>
+      <div data-detalle class="overflow-auto"></div>
+      <div class="flex gap-3 items-center mt-2">
+        <button type="button" data-accion="anterior">Anterior</button><span data-pagina aria-live="polite"></span>
+        <button type="button" data-accion="siguiente">Siguiente</button>
+      </div>
+    </details>
+  </dialog>
   <dialog id="resumen-fiscal-dialogo" class="rounded-xl p-6 w-full max-w-3xl max-h-[85vh] overflow-auto">
     <h2 class="text-lg font-semibold">IVA y retenciones del mes</h2>
     <form id="resumen-fiscal-form" class="flex flex-wrap gap-3 items-end my-3">
@@ -249,6 +270,28 @@
           </form>
           <p id="historico-fiscal-estado" role="status" class="my-2"></p>
           <ul id="historico-fiscal-lista" class="grid gap-2"></ul>
+          <details id="folios-documentales" class="mt-3 border-t pt-3">
+            <summary class="font-semibold">Retenciones con PDF o referencia de cálculo</summary>
+            <ul data-lista class="grid gap-2 mt-3"></ul>
+            <form class="grid gap-3 mt-3">
+              <label>Tipo de respaldo
+                <select name="modo" required><option value="pdf">PDF con ReteFuente verificada</option><option value="calculo">Cálculo sin PDF original</option></select>
+              </label>
+              <label data-archivo>PDF original <input name="archivo" type="file" accept=".pdf,application/pdf" required></label>
+              <label>NIT del emisor <input name="emisor" required placeholder="Como figura en la fuente"></label>
+              <label>NIT del comprador <input name="receptor" required placeholder="Como figura en la fuente"></label>
+              <label>Folio <input name="folio" required maxlength="80"></label>
+              <label>CUFE <input name="cufe" required minlength="96" maxlength="96" pattern="[0-9a-fA-F]{96}"></label>
+              <label>Fecha de emisión <input name="fecha" type="date" required></label>
+              <label>Total factura (COP) <input name="total" type="number" min="0.01" step="0.01" required></label>
+              <label><span data-tipo-importe>ReteFuente en el PDF (COP)</span> <input name="retencion" type="number" min="0" step="0.01" required></label>
+              <label>Fuente del valor <input name="fuente" required maxlength="500" placeholder="Documento y línea de retención o base y tarifa del cálculo"></label>
+              <label><input name="verificada" type="checkbox" required> Cotejé el emisor, comprador, folio, CUFE e importes con la fuente indicada.</label>
+              <button type="submit" class="rounded border p-2" disabled>Guardar en el archivo fiscal</button>
+            </form>
+            <p data-estado role="status" class="my-2"></p>
+          </details>
+          <script src="proveedores-folio-documental.js?v=1.0.0"></script>
         </details>
         <details class="rounded border border-gray-200 p-3 mb-4">
           <summary class="font-semibold">IVA y retenciones por factura</summary>
@@ -737,6 +780,10 @@ const resumenFiscalResultados = document.getElementById('resumen-fiscal-resultad
 const origenFiscalCompras = 'origen_registro.is.null,origen_registro.not.in.(saldo_inicial,ajuste_gerencia,anticipo_proveedor,remision_definitiva)';
 const tieneAccesoFiscal = () => ['gerencia','auditoria'].includes(rolActual);
 const ivaCOP = new Intl.NumberFormat('es-CO', {style:'currency',currency:'COP',minimumFractionDigits:2});
+document.addEventListener('DOMContentLoaded', () => window.CreditekRetencionesAnuales.iniciar({
+  sb:SB, leerTodas:proveedoresDomain.leerTodas, origenCompras:origenFiscalCompras,
+  leerIdentidad:leerFacturaHistorica, tieneAcceso:tieneAccesoFiscal, money:ivaCOP.format,
+}));
 
 document.getElementById('btn-resumen-fiscal').addEventListener('click', () => {
   if (!tieneAccesoFiscal()) return;
@@ -1144,8 +1191,14 @@ const historicoLista = document.getElementById('historico-fiscal-lista');
 const bucketHistoricoFiscal = 'proveedores-soportes-privados';
 let historicoCarga = null;
 let historicoOcupado = false;
+const foliosDocumentales = window.CreditekFolioDocumental?.conectar({
+  panel: document.getElementById('folios-documentales'), sb: SB,
+  proveedorActual: () => proveedores.find(p => p.id === proveedorSeleccionado),
+  esCentral: tieneAccesoFiscal, leerTodas: proveedoresDomain.leerTodas, abrirSoporte, money: ivaCOP.format
+});
 
 async function cargarHistoricoFiscal(proveedorId) {
+  foliosDocumentales?.seleccionar(proveedorId);
   historicoBoton.disabled = true;
   historicoLista.replaceChildren();
   historicoEstado.textContent = 'Consultando archivo fiscal…';
@@ -1161,7 +1214,7 @@ async function cargarHistoricoFiscal(proveedorId) {
   historicoBoton.disabled = historicoOcupado;
 }
 
-function leerFacturaHistorica(texto) {
+function leerFacturaHistorica(texto, incluirRaiz = false) {
   const parsear = contenido => {
     const documento = new DOMParser().parseFromString(contenido, 'application/xml');
     if (documento.getElementsByTagNameNS('*','parsererror').length) throw new Error('XML malformado.');
@@ -1202,7 +1255,8 @@ function leerFacturaHistorica(texto) {
     || valor(raiz,'ProfileExecutionID') === '2' || !/^[0-9a-f]{96}$/.test(cufe)
     || !folio || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !(total > 0) || !Number.isFinite(iva) || iva < 0 || iva > total
     || nit('AccountingCustomerParty') !== '901259859') throw new Error('El XML no es una factura fiscal válida para Creditek.');
-  return {folio,cufe,fecha_emision:fecha,nit_emisor:nit('AccountingSupplierParty'),nit_receptor:'901259859',iva,total};
+  const registro = {folio,cufe,fecha_emision:fecha,nit_emisor:nit('AccountingSupplierParty'),nit_receptor:'901259859',iva,total};
+  return incluirRaiz ? {...registro, raiz} : registro;
 }
 
 historicoLista.addEventListener('click', event => {

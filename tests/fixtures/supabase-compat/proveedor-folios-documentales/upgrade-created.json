@@ -1,0 +1,13 @@
+[
+  {
+    "schema": "public",
+    "name": "proveedor_folios_documentales",
+    "kind": "r"
+  },
+  {
+    "schema": "public",
+    "name": "registrar_folio_documental_proveedor",
+    "kind": "function",
+    "identity": "p_proveedor_id uuid, p_cufe text, p_folio text, p_fecha_emision date, p_total numeric, p_retefuente_documental numeric, p_retefuente_calculada numeric, p_fuente text, p_pdf_sha256 text, p_archivo_historico_id uuid"
+  }
+]

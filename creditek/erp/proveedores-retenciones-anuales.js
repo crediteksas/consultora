@@ -4,6 +4,7 @@
   const bucket = 'proveedores-soportes-privados';
   const claveFolio = valor => String(valor || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const camposResumen = ['descontada', 'historica', 'documental', 'calculada', 'acumulado'];
+  const alcance = 'Incluye las facturas de proveedores con regla de ReteFuente, incluso si la regla se desactivó. Excluye las remisiones y las retenciones de proveedores ajenos al grupo.';
   const notas = [
     'KORA agrupa la ReteFuente por fecha de retención. Los soportes y cálculos se agrupan por fecha de emisión archivada; si solo existe una compra operativa se usa su fecha registrada. Todos los importes están en COP.',
     'Cada folio aporta una sola vez al acumulado. Se prioriza el registro de KORA, seguido del documento y finalmente el cálculo. Los valores que el emisor informa y los cálculos requieren conciliación para acreditar el descuento.',
@@ -113,26 +114,41 @@
     return grupos;
   }
 
-  function analizar({docs, dudosa, aviso}, anio) {
+  function periodoConsulta(anio, mesDesde = '01', mesHasta = '12') {
+    if (!/^\d{4}$/.test(anio)) throw new Error('Selecciona un año válido.');
+    const mesValido = mes => typeof mes === 'string' && /^(0[1-9]|1[0-2])$/.test(mes);
+    if (!mesValido(mesDesde) || !mesValido(mesHasta)) throw new Error('Selecciona meses válidos.');
+    if (mesDesde > mesHasta) throw new Error('El mes inicial debe ser anterior o igual al mes final.');
+    const inicio = anio + '-' + mesDesde, fin = anio + '-' + mesHasta;
+    return {
+      anual: mesDesde === '01' && mesHasta === '12',
+      incluye(fecha) {
+        const mes = fecha?.slice(0, 7);
+        return mes >= inicio && mes <= fin;
+      }
+    };
+  }
+
+  function analizar({docs, dudosa, aviso}, periodo) {
     const avisos = new Set(docs.flatMap(d => d.aviso ? [d.aviso] : []));
     const cufes = [...new Set(docs.map(d => d.cufe?.toLowerCase()).filter(Boolean))];
     const operativas = docs.filter(d => d.operativa);
     if (aviso || dudosa) avisos.add(aviso || 'Identidad ambigua: revisa los CUFE y folios.');
     const registros = operativas.flatMap(d => d.retenciones || []).filter(r => r.tipo === 'ReteFuente');
-    const vigentes = registros.filter(r => r.fecha?.slice(0, 4) === anio);
-    const delAnio = docs.filter(d => d.fecha?.slice(0, 4) === anio);
-    if (!delAnio.length && !vigentes.length) return null;
+    const vigentes = registros.filter(r => periodo.incluye(r.fecha));
+    const delPeriodo = docs.filter(d => periodo.incluye(d.fecha));
+    if (!delPeriodo.length && !vigentes.length) return null;
 
     const primero = docs.find(d => !d.operativa) || docs[0];
     const fechasDocumentales = new Set(docs.filter(d => !d.operativa).map(d => d.fecha));
     const mismaEmision = fechasDocumentales.size <= 1;
-    const emisionDelAnio = primero.fecha.slice(0,4) === anio;
+    const emisionDelPeriodo = periodo.incluye(primero.fecha);
     const explicitos = [...new Set(docs.map(d => d.documental).filter(v => v != null))];
     const calculos = [...new Set(docs.map(d => d.calculada).filter(v => v != null))];
     const documental = explicitos.length === 1 ? explicitos[0] : null;
     const calculada = calculos.length === 1 ? calculos[0] : null;
-    const ceroRegistrado = delAnio.some(d => d.operativa && centavos(d.snapshot?.valor) === 0);
-    const ceroOtroAnio = operativas.some(d => d.fecha.slice(0,4) !== anio && centavos(d.snapshot?.valor) === 0);
+    const ceroRegistrado = delPeriodo.some(d => d.operativa && centavos(d.snapshot?.valor) === 0);
+    const fechasCeroFuera = operativas.filter(d => !periodo.incluye(d.fecha) && centavos(d.snapshot?.valor) === 0).map(d => d.fecha);
     const registroOperativo = vigentes.length > 0 || (ceroRegistrado && !registros.length);
     let descontada = 0, historica = 0;
     for (const r of vigentes) {
@@ -144,19 +160,23 @@
     const operativa = descontada + historica;
     if (explicitos.length > 1) avisos.add('Los importes de los soportes difieren.');
     if (calculos.length > 1) avisos.add('Hay cálculos distintos.');
-    if (registroOperativo && documental != null && documental !== operativa) avisos.add('El documento difiere del importe registrado en KORA.');
-    if (calculada != null && ((documental != null && calculada !== documental) || (registroOperativo && operativa !== calculada))) avisos.add('El cálculo difiere del importe documentado o registrado.');
+    // El total del soporte no es comparable con una parte de sus retenciones.
+    const registroCompleto = registroOperativo && vigentes.length === registros.length;
+    if (registroCompleto && documental != null && documental !== operativa) avisos.add('El documento difiere del importe registrado en KORA.');
+    if (calculada != null && ((documental != null && calculada !== documental) || (registroCompleto && operativa !== calculada))) avisos.add('El cálculo difiere del importe documentado o registrado.');
+    const unidad = periodo.anual ? 'año' : 'período';
+    const registradaFuera = 'Registrada en otro ' + unidad;
     let origen = 'Pendiente', valor = null;
     if (dudosa) {
       origen = 'Revisar identidad';
     } else if (registroOperativo) {
       origen = 'KORA'; valor = operativa;
-    } else if (registros.length || ceroOtroAnio) {
-      origen = 'Registrada en otro año'; avisos.add('Consultar el año de la retención registrada.');
+    } else if (registros.length || fechasCeroFuera.length) {
+      origen = registradaFuera; avisos.add('Consultar el ' + unidad + ' de la retención registrada.');
     } else if (!mismaEmision) {
       origen = 'Revisar soportes'; avisos.add('Las fechas de emisión de las fuentes documentales difieren.');
-    } else if (!emisionDelAnio) {
-      origen = 'Documentada en otro año';
+    } else if (!emisionDelPeriodo) {
+      origen = 'Documentada en otro ' + unidad;
     } else if (explicitos.length > 1) {
       origen = 'Revisar soportes';
     } else if (documental != null) {
@@ -171,23 +191,27 @@
     for (const d of docs) {
       for (const evidencia of [d.fuente,d.pdf_path,d.xml_path]) if (evidencia) evidencias.add(evidencia);
     }
-    for (const r of registros) if (r.referencia) evidencias.add(r.referencia);
+    const registrosDetalle = periodo.anual || origen === registradaFuera ? registros : vigentes;
+    const fechasRetencion = origen === registradaFuera && !registros.length ? fechasCeroFuera : registrosDetalle.map(r => r.fecha);
+    for (const r of registrosDetalle) if (r.referencia) evidencias.add(r.referencia);
+    const mostrarSoporte = periodo.anual || (mismaEmision && emisionDelPeriodo);
     return {proveedor_id:primero.proveedor_id, folio:primero.folioXml || primero.folio,
       folios:[...new Set(docs.flatMap(d => [d.folio, d.folioXml]).filter(Boolean))].join(' / '),
-      cufe:cufes.join(' / '), fecha:primero.fecha, fechasRetencion:[...new Set(registros.map(r => r.fecha))].sort().join(', '),
-      operativa:registroOperativo ? operativa : null, descontada, historica, documental, calculada, origen, valor,
+      cufe:cufes.join(' / '), fecha:primero.fecha, fechasRetencion:[...new Set(fechasRetencion)].sort().join(', '),
+      operativa:registroOperativo ? operativa : null, descontada, historica,
+      documental:mostrarSoporte ? documental : null, calculada:mostrarSoporte ? calculada : null, origen, valor,
       evidencia:[...evidencias].join(' · '), observacion:[...avisos].join(' '),
-      pendientes:valor == null && !['Registrada en otro año','Documentada en otro año'].includes(origen) ? 1 : 0};
+      pendientes:valor == null && ![registradaFuera,'Documentada en otro ' + unidad].includes(origen) ? 1 : 0};
   }
 
-  function resumir(proveedores, documentos, anio) {
-    if (!/^\d{4}$/.test(anio)) throw new Error('Selecciona un año válido.');
+  function resumir(proveedores, documentos, anio, mesDesde = '01', mesHasta = '12') {
+    const periodo = periodoConsulta(anio, mesDesde, mesHasta);
     const resumen = proveedores.map(p => ({id:p.id,nombre:p.nombre,nit:p.nit,folios:0,pendientes:0,
       descontada:0,historica:0,documental:0,calculada:0,acumulado:0})).sort((a,b) => a.nombre.localeCompare(b.nombre,'es'));
     const porId = new Map(resumen.map(p => [p.id,p]));
     const detalle = [];
     for (const grupo of identidades(documentos)) {
-      const fila = analizar(grupo, String(anio));
+      const fila = analizar(grupo, periodo);
       if (!fila) continue;
       const p = porId.get(fila.proveedor_id);
       if (!p) throw new Error('Un folio corresponde a un proveedor que no se pudo consultar.');
@@ -203,16 +227,22 @@
     return {resumen, detalle};
   }
 
-  async function cargar({sb, leerTodas, origenCompras, anio, leerIdentidad}) {
-    if (!/^\d{4}$/.test(anio)) throw new Error('Selecciona un año válido.');
+  async function cargar({sb, leerTodas, origenCompras, anio, mesDesde = '01', mesHasta = '12', leerIdentidad}) {
+    const periodo = periodoConsulta(anio, mesDesde, mesHasta);
     const compra = 'id,proveedor_id,numero,fecha,total,retencion_automatica_snapshot,factura_proveedor_evidencia(cufe,pdf_path,xml_path)';
     const retencion = 'id,tipo,fecha,valor,referencia,descontada_al_registrar';
-    const [proveedores, facturas, archivo, suplemento] = await Promise.all([
-      leerTodas(() => sb.from('proveedores').select('id,nombre,nit').order('id')),
+    const proveedores = await leerTodas(() => sb.from('proveedores')
+      .select('id,nombre,nit,proveedores_retencion_automatica!inner(proveedor_id)').order('id'));
+    if (!proveedores.length) return {resumen:[], detalle:[]};
+    const ids = proveedores.map(p => p.id);
+    const [facturas, archivo, suplemento] = await Promise.all([
       // Una retención registrada en enero puede corresponder a un soporte de diciembre.
-      leerTodas(() => sb.from('facturas_proveedor').select(compra+',retenciones_factura_proveedor('+retencion+')').or(origenCompras).gt('total',0).order('id')),
-      leerTodas(() => sb.from('facturas_recibidas_documentales').select('id,cufe,folio,proveedor_id,fecha_emision,total,pdf_path,xml_path').order('id')),
-      leerTodas(() => sb.from('proveedor_folios_documentales').select('proveedor_id,cufe,folio,fecha_emision,total,retefuente_documental,retefuente_calculada,fuente,pdf_path').order('cufe')),
+      leerTodas(() => sb.from('facturas_proveedor').select(compra+',retenciones_factura_proveedor('+retencion+')')
+        .in('proveedor_id',ids).or(origenCompras).gt('total',0).order('id')),
+      leerTodas(() => sb.from('facturas_recibidas_documentales').select('id,cufe,folio,proveedor_id,fecha_emision,total,pdf_path,xml_path')
+        .in('proveedor_id',ids).order('id')),
+      leerTodas(() => sb.from('proveedor_folios_documentales').select('proveedor_id,cufe,folio,fecha_emision,total,retefuente_documental,retefuente_calculada,fuente,pdf_path')
+        .in('proveedor_id',ids).order('cufe')),
     ]);
     const documentos = facturas.map(f => {
       const evidencia = f.factura_proveedor_evidencia;
@@ -226,7 +256,7 @@
       documental:centavos(d.retefuente_documental),calculada:centavos(d.retefuente_calculada)});
 
     const conXml = agrupar(documentos)
-      .filter(docs => docs.some(d => d.fecha.slice(0,4) === anio || d.retenciones?.some(r => r.tipo === 'ReteFuente' && r.fecha?.slice(0,4) === anio)))
+      .filter(docs => docs.some(d => periodo.incluye(d.fecha) || d.retenciones?.some(r => r.tipo === 'ReteFuente' && periodo.incluye(r.fecha))))
       .flatMap(docs => docs.filter(d => d.xml_path));
     const nitPorId = new Map(proveedores.map(p => [p.id, String(p.nit || '').split('-')[0].replace(/\D/g,'')]));
     let siguiente = 0;
@@ -251,7 +281,7 @@
       }
     }
     await Promise.all(Array.from({length:Math.min(4,conXml.length)}, leerSiguiente));
-    return resumir(proveedores,documentos,anio);
+    return resumir(proveedores,documentos,anio,mesDesde,mesHasta);
   }
 
   const cop = v => v == null ? null : v / 100;
@@ -272,8 +302,16 @@
     ];
   }
 
-  function csv(datos, anio, proveedorId) {
-    const filas = [['KORA · Retención en la fuente por proveedor'], ['Año',anio], ...notas.map(n => [n])];
+  const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  function textoPeriodo(anio, desde, hasta) {
+    if (desde === '01' && hasta === '12') return 'Año completo '+anio;
+    if (desde === hasta) return meses[Number(desde)-1]+' de '+anio;
+    return meses[Number(desde)-1]+' a '+meses[Number(hasta)-1].toLowerCase()+' de '+anio;
+  }
+
+  function csv(datos, anio, proveedorId, mesDesde = '01', mesHasta = '12') {
+    const filas = [['KORA · Retención en la fuente por proveedor'], ['Año',anio],
+      ['Período',textoPeriodo(anio,mesDesde,mesHasta)], [alcance], ...notas.map(n => [n])];
     for (const tabla of tablas(datos, proveedorId)) {
       filas.push([], [tabla.heading], tabla.headers);
       for (const fila of [...tabla.rows, ...(tabla.totalRows || [])]) {
@@ -292,15 +330,21 @@
   function iniciar(opciones) {
     const dialogo = document.getElementById('retenciones-anuales');
     const form = dialogo.querySelector('form'), anio = form.elements.anio, proveedor = form.elements.proveedor;
+    const {mesDesde, mesHasta} = form.elements;
+    meses.forEach((nombre,i) => {
+      const numero = String(i+1).padStart(2,'0');
+      mesDesde.add(new Option(nombre,numero));
+      mesHasta.add(new Option(nombre,numero));
+    });
     const estado = dialogo.querySelector('[role="status"]'), detalle = dialogo.querySelector('details');
     const resumen = dialogo.querySelector('[data-resumen]'), panel = dialogo.querySelector('[data-detalle]');
     const boton = accion => dialogo.querySelector('[data-accion="'+accion+'"]');
-    let datos, anioConsultado, pagina = 0, consulta = 0;
+    let datos, periodoConsultado, pagina = 0, consulta = 0;
     function limpiar() {
       consulta++; datos = null; pagina = 0;
       resumen.replaceChildren(); panel.replaceChildren();
       detalle.open = false; detalle.hidden = true; boton('exportar').disabled = true;
-      proveedor.replaceChildren(new Option('Todos los proveedores',''));
+      proveedor.disabled = true;
       estado.textContent = '';
     }
     function renderTabla(contenedor, tabla, filas) {
@@ -337,44 +381,57 @@
       const total = porProveedor.totalRows[0];
       const parrafo = document.createElement('p');
       parrafo.className = 'text-sm my-2';
-      parrafo.textContent = notas[1];
+      parrafo.textContent = alcance + ' ' + notas[1];
       resumen.prepend(parrafo);
-      estado.textContent = anioConsultado + ' · ' + n + ' folios · '+ total.at(-1) +' pendientes de valor o identidad.';
+      estado.textContent = textoPeriodo(periodoConsultado.anio,periodoConsultado.mesDesde,periodoConsultado.mesHasta)
+        + ' · ' + n + ' folios · '+ total.at(-1) +' pendientes de valor o identidad.';
       boton('exportar').disabled = !n;
     }
     document.getElementById('btn-retenciones-anuales').addEventListener('click', () => {
       if (!opciones.tieneAcceso()) return;
       limpiar();
       anio.value = new Intl.DateTimeFormat('es-CO',{year:'numeric',timeZone:'America/Bogota'}).format(new Date());
+      mesDesde.value = '01'; mesHasta.value = '12'; proveedor.value = '';
       dialogo.showModal(); form.requestSubmit();
     });
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (!opciones.tieneAcceso()) return;
       limpiar();
-      const solicitud = consulta, periodo = anio.value;
-      estado.textContent = 'Consultando registros y soportes del año…';
+      const solicitud = consulta, periodo = {anio:anio.value,mesDesde:mesDesde.value,mesHasta:mesHasta.value};
+      estado.textContent = 'Consultando registros y soportes del período…';
       try {
-        const resultado = await cargar({...opciones,anio:periodo});
+        const resultado = await cargar({...opciones,...periodo});
         if (solicitud !== consulta) return;
-        datos = resultado; anioConsultado = periodo;
+        datos = resultado; periodoConsultado = periodo;
+        const proveedorAnterior = proveedor.value;
+        proveedor.replaceChildren(new Option('Todos los proveedores del grupo',''));
         for (const p of datos.resumen) proveedor.add(new Option(p.nombre,p.id));
+        if (datos.resumen.some(p => p.id === proveedorAnterior)) proveedor.value = proveedorAnterior;
+        proveedor.disabled = false;
         mostrar();
       } catch (error) {
         if (solicitud === consulta) estado.textContent = 'No se pudo completar el informe. '+error.message;
       }
     });
     anio.addEventListener('input', limpiar);
+    mesDesde.addEventListener('change', limpiar);
+    mesHasta.addEventListener('change', limpiar);
     proveedor.addEventListener('change', () => { pagina = 0; mostrar(); });
     boton('anterior').addEventListener('click', () => { pagina--; mostrar(); });
     boton('siguiente').addEventListener('click', () => { pagina++; mostrar(); });
     boton('cerrar').addEventListener('click', () => dialogo.close());
     dialogo.addEventListener('close', limpiar);
     boton('exportar').addEventListener('click', () => {
-      if (!datos || !opciones.tieneAcceso() || anio.value !== anioConsultado) return;
-      const url = URL.createObjectURL(new Blob([csv(datos,anioConsultado,proveedor.value)],{type:'text/csv;charset=utf-8'}));
+      if (!datos || !opciones.tieneAcceso()) return;
+      const {anio:ejercicio, mesDesde:desde, mesHasta:hasta} = periodoConsultado;
+      if (anio.value !== ejercicio || mesDesde.value !== desde || mesHasta.value !== hasta) return;
+      const url = URL.createObjectURL(new Blob([csv(datos,ejercicio,proveedor.value,desde,hasta)],{type:'text/csv;charset=utf-8'}));
+      let sufijo = '';
+      if (desde === hasta) sufijo = '-'+desde;
+      else if (desde !== '01' || hasta !== '12') sufijo = '-'+desde+'_a_'+hasta;
       const link = document.createElement('a');
-      link.href = url; link.download = 'KORA-retenciones-'+anioConsultado+'.csv'; link.click();
+      link.href = url; link.download = 'KORA-retenciones-'+ejercicio+sufijo+'.csv'; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }

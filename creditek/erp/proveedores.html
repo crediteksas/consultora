@@ -25,7 +25,7 @@
   <script src="proveedores-domain.js?v=1.2.0"></script>
   <script src="vendor/fflate-0.8.3.js" defer></script>
   <script src="proveedores-impuestos.js?v=1.0.0" defer></script>
-  <script src="proveedores-retenciones-anuales.js?v=1.0.0" defer></script>
+  <script src="proveedores-retenciones-anuales.js?v=1.1.0" defer></script>
   <script id="koraReportExport" src="kora-report-export.js?v=1.5.0" defer></script>
   <script src="proveedores-saldo-inicial.js?v=1.1.1"></script>
   <script src="proveedores-certificado-retencion.js?v=1.0.1" defer></script>
@@ -85,7 +85,7 @@
       <a href="pedidos-b2b.html#listasPrecios" class="ctk-btn">Cargar lista de precios</a>
       <button id="btn-actualizar" type="button">Actualizar</button>
       <button id="btn-resumen-fiscal" type="button">IVA y retenciones del mes</button>
-      <button id="btn-retenciones-anuales" type="button">Retenciones del año</button>
+      <button id="btn-retenciones-anuales" type="button">Retenciones por año y meses</button>
       <button id="btn-vencimientos" type="button" aria-expanded="false" aria-controls="panel-vencimientos">Gestionar vencimientos</button>
       <a href="ajustes-gerencia.html" class="ctk-btn">Ajustar saldo / descuento / garantía</a>
       <button id="btn-nuevo-proveedor" type="button">+ Nuevo proveedor</button>
@@ -96,8 +96,10 @@
     <h2 id="retenciones-anuales-titulo" class="text-lg font-semibold">Retención en la fuente por proveedor</h2>
     <form class="flex flex-wrap gap-3 items-end my-3">
       <label>Año <input name="anio" type="number" min="2000" max="9999" required></label>
+      <label>Mes inicial <select name="mesDesde" required></select></label>
+      <label>Mes final <select name="mesHasta" required></select></label>
       <button type="submit">Consultar</button>
-      <label>Proveedor <select name="proveedor"><option value="">Todos los proveedores</option></select></label>
+      <label>Proveedor <select name="proveedor"><option value="">Todos los proveedores del grupo</option></select></label>
       <button type="button" data-accion="exportar" disabled>Descargar CSV para Excel</button>
       <button type="button" data-accion="cerrar">Cerrar</button>
     </form>

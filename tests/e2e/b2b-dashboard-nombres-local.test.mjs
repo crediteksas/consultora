@@ -35,15 +35,33 @@ test('B2B muestra nombres, mantiene identidad y exporta el mismo período sin fi
     if(name!=='consultar_utilidad_creditek_rango')throw Error('RPC inesperada: '+name);
     return {order(){return this;},async range(from,to){
      window.rpcPages.push([from,to]);
+     if(window.pauseNextReport){
+      window.pauseNextReport=false;
+      await new Promise(resolve=>window.releaseReport=resolve);
+     }
      return {data:[...data,...window.extraRows].filter(f=>f.fecha>=params.p_desde&&f.fecha<=params.p_hasta).slice(from,to+1)};
     }};
    },from(table){return {select(){return this;},eq(){return this;},gte(){return this;},lt(){return this;},
     order(){return this;},range:async()=>({data:[]}),then(resolve){resolve({data:table==='origenes'?tiendas:[]});}
    };}};
    if(!realChart)window.Chart=class {constructor(_, config){window.chartConfig=config}destroy(){}};
-   window.XLSX={utils:{book_new:()=>[],aoa_to_sheet:x=>x,json_to_sheet:x=>x,book_append_sheet:(book,sheet,name)=>book.push({name,sheet})},writeFile:book=>{window.exportedBook=book}};
+   window.XLSX={utils:{book_new:()=>Object.assign([],{Sheets:{}}),aoa_to_sheet:x=>x,json_to_sheet:x=>x,sheet_to_json:sheet=>sheet.slice(),sheet_add_json:(sheet,rows)=>sheet.push(...rows),book_append_sheet:(book,sheet,name)=>{book.Sheets[name]=sheet;book.push({name,sheet})}},writeFile:book=>{window.exportedBook=book}};
   },{realChart:!!realChart});
   await page.goto('https://kora.test/creditek/erp/utilidad-creditek.html');
+  await page.locator('#btn-aplicar').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.rpcPages),[]);
+  assert.equal(await page.locator('#resultados-utilidad').isVisible(),false);
+  const initialDate=await page.locator('#fecha-desde').inputValue();
+  await page.evaluate(()=>window.pauseNextReport=true);
+  await page.locator('#btn-aplicar').click();
+  await page.waitForFunction(()=>typeof window.releaseReport==='function');
+  await page.locator('#fecha-desde').fill('2001-01-01');
+  await page.locator('#fecha-desde').fill(initialDate);
+  await page.evaluate(()=>window.releaseReport());
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await page.locator('#resultados-utilidad').isVisible(),false);
+  assert.deepEqual(await page.evaluate(()=>window.rpcPages),[[0,499]],'editar el rango no inicia otra consulta');
+  await page.locator('#btn-aplicar').click();
   await page.locator('#tbody-tienda').getByText('Móvil Shopping').waitFor();
   assert.match(await page.locator('#tbody-tienda').textContent(),/Creditel Chinú/);
   assert.match(await page.locator('#tbody-referencia').textContent(),/Samsung Galaxy A17 128GB/);
@@ -62,6 +80,8 @@ test('B2B muestra nombres, mantiene identidad y exporta el mismo período sin fi
   assert.match(await page.locator('#chart-utilidad').getAttribute('aria-label'),/400\.000/);
   assert.equal(await page.locator('#filtro-tienda option[value="EXT1"]').textContent(),'Cliente histórico');
   await page.locator('#filtro-referencia').selectOption('A1');
+  assert.equal(await page.locator('#resultados-utilidad').isVisible(),false);
+  await page.locator('#btn-aplicar').click();
   assert.equal(await page.locator('#kpi-utilidad').textContent(),'No disponible');
   assert.equal(await page.locator('#kpi-accesorios').textContent(),'0');
   assert.equal(await page.locator('#kpi-celulares').textContent(),'3');
@@ -73,6 +93,7 @@ test('B2B muestra nombres, mantiene identidad y exporta el mismo período sin fi
   assert.equal(book[1].sheet[0].Tienda,'Móvil Shopping');
   assert.equal(book[1].sheet[0].Referencia,'Samsung Galaxy A17 128GB');
   await page.locator('#filtro-referencia').selectOption('');
+  await page.locator('#btn-aplicar').click();
   for(const width of [390,768,1024,1280,1600]){
    await page.setViewportSize({width,height:1000});
    if(realChart){
@@ -108,6 +129,8 @@ test('B2B muestra nombres, mantiene identidad y exporta el mismo período sin fi
   }
   await page.locator('#filtro-tienda').selectOption('CK-06');
   await page.locator('#filtro-referencia').selectOption('A1');
+  assert.equal(await page.locator('#resultados-utilidad').isVisible(),false);
+  await page.locator('#btn-aplicar').click();
   assert.ok(await page.locator('#chart-empty').isVisible());
   assert.equal(await page.locator('#chart-container').isVisible(),false);
   assert.equal(await page.locator('#kpi-accesorios').textContent(),'0');
@@ -119,7 +142,7 @@ test('B2B muestra nombres, mantiene identidad y exporta el mismo período sin fi
     tienda_codigo:'CK-06',referencia:'B1',categoria:'VIDRIOS',producto_nombre:'Vidrio templado',cantidad:3,facturado:300,costo:100}));
    window.rpcPages=[];
   });
-  await page.locator('#btn-refresh').click();
+  await page.locator('#btn-aplicar').click();
   await page.waitForFunction(()=>document.querySelector('#kpi-accesorios').textContent==='3.016');
   assert.deepEqual(await page.evaluate(()=>window.rpcPages),[[0,499],[500,999],[1000,1499]]);
   assert.equal(await page.locator('#kpi-celulares').textContent(),'3');

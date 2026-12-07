@@ -20,7 +20,7 @@ function harness({accept=true,active=[],store='CK-02',autoriza=true}={}) {
       return {corte:{id:data.id||'nuevo',estado:'abierto'}};
     },
     renderDetalle:async()=>calls.push('render'),
-    historial:async()=>calls.push('historial'),
+    refrescarCortesPendientes:async()=>calls.push('pendientes'),
     descargar:blind=>downloads.push(blind),fechaCorte:()=> '14/10/2026',
   });
   const crear=vm.runInContext(`${source.slice(start,end)}\ncrear;`,context);
@@ -43,7 +43,7 @@ for(const blind of [false,true]) {
     const h=harness();
     await h.crear(blind);
     assert.equal(h.prompts.length,1);
-    assert.deepEqual(h.calls,['en_proceso','crear','render','historial']);
+    assert.deepEqual(h.calls,['en_proceso','crear','render','pendientes']);
     assert.deepEqual(h.downloads,[blind]);
   });
 }
@@ -51,7 +51,7 @@ for(const blind of [false,true]) {
 test('retomar un corte existente no confirma ni crea una inicialización nueva',async()=>{
   const h=harness({accept:false,active:[{id:'existente'}]});
   assert.match(await h.crear(false),/No se creó otro corte/);
-  assert.deepEqual(h.calls,['en_proceso','ver','render','historial','scroll']);
+  assert.deepEqual(h.calls,['en_proceso','ver','render','pendientes','scroll']);
   assert.deepEqual(h.prompts,[]);
   assert.equal(h.context.detalle.corte.id,'existente');
 });

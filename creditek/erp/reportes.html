@@ -30,7 +30,7 @@
   <script src="/config/kora-environment.generated.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="reportes-query-cache.js?v=1.0.2"></script>
-<script src="reportes-historico.js?v=1.0.0"></script>
+<script src="reportes-historico.js?v=1.1.0"></script>
 <script src="aliados-reversiones-domain.js"></script>
 <script src="tablero-ejecutivos.js"></script>
 <script src="tablero-utilidad.js?v=1.0.4"></script>
@@ -88,6 +88,8 @@
 </style>
 <link rel="stylesheet" href="/design-system/components/kora-product.css">
 <style id="kora-report-filter-styles">
+#app #consultar-informe-retail:hover { transform: none; }
+#app [data-informe-retail][hidden], #app .kora-report-filters [hidden], #app #enlace-utilidad-retail[hidden] { display:none !important; }
   .kora-report-filters {
     background: var(--ctk-color-surface);
     border: 1px solid var(--ctk-color-border);
@@ -644,10 +646,32 @@
   <a class="btn" href="aliados-liquidaciones.html?vista=historial">Liquidaciones · rentabilidad por periodo y descarga</a>
   <div id="toast" class="hidden fixed top-4 right-4 px-4 py-2 rounded shadow-lg text-white text-sm z-50 fade-in"></div>
 
+  <a href="utilidad-creditek.html" class="solo-central" id="enlace-utilidad-retail" hidden>Utilidad Creditek B2B</a>
   <!-- FILTROS GLOBALES -->
   <section id="alertasCelulares" class="kora-phone-alerts kora-phone-alerts--wide" aria-label="Alertas de celulares" hidden></section>
   <section class="kora-report-filters">
-    <div class="kora-report-filter-row">
+    <div id="selector-informe-retail" class="kora-report-filter-row" hidden>
+      <label for="informe-retail" class="kora-filter-label">Informe</label>
+      <select id="informe-retail" class="city-select">
+        <option value="">Selecciona un informe</option>
+        <option value="resumen">Indicadores y comparativo Retail</option>
+        <option value="ventas">Ventas por tienda</option>
+        <option value="cartera">Cartera pendiente por tienda</option>
+        <option value="inventario">Inventario valorizado por tienda</option>
+        <option value="presupuesto">Cumplimiento de presupuesto</option>
+        <option value="rentabilidad" data-central>Rentabilidad por tienda</option>
+        <option value="categorias" data-central>Rentabilidad por categoría</option>
+        <option value="crecimiento">Crecimiento mes a mes</option>
+        <option value="productos">Productos más vendidos y de baja rotación</option>
+        <option value="proveedores" data-central>Compras por proveedor</option>
+      </select>
+    </div>
+    <div id="periodo-fijo-retail" hidden></div>
+    <div id="meses-informe-retail" class="kora-report-filter-row" hidden>
+      <label><span id="etiqueta-mes-retail">Mes</span> <input id="mes-inicio-retail" type="month" required></label>
+      <label id="mes-final-retail-wrap" hidden>Mes final <input id="mes-final-retail" type="month" required></label>
+    </div>
+    <div id="periodo-informe-retail" class="kora-report-filter-row">
       <span class="kora-filter-label">Período</span>
       <div class="kora-period-viewport">
         <div class="kora-period-segments" aria-label="Seleccionar período">
@@ -672,7 +696,7 @@
       </div>
     </div>
     <div class="kora-report-filter-row kora-store-filter-row">
-      <span class="kora-filter-label">Tiendas del informe</span>
+      <span id="etiqueta-tiendas-retail" class="kora-filter-label">Tiendas del informe</span>
       <div class="multi-select" id="filtroTiendasWrap">
         <button type="button" class="multi-select-btn" id="btnTiendas">Todas las tiendas</button>
         <div class="multi-select-panel" id="panelTiendas">
@@ -684,13 +708,14 @@
         <span class="sr-only">Ciudad</span>
         <select id="filtroCiudad" class="city-select" aria-label="Filtrar por ciudad"><option value="">Todas las ciudades</option></select>
       </label>
+      <button type="button" id="consultar-informe-retail" hidden disabled>Consultar</button>
       <span id="rango-visible" class="text-xs text-gray-500 ml-auto"></span>
       <span id="estado-reportes" role="status" aria-live="polite">Consulta pendiente.</span>
     </div>
   </section>
 
   <!-- DASHBOARD KPIs -->
-  <section class="kpi-grid grid gap-3">
+  <section class="kpi-grid grid gap-3" data-informe-retail="resumen">
     <div class="kpi-card bg-white border border-gray-200"><div class="label">Ventas del período</div><div class="valor font-mono" id="kpi-ventas">—</div><div class="delta" id="kpi-ventas-delta">—</div></div>
     <div class="kpi-card bg-white border border-gray-200"><div class="label">Facturas</div><div class="valor font-mono" id="kpi-facturas">—</div><div class="delta">Ventas registradas</div></div>
     <div class="kpi-card bg-white border border-gray-200"><div class="label">Unidades vendidas</div><div class="valor font-mono" id="kpi-unidades">—</div><div class="delta" id="kpi-unidades-sub">—</div></div>
@@ -706,14 +731,14 @@
     <div class="kpi-card bg-white border border-gray-200"><div class="label">Inventario (costo real)</div><div class="valor font-mono" id="kpi-inventario">—</div><div class="delta" id="kpi-inventario-sub">—</div></div>
   </section>
 
-  <section class="comparison-strip" aria-labelledby="comparativo-title">
+  <section class="comparison-strip" aria-labelledby="comparativo-title" data-informe-retail="resumen">
     <div class="comparison-title"><div class="comparison-label" id="comparativo-title">Comparativo mismo período</div><div class="text-sm text-gray-600" id="comparativo-periodo">2026 frente a 2025</div></div>
     <div><div class="comparison-label">Venta actual</div><div class="comparison-value font-mono" id="comparativo-actual">—</div></div>
     <div><div class="comparison-label">Referencia proporcional 2025</div><div class="comparison-value font-mono" id="comparativo-anterior">—</div></div>
     <div><div class="comparison-label">Crecimiento</div><div class="comparison-value" id="comparativo-delta">—</div></div>
   </section>
 
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" aria-labelledby="comparativo-kpis-title">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" aria-labelledby="comparativo-kpis-title" data-informe-retail="resumen">
     <details open>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -732,7 +757,7 @@
   </section>
 
   <!-- ==================== 1.1 CUADRO DIARIO VENTAS ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" data-informe-retail="ventas">
     <details open>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -765,7 +790,7 @@
   </section>
 
   <!-- ==================== 1.2 CARTERA POR TIENDA ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" data-informe-retail="cartera">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -802,7 +827,7 @@
   </section>
 
   <!-- ==================== 1.3 INVENTARIO VALORIZADO ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" data-informe-retail="inventario">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -831,7 +856,7 @@
   </section>
 
   <!-- ==================== 2.1 CUMPLIMIENTO DE PRESUPUESTO ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" data-informe-retail="presupuesto">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -863,7 +888,7 @@
   </section>
 
   <!-- ==================== 2.2 RENTABILIDAD POR TIENDA ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central" data-informe-retail="rentabilidad">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -894,7 +919,7 @@
   </section>
 
   <!-- ==================== 2.3 RENTABILIDAD POR CATEGORÍA ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central" data-informe-retail="categorias">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -925,7 +950,7 @@
   </section>
 
   <!-- ==================== 2.4 UTILIDAD CREDITEK ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central" data-informe-retail="panel">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -941,7 +966,7 @@
   </section>
 
   <!-- ==================== 3.1 CRECIMIENTO MES A MES ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" data-informe-retail="crecimiento">
     <details open>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -958,9 +983,9 @@
             <thead class="bg-gray-50 text-gray-700">
               <tr>
                 <th class="px-3 py-2 text-left font-semibold">Mes</th>
-                <th class="px-3 py-2 text-right font-semibold" title="El mes vigente usa los mismos días transcurridos">2025</th>
-                <th class="px-3 py-2 text-right font-semibold">2026</th>
-                <th class="px-3 py-2 text-right font-semibold">Δ 2026 vs 2025</th>
+                <th class="px-3 py-2 text-right font-semibold" id="crecimiento-base" title="El mes vigente usa los mismos días transcurridos">Año anterior</th>
+                <th class="px-3 py-2 text-right font-semibold" id="crecimiento-actual">Período elegido</th>
+                <th class="px-3 py-2 text-right font-semibold">Variación</th>
               </tr>
             </thead>
             <tbody id="tbody-crecimiento"><tr><td colspan="4" class="text-center py-6 text-gray-400">Cargando...</td></tr></tbody>
@@ -971,7 +996,7 @@
   </section>
 
   <!-- ==================== 3.2 TOP PRODUCTOS ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200" data-informe-retail="productos">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -1000,7 +1025,7 @@
   </section>
 
   <!-- ==================== 3.3 ANÁLISIS PROVEEDORES ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central" data-informe-retail="proveedores">
     <details>
       <summary class="p-4 flex justify-between items-center">
         <div>
@@ -1028,7 +1053,7 @@
   </section>
 
   <!-- ==================== FUTUROS ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-dashed border-gray-300">
+  <section class="reporte bg-white rounded-lg shadow-sm border border-dashed border-gray-300" data-informe-retail="futuros">
     <div class="p-4">
       <h2 class="text-sm font-semibold text-gray-700">Próximamente</h2>
       <p class="text-xs text-gray-500">Los siguientes reportes requieren más historial de datos (2-3 meses):</p>
@@ -1059,8 +1084,14 @@ let rangoPersonalizado = null; // {desde,hasta} cuando el usuario elige rango li
 let tiendasCache = [];
 let charts = {}; // guardar referencias para destruir/recrear
 let reportesListos = false, refrescoEnCurso = false, refrescoPendiente = false;
+let consultaManual = false, versionFiltros = 0;
 window.KoraReportData = {prepareExcel(report){
-  if(!reportesListos)throw new Error('La consulta de reportes está incompleta o actualizándose. Espera o pulsa Actualizar antes de descargar.');
+  if(!reportesListos)throw new Error('La consulta de reportes está incompleta o actualizándose. Completa la consulta antes de descargar.');
+  if (consultaManual) {
+    report.filters.push(['Período consultado', document.getElementById('rango-visible').textContent]);
+    if (document.getElementById('informe-retail').value !== 'proveedores')
+      report.filters.push(['Tiendas consultadas', tiendasFiltro.length ? tiendasFiltro.join(', ') : 'Todas']);
+  }
   return report;
 }};
 
@@ -1221,7 +1252,7 @@ async function referenciaKPIs2025(desde, hasta) {
   }, { ...vacio });
 }
 
-function crearCacheRefresco() {
+function crearCacheRefresco(soloCuadroVentas = false) {
   const { desde, hasta } = getPeriodo();
   const filtro = [...tiendasFiltro];
   const filtrar = (query, col = 'tienda_codigo') => {
@@ -1230,10 +1261,11 @@ function crearCacheRefresco() {
     return query.in(col, filtro);
   };
 
+  const camposArticulo = soloCuadroVentas ? 'cantidad, productos(tipo)' : 'cantidad, precio_venta, costo_congelado, productos(tipo)';
   return queryCache.crear({
     ventas: () => queryCache.todas(() => filtrar(
       sb.from('ventas')
-        .select('id, total, tienda_codigo, origen:tienda_codigo(nombre), venta_items:venta_items_lectura(cantidad, precio_venta, costo_congelado, productos(tipo))')
+        .select(`id, total, tienda_codigo, origen:tienda_codigo(nombre), venta_items:venta_items_lectura(${camposArticulo})`)
         .gte('fecha', desde)
         .lte('fecha', hasta)
         .neq('anulada', true).order('id'),
@@ -1282,7 +1314,6 @@ async function verificarAuth() {
   }
   currentPerfil = perfil;
   document.getElementById('usuario-info').textContent = `${perfil.nombre || session.user.email} · ${perfil.rol}${perfil.tienda_codigo ? ' · ' + perfil.tienda_codigo : ''}`;
-  document.getElementById('app').classList.remove('hidden');
 
   // Cargar tiendas para el multi-select — RLS filtra automáticamente
   const { data: tiendas } = await sb.from('origenes').select('codigo, nombre, ciudad').eq('tipo', 'propia').eq('activo', true).order('nombre');
@@ -1437,7 +1468,7 @@ async function cargarKPIs(cache) {
 // ============================================================================
 // 1.1 CUADRO DE VENTAS POR TIENDA
 // ============================================================================
-async function cargarVentas(cache, rentabilidad) {
+async function cargarVentas(cache, rentabilidad = esCentral() ? cargarRentabilidadTienda(cache) : null) {
   const tbody = document.getElementById('tbody-ventas');
   const columnas = esCentral() ? 7 : 6;
   tbody.innerHTML = `<tr><td colspan="${columnas}" class="text-center py-6 text-gray-400">Cargando...</td></tr>`;
@@ -1510,7 +1541,7 @@ async function cargarVentas(cache, rentabilidad) {
 // ============================================================================
 async function cargarCartera(cache) {
   const { data, error } = await cache.obtener('cartera');
-  if (error) { document.getElementById('tbody-cartera').innerHTML = `<tr><td colspan="6" class="text-red-600 py-4 text-center">${esc(error.message)}</td></tr>`; return; }
+  if (error) { document.getElementById('tbody-cartera').innerHTML = `<tr><td colspan="6" class="text-red-600 py-4 text-center">${esc(error.message)}</td></tr>`; throw new Error(error.message); }
 
   const porTienda = {};
   (data || []).forEach(m => {
@@ -1557,7 +1588,7 @@ async function cargarInventario(cache) {
   if (error) {
     document.getElementById('tbody-inventario').innerHTML =
       `<tr><td colspan="5" class="text-red-600 py-4 text-center">${esc(error.message)}</td></tr>`;
-    return;
+    throw new Error(error.message);
   }
 
   const porTienda = {};
@@ -1602,7 +1633,11 @@ async function cargarInventario(cache) {
 // ============================================================================
 async function cargarPresupuesto() {
   const hoy = new Date();
-  const hoyColombia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(hoy);
+  const fechaHoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(hoy);
+  const mesSolicitado = consultaManual ? document.getElementById('mes-inicio-retail').value : fechaHoy.slice(0,7);
+  const [anio, mes] = mesSolicitado.split('-').map(Number);
+  const finSeleccionado = new Date(Date.UTC(anio, mes, 0)).toISOString().slice(0,10);
+  const hoyColombia = finSeleccionado < fechaHoy ? finSeleccionado : fechaHoy;
   const mesActual = hoyColombia.slice(0, 7) + '-01';
   const [anioActual, mesActualParte] = mesActual.slice(0, 7).split('-').map(Number);
   const finMesActual = new Date(Date.UTC(anioActual, mesActualParte, 1)).toISOString().slice(0, 10);
@@ -1801,54 +1836,41 @@ async function cargarRentabilidadCategoria() {
 // 3.1 CRECIMIENTO MES A MES (últimos 12 meses)
 // ============================================================================
 async function cargarCrecimiento() {
-  const hoy = new Date();
-  const iso = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(d);
-  // 2026 desde tablas operativas — todo el año
-  const inicioAnio = new Date(hoy.getFullYear(), 0, 1);
-  // Meses anteriores desde la fuente mensual canónica. El mes operativo
-  // siempre prevalece para no sumar dos veces ventas ya migradas.
-  const [ventasRes, histRes] = await Promise.all([
-    queryCache.todas(() => aplicarFiltroTienda(sb.from('ventas').select('id, total, fecha, tienda_codigo')
-      .gte('fecha', iso(inicioAnio)).neq('anulada', true).order('id'))),
-    queryCache.todas(() => aplicarFiltroTienda(sb.from('historico_mensual')
-      .select('anio, mes, venta_total, venta_total_dia, tienda_codigo').in('anio', [2025, 2026])
-      .order('anio').order('mes').order('tienda_codigo'))),
-  ]);
-  exigirRespuestas(ventasRes, histRes);
-  if (ventasRes.error) { document.getElementById('tbody-crecimiento').innerHTML = `<tr><td colspan="3" class="text-red-600 py-4 text-center">${esc(ventasRes.error.message)}</td></tr>`; return; }
-
-  // Series históricas por mes y por tienda_codigo exacto.
-  const porMes2025 = {};
-  const porDia2025 = {};
-  (histRes.data || []).forEach(h => {
-    if (Number(h.anio) === 2025) {
-      porMes2025[h.mes] = (porMes2025[h.mes] || 0) + Number(h.venta_total || 0);
-      porDia2025[h.mes] = (porDia2025[h.mes] || 0) + Number(h.venta_total_dia || 0);
-    }
-  });
-  const serie2026 = CreditekReportesHistorico.serie2026(ventasRes.data || [], histRes.data || [], hoy.getMonth() + 1);
-
-  const meses = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-  const filas = meses.map((nombre, idx) => {
-    const m = idx + 1;
-    const esMesVigente = m === hoy.getMonth() + 1;
-    const v2025 = esMesVigente ? (porDia2025[m] || 0) * hoy.getDate() : porMes2025[m] || null;
-    const actual2026 = serie2026[idx];
-    const v2026 = actual2026.total;
-    const fuente2026 = actual2026.fuente;
-    const delta = v2025 && v2026 ? ((v2026 - v2025) / v2025) * 100 : null;
-    return { mes: nombre, mesNum: m, v2025, v2026, delta, fuente2026 };
-  });
-
-  const faltantes = filas.filter(f => f.mesNum < hoy.getMonth() + 1 && f.v2026 == null).map(f => f.mes);
+  const hoy = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota'}).format(new Date());
+  const anio = hoy.slice(0,4);
+  const desde = consultaManual ? document.getElementById('mes-inicio-retail').value : anio + '-01';
+  const hasta = consultaManual ? document.getElementById('mes-final-retail').value : anio + '-12';
+  const meses = CreditekReportesHistorico.mesesEntre(desde, hasta);
+  const rangos = CreditekReportesHistorico.rangosCrecimiento(meses, hoy);
+  const grupos = await Promise.all(rangos.map(async ({anio, primero, ultimo}) => {
+    const inicio = anio + '-' + String(primero).padStart(2,'0') + '-01';
+    const finMes = new Date(Date.UTC(anio, ultimo, 0)).toISOString().slice(0,10);
+    const [ventas, historico] = await Promise.all([
+      anio === 2025 && !meses.some(m=>m.startsWith('2025-')) ? {data:[]} : queryCache.todas(() => aplicarFiltroTienda(sb.from('ventas').select('id, total, fecha, tienda_codigo')
+        .gte('fecha', inicio).lte('fecha', finMes < hoy ? finMes : hoy).neq('anulada', true).order('id'))),
+      queryCache.todas(() => aplicarFiltroTienda(sb.from('historico_mensual')
+        .select('anio, mes, venta_total, venta_total_dia, tienda_codigo').eq('anio', anio)
+        .gte('mes', primero).lte('mes', ultimo).order('anio').order('mes').order('tienda_codigo'))),
+    ]);
+    exigirRespuestas(ventas, historico);
+    return { ventas:ventas.data, historico:historico.data };
+  }));
+  const filas = CreditekReportesHistorico.compararMeses(grupos.flatMap(g=>g.ventas), grupos.flatMap(g=>g.historico), meses, hoy);
+  const nombres = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const etiqueta = mes => nombres[Number(mes.slice(5))-1] + ' ' + mes.slice(0,4);
+  const unAnio = desde.slice(0,4) === hasta.slice(0,4);
+  const tituloBase = unAnio ? String(Number(desde.slice(0,4))-1) : 'Año anterior';
+  const tituloActual = unAnio ? desde.slice(0,4) : 'Período elegido';
+  document.getElementById('crecimiento-base').textContent = tituloBase;
+  document.getElementById('crecimiento-actual').textContent = tituloActual;
+  const faltantes = filas.filter(f => f.fuente === 'sin fuente cargada').map(f=>etiqueta(f.mes));
   document.getElementById('crecimiento-fuente').textContent = faltantes.length
     ? `Fuente: ventas operativas e histórico mensual por código único de tienda. Sin fuente cargada: ${faltantes.join(', ')}.`
     : 'Fuente: ventas operativas e histórico mensual por código único de tienda. Sin duplicar meses migrados.';
-
   document.getElementById('tbody-crecimiento').innerHTML = filas.map(f => `<tr>
-    <td class="px-3 py-2 font-medium">${f.mes}</td>
-    <td class="px-3 py-2 text-right font-mono text-gray-500">${f.v2025 ? money(f.v2025) : '<span class="text-gray-400">—</span>'}</td>
-    <td class="px-3 py-2 text-right font-mono" title="${esc(f.fuente2026)}">${f.v2026 != null ? money(f.v2026) : f.fuente2026 === 'futuro' ? '<span class="text-gray-400">—</span>' : '<span class="text-gray-400">Sin fuente</span>'}</td>
+    <td class="px-3 py-2 font-medium">${etiqueta(f.mes)}</td>
+    <td class="px-3 py-2 text-right font-mono text-gray-500">${f.base != null ? money(f.base) : '<span class="text-gray-400">—</span>'}</td>
+    <td class="px-3 py-2 text-right font-mono" title="${esc(f.fuente)}">${f.actual != null ? money(f.actual) : f.fuente === 'futuro' ? '<span class="text-gray-400">—</span>' : '<span class="text-gray-400">Sin fuente</span>'}</td>
     <td class="px-3 py-2 text-right ${f.delta == null ? 'text-gray-400' : f.delta >= 0 ? 'text-emerald-700' : 'text-red-700'}">${f.delta == null ? '—' : (f.delta >= 0 ? '↑' : '↓') + ' ' + Math.abs(f.delta).toFixed(1) + '%'}</td>
   </tr>`).join('');
 
@@ -1856,11 +1878,11 @@ async function cargarCrecimiento() {
   charts.crecimiento = new Chart(document.getElementById('chart-crecimiento'), {
     type: 'line',
     data: {
-      labels: meses,
+      labels: filas.map(f => etiqueta(f.mes)),
       datasets: [
         {
-          label: '2025',
-          data: filas.map(f => f.v2025),
+          label: tituloBase,
+          data: filas.map(f => f.base),
           borderColor: '#9ca3af',
           backgroundColor: 'rgba(156,163,175,0.15)',
           borderDash: [6, 4],
@@ -1868,8 +1890,8 @@ async function cargarCrecimiento() {
           spanGaps: true,
         },
         {
-          label: '2026',
-          data: filas.map(f => f.v2026),
+          label: tituloActual,
+          data: filas.map(f => f.actual),
           borderColor: '#3b82f6',
           backgroundColor: 'rgba(59,130,246,0.15)',
           tension: 0.3,
@@ -1943,9 +1965,13 @@ async function cargarTopProductos() {
 // ============================================================================
 async function cargarProveedores() {
   if (!esCentral()) return;
-  const { data, error } = await sb.from('facturas_proveedor')
-    .select('proveedor_id, total, saldo, proveedores:proveedor_id(nombre)');
-  if (error) { document.getElementById('tbody-proveedores').innerHTML = `<tr><td colspan="4" class="text-red-600 py-4 text-center">${esc(error.message)}</td></tr>`; return; }
+  const { desde, hasta } = getPeriodo();
+  const { data, error } = await queryCache.todas(() => {
+    let q = sb.from('facturas_proveedor').select('id, proveedor_id, total, saldo, proveedores:proveedor_id(nombre)');
+    if (consultaManual) q = q.gte('fecha', desde).lte('fecha', hasta);
+    return q.order('id');
+  });
+  if (error) { document.getElementById('tbody-proveedores').innerHTML = `<tr><td colspan="4" class="text-red-600 py-4 text-center">${esc(error.message)}</td></tr>`; throw new Error(error.message); }
 
   const porProv = {};
   (data || []).forEach(f => {
@@ -2006,6 +2032,130 @@ async function refrescarTodo() {
 // ============================================================================
 // MULTI-SELECT TIENDAS
 // ============================================================================
+function esEntradaDeInformes() {
+  if (location.hash === '#reportes') return true;
+  return esCentral() && location.hash !== '#retail';
+}
+
+function mostrarInformeRetail(clave) {
+  document.querySelectorAll('[data-informe-retail]').forEach(seccion => {
+    seccion.hidden = seccion.dataset.informeRetail !== clave;
+    if (!seccion.hidden) {
+      const detalle = seccion.querySelector('details');
+      if (detalle) detalle.open = true;
+    }
+  });
+}
+
+function invalidarInformeRetail() {
+  versionFiltros++;
+  reportesListos = false;
+  mostrarInformeRetail('');
+  document.getElementById('rango-visible').textContent = '';
+  document.getElementById('estado-reportes').textContent = '';
+  document.getElementById('consultar-informe-retail').disabled =
+    refrescoEnCurso || !document.getElementById('informe-retail').value;
+}
+
+function cambiarFiltrosRetail() {
+  if (consultaManual) invalidarInformeRetail();
+  else refrescarTodo();
+}
+
+function configurarPeriodoInforme() {
+  const clave = document.getElementById('informe-retail').value;
+  const actual = clave === 'cartera' || clave === 'inventario';
+  const mensual = clave === 'presupuesto' || clave === 'crecimiento';
+  document.getElementById('periodo-informe-retail').hidden = !clave || actual || mensual;
+  document.getElementById('btnAplicarRango').hidden = true;
+  document.getElementById('meses-informe-retail').hidden = !mensual;
+  document.getElementById('mes-final-retail-wrap').hidden = clave !== 'crecimiento';
+  document.getElementById('etiqueta-mes-retail').textContent = clave === 'crecimiento' ? 'Mes inicial' : 'Mes';
+  if (mensual) {
+    const inicio = document.getElementById('mes-inicio-retail');
+    const fin = document.getElementById('mes-final-retail');
+    const mesHoy = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota'}).format(new Date()).slice(0,7);
+    const anioActual = mesHoy.slice(0,4);
+    inicio.min = ''; inicio.max = clave === 'crecimiento' ? anioActual + '-12' : mesHoy;
+    inicio.value = clave === 'crecimiento' ? anioActual + '-01' : mesHoy;
+    fin.min = ''; fin.max = anioActual + '-12'; fin.value = fin.max;
+  }
+  // Compras a proveedores pertenece a B2B y no tiene dimensión de tienda Retail.
+  document.getElementById('etiqueta-tiendas-retail').hidden = !clave || clave === 'proveedores';
+  document.getElementById('filtroTiendasWrap').hidden = !clave || clave === 'proveedores';
+  document.getElementById('filtroCiudadWrap').hidden = !clave || clave === 'proveedores';
+  const nota = document.getElementById('periodo-fijo-retail');
+  nota.hidden = !actual;
+  nota.textContent = actual ? 'Corte actual' : '';
+  invalidarInformeRetail();
+}
+
+async function consultarInformeRetail() {
+  const selector = document.getElementById('informe-retail');
+  const clave = selector.value;
+  if (!clave || !consultaManual || refrescoEnCurso || (!esCentral() && selector.selectedOptions[0]?.hasAttribute('data-central'))) return;
+  const estado = document.getElementById('estado-reportes');
+  const corteActual = clave === 'inventario' || clave === 'cartera';
+  let periodo;
+  if (corteActual) {
+    periodo = 'Corte actual · ' + new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota'}).format(new Date());
+  } else if (clave === 'presupuesto' || clave === 'crecimiento') {
+    const inicio = document.getElementById('mes-inicio-retail');
+    const fin = document.getElementById('mes-final-retail');
+    if (!inicio.reportValidity() || (clave === 'crecimiento' && !fin.reportValidity())) return;
+    if (clave === 'crecimiento' && inicio.value > fin.value) {
+      estado.textContent = 'El mes final debe ser igual o posterior al inicial.';
+      return;
+    }
+    periodo = clave === 'presupuesto' ? inicio.value : inicio.value + ' → ' + fin.value;
+  } else {
+    if (periodoActual === 'personalizado') {
+      const desde = document.getElementById('fechaDesde').value;
+      const hasta = document.getElementById('fechaHasta').value;
+      if (!desde || !hasta || desde > hasta) {
+        estado.textContent = 'Selecciona un rango de fechas válido.';
+        return;
+      }
+      rangoPersonalizado = {desde, hasta};
+    }
+    periodo = labelPeriodo();
+  }
+  const cache = crearCacheRefresco(clave === 'ventas' && !esCentral());
+  const consultas = {
+    resumen: () => cargarKPIs(cache),
+    ventas: () => cargarVentas(cache),
+    cartera: () => cargarCartera(cache),
+    inventario: () => cargarInventario(cache),
+    presupuesto: cargarPresupuesto,
+    rentabilidad: () => cargarRentabilidadTienda(cache),
+    categorias: cargarRentabilidadCategoria,
+    crecimiento: cargarCrecimiento,
+    productos: cargarTopProductos,
+    proveedores: cargarProveedores,
+  };
+  const cargar = consultas[clave];
+  if (!cargar) return;
+  invalidarInformeRetail();
+  const version = versionFiltros;
+  refrescoEnCurso = true;
+  const boton = document.getElementById('consultar-informe-retail');
+  boton.disabled = true;
+  estado.textContent = 'Consultando…';
+  try {
+    await cargar();
+    if (version !== versionFiltros) return;
+    mostrarInformeRetail(clave);
+    document.getElementById('rango-visible').textContent = periodo;
+    estado.textContent = 'Consulta completa.';
+    reportesListos = true;
+  } catch (error) {
+    if (version === versionFiltros) estado.textContent = 'No se pudo consultar el informe: ' + error.message;
+  } finally {
+    refrescoEnCurso = false;
+    boton.disabled = !selector.value;
+  }
+}
+
 function actualizarLabelTiendas() {
   const btn = document.getElementById('btnTiendas');
   if (!tiendasFiltro || tiendasFiltro.length === 0) {
@@ -2046,7 +2196,7 @@ function inicializarMultiSelect() {
       return;
     }
     actualizarLabelTiendas();
-    refrescarTodo();
+    cambiarFiltrosRetail();
   });
   chkIndiv.forEach(chk => {
     chk.addEventListener('change', () => {
@@ -2059,7 +2209,7 @@ function inicializarMultiSelect() {
         tiendasFiltro = marcadas;
       }
       actualizarLabelTiendas();
-      refrescarTodo();
+      cambiarFiltrosRetail();
     });
   });
 
@@ -2070,7 +2220,7 @@ function inicializarMultiSelect() {
     chkTodas.checked = !ciudad;
     chkIndiv.forEach(chk => { chk.checked = codigos.includes(chk.value); });
     actualizarLabelTiendas();
-    refrescarTodo();
+    cambiarFiltrosRetail();
   });
 }
 
@@ -2090,11 +2240,12 @@ function inicializarPeriodo() {
         const { desde, hasta } = getPeriodo();
         if (!document.getElementById('fechaDesde').value) document.getElementById('fechaDesde').value = desde;
         if (!document.getElementById('fechaHasta').value) document.getElementById('fechaHasta').value = hasta;
+        if (consultaManual) invalidarInformeRetail();
         return; // no refresca hasta que apliquen
       }
       rangoDiv.classList.remove('abierto');
       rangoPersonalizado = null;
-      refrescarTodo();
+      cambiarFiltrosRetail();
     });
   });
   document.getElementById('btnAplicarRango').addEventListener('click', () => {
@@ -2104,7 +2255,7 @@ function inicializarPeriodo() {
     if (desde > hasta) { toast('La fecha "Desde" debe ser anterior o igual a "Hasta"', 'error'); return; }
     rangoPersonalizado = { desde, hasta };
     periodoActual = 'personalizado';
-    refrescarTodo();
+    cambiarFiltrosRetail();
   });
 }
 
@@ -2116,7 +2267,26 @@ function inicializarPeriodo() {
   if (!ok) return;
   inicializarMultiSelect();
   inicializarPeriodo();
-  await refrescarTodo();
+  consultaManual = esEntradaDeInformes();
+  window.addEventListener('hashchange', () => {
+    if (consultaManual !== esEntradaDeInformes()) location.reload();
+  });
+  if (consultaManual) {
+    const selector = document.getElementById('informe-retail');
+    if (!esCentral()) selector.querySelectorAll('[data-central]').forEach(opcion => opcion.remove());
+    document.getElementById('selector-informe-retail').hidden = false;
+    document.getElementById('enlace-utilidad-retail').hidden = !esCentral();
+    const consultar = document.getElementById('consultar-informe-retail');
+    consultar.hidden = false;
+    consultar.addEventListener('click', consultarInformeRetail);
+    selector.addEventListener('change', configurarPeriodoInforme);
+    for (const id of ['fechaDesde','fechaHasta','mes-inicio-retail','mes-final-retail']) {
+      document.getElementById(id).addEventListener('input', invalidarInformeRetail);
+    }
+    configurarPeriodoInforme();
+  }
+  document.getElementById('app').classList.remove('hidden');
+  if (!consultaManual) await refrescarTodo();
 })();
 </script>
 </body>

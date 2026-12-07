@@ -139,7 +139,7 @@ test('sin nombre de aliado usa beneficiario/titular/concepto y el HTML carga amb
   assert.deepEqual(Unified.orderPaymentReportRows(rows,()=> 'No aplica').map(p=>p.report_ref),['A','B','C']);
   const html=await readFile('creditek/erp/aliados-tesoreria.html','utf8');
   assert.match(html,/tesoreria-pagos-unificados\.js\?v=20261203\.1\.0/);
-  assert.match(html,/aliados-tesoreria-app\.js\?v=20261203\.2\.0/);
+  assert.match(html,/aliados-tesoreria-app\.js\?v=20261207\.1\.0/);
 });
 
 test('el informe de giros se obtiene por cualquier rango y consolida por persona', () => {

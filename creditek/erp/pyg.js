@@ -14,7 +14,16 @@
         return '<td data-label="'+label+'" class="'+(field==='net'?'net ':'')+(typeof row[field]==='number'&&row[field]<0?'negative':'')+'">'+escape(value)+'</td>';
       }).join('')+'</tr>').join('')+'</tbody></table>';
   }
-  let report=null,profile=null;
+  let report=null,profile=null,revision=0;
+  function clearReport() {
+    revision++; report=null;
+    $('pygResult').hidden=true;
+    $('alliesPanel').hidden=true;
+    for(const id of ['business','stores','alliesBridge','alliesCharges','alliesExpenses','alliesCoverage']) $(id).replaceChildren();
+    $('exportAllies').disabled=true;
+    $('load').disabled=false;
+    $('status').textContent='';
+  }
   function detailTable(headers,rows) {
     return '<table><thead><tr>'+headers.map(label=>'<th>'+escape(label)+'</th>').join('')+'</tr></thead><tbody>'+
       rows.map(row=>'<tr>'+row.map((value,index)=>'<td data-label="'+escape(headers[index])+'" class="'+
@@ -68,51 +77,59 @@
           current.expenseMissing?'Detalle parcial: '+current.expenseMissing+' conceptos de gasto no disponibles; se conservan sus importes, fuente e ID.':'Conceptos de gasto disponibles.',
           'Los gastos se muestran negativos en la conciliación y positivos en el detalle.']
       },{sb,profile});
-      $('status').textContent='Excel de Aliados descargado. Código '+id+'.';
-    }catch(error){$('status').textContent='No se pudo descargar el PYG. '+error.message;}
-    finally{$('exportAllies').disabled=false;}
+      if(report===current)$('status').textContent='Excel de Aliados descargado. Código '+id+'.';
+    }catch(error){if(report===current)$('status').textContent='No se pudo descargar el PYG. '+error.message;}
+    finally{if(report===current)$('exportAllies').disabled=false;}
   }
   async function load(event){
     event?.preventDefault();
+    clearReport();
+    const request=revision,kind=$('pygKind').value;
+    if(!['all','retail','aliados'].includes(kind)) return;
     const start=$('from').value,end=$('to').value,today=C.day(new Date());
     if(!start||!end||start>end||end>today){$('status').textContent='Selecciona un rango válido hasta hoy.';return;}
-    report=null;$('alliesPanel').hidden=true;
     $('load').disabled=true;
-    $('from').disabled=true;$('to').disabled=true;
-    $('business').textContent='';$('stores').textContent='';
     $('status').textContent='Consultando ventas, liquidaciones y gastos…';
     try{
       const period={start,end};
       const next=new Date(end+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);period.end=next.toISOString().slice(0,10);
       const [retail,stores,b2b,creditData,addi,b2bExpenses,alliesExpenses]=await Promise.all([
-        U.retailData(sb,{start,end}),
-        C.allRows(sb,'tiendas_operativas','codigo,nombre','codigo'),
-        U.rpcRows(sb,{start},end),
-        C.loadCreditData(sb,{breakdown:true}),
-        C.allRows(sb,'addi_liquidaciones','id,utilidad_creditek,tarifa_addi,iva_tarifa','id',q=>q.eq('estado','aprobada').gte('fecha_venta',start).lte('fecha_venta',end)),
-        U.authorizedExpenses(sb,'b2b',start,end),
-        U.authorizedExpenses(sb,'aliados',start,end)
+        kind!=='aliados' ? U.retailData(sb,{start,end}) : null,
+        kind!=='aliados' ? C.allRows(sb,'tiendas_operativas','codigo,nombre','codigo') : [],
+        kind==='all' ? U.rpcRows(sb,{start},end) : [],
+        kind!=='retail' ? C.loadCreditData(sb,{breakdown:true}) : null,
+        kind!=='retail' ? C.allRows(sb,'addi_liquidaciones','id,utilidad_creditek,tarifa_addi,iva_tarifa','id',q=>q.eq('estado','aprobada').gte('fecha_venta',start).lte('fecha_venta',end)) : [],
+        kind==='all' ? U.authorizedExpenses(sb,'b2b',start,end) : [],
+        kind!=='retail' ? U.authorizedExpenses(sb,'aliados',start,end) : []
       ]);
-      if(!retail.generalAvailable)throw Error('Falta acceso a los gastos generales Retail.');
-      const r=D.retail(retail,stores),b=D.b2b(b2b,b2bExpenses);
-      const operations=[...C.credits(creditData,period),...addi.map(row=>({...row,plataforma:'addi'}))];
-      const breakdown=D.alliesBreakdown(operations,alliesExpenses);
-      const a=breakdown.summary;
-      const expenseDetail=await expenseDetails(alliesExpenses);
-      const expenses=expenseDetail.rows;
-      $('business').innerHTML=table([r.summary,b,a]);
-      $('stores').innerHTML=table(r.stores);
-      $('alliesBridge').innerHTML=detailTable(['Concepto','Valor COP'],breakdown.bridge);
-      $('alliesCharges').innerHTML=detailTable(['Plataforma','Gastos financieros','Provisiones','Estado'],
-        breakdown.platforms.map(row=>[row.platform,row.financial,row.provision,row.status]));
-      $('alliesExpenses').innerHTML=expenses.length?detailTable(['Fecha','Concepto','Valor COP'],expenses.map(row=>row.slice(0,3))):'<p>Sin gastos operativos autorizados en el período.</p>';
-      $('alliesCoverage').textContent=breakdown.missing?'Desglose parcial: '+breakdown.missing+' importes o componentes pendientes.':'Componentes disponibles conciliados con el margen.';
-      if(expenseDetail.missing)$('alliesCoverage').textContent+=' Detalle parcial: '+expenseDetail.missing+' conceptos pendientes; sus importes se mantienen en el cálculo.';
-      report={start,end,breakdown,expenses,expenseMissing:expenseDetail.missing};
-      $('alliesPanel').hidden=false;
+      if(request!==revision)return;
+      if(retail&&!retail.generalAvailable)throw Error('Falta acceso a los gastos generales Retail.');
+      const r=retail ? D.retail(retail,stores) : null;
+      if(r) $('stores').innerHTML=table(r.stores);
+      if(kind!=='retail') {
+        const operations=[...C.credits(creditData,period),...addi.map(row=>({...row,plataforma:'addi'}))];
+        const breakdown=D.alliesBreakdown(operations,alliesExpenses);
+        const a=breakdown.summary;
+        const expenseDetail=await expenseDetails(alliesExpenses);
+        if(request!==revision)return;
+        const expenses=expenseDetail.rows;
+        if(kind==='all') $('business').innerHTML=table([r.summary,D.b2b(b2b,b2bExpenses),a]);
+        $('alliesBridge').innerHTML=detailTable(['Concepto','Valor COP'],breakdown.bridge);
+        $('alliesCharges').innerHTML=detailTable(['Plataforma','Gastos financieros','Provisiones','Estado'],
+          breakdown.platforms.map(row=>[row.platform,row.financial,row.provision,row.status]));
+        $('alliesExpenses').innerHTML=expenses.length?detailTable(['Fecha','Concepto','Valor COP'],expenses.map(row=>row.slice(0,3))):'<p>Sin gastos operativos autorizados en el período.</p>';
+        $('alliesCoverage').textContent=breakdown.missing?'Desglose parcial: '+breakdown.missing+' importes o componentes pendientes.':'Componentes disponibles conciliados con el margen.';
+        if(expenseDetail.missing)$('alliesCoverage').textContent+=' Detalle parcial: '+expenseDetail.missing+' conceptos pendientes; sus importes se mantienen en el cálculo.';
+        report={start,end,breakdown,expenses,expenseMissing:expenseDetail.missing};
+        $('alliesPanel').hidden=false;
+        $('exportAllies').disabled=false;
+      }
+      $('businessPanel').hidden=kind!=='all';
+      $('storesPanel').hidden=!r;
+      $('pygResult').hidden=false;
       $('status').textContent='PYG del '+start+' al '+end+' · Valores en pesos colombianos.';
-    }catch(error){$('status').textContent='No se pudo completar el PYG. '+error.message;}
-    finally{$('load').disabled=false;$('from').disabled=false;$('to').disabled=false;}
+    }catch(error){if(request===revision)$('status').textContent='No se pudo completar el PYG. '+error.message;}
+    finally{if(request===revision)$('load').disabled=false;}
   }
   async function init(){
     try{
@@ -128,7 +145,9 @@
       $('exportAllies').onclick=exportAllies;
       const today=C.day(new Date());$('from').value=today.slice(0,7)+'-01';$('to').value=today;
       $('app').hidden=false;$('app').classList.add('show');$('filters').onsubmit=load;
-      await load();
+      $('filters').addEventListener('input',clearReport);
+      $('filters').addEventListener('change',clearReport);
+      clearReport();
     }catch(error){$('status').textContent=error.message;}
   }
   init();

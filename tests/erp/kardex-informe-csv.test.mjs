@@ -21,3 +21,56 @@ test('consulta y exportación usan filtros capturados, no controles editados des
  assert.match(source,/contextoInformeKardex=\{\.\.\.filtrosConsulta,corte:instanteConsulta\}/);
  assert.match(source,/filasInformeKardex\(ultimoInformeKardex,contextoInformeKardex\)/);
 });
+
+test('el Kardex consulta por botón e invalida la exportación y la respuesta del período anterior', async () => {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, {
+      value: '', listeners: {}, addEventListener(event, fn) { this.listeners[event] = fn; },
+      replaceChildren() { this.innerHTML = ''; }
+    });
+    return elements.get(id);
+  }
+  const calls = [];
+  let respond;
+  const pageQuery = {
+    select() { return this; }, order() { return this; }, limit() { return this; },
+    lte() { return this; }, gte() { return this; }, lt() { return this; },
+    then(resolve) { respond = rows => resolve({ data: rows, error: null }); }
+  };
+  const ctx = vm.createContext({
+    TIPOS_MOVIMIENTO: [], productoSeleccionadoId: null, consultaKardex: 0,
+    ultimoInformeKardex: [], contextoInformeKardex: null, cargarFiltros() {},
+    onProductoTextoChange() {}, limpiarFiltros() {}, renderFila: row => 'Fila '+row.id,
+    document: { getElementById: element, querySelectorAll: () => [element('filtroDesde')] },
+    sb: { from(table) { calls.push(table); return pageQuery; } }
+  });
+  const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end));
+  vm.runInContext(section('function initPagina()', 'async function cargarFiltros()') +
+    section('function invalidarKardex()', 'function renderFila('), ctx);
+  ctx.initPagina();
+  assert.deepEqual(calls, []);
+  assert.equal(element('btnExportarKardex').disabled, true);
+  const read = () => element('btnBuscar').listeners.click();
+  element('filtroDesde').value = '2026-02-01';
+  element('filtroHasta').value = '2026-02-28';
+  const first = read();
+  await Promise.resolve();
+  element('filtroDesde').value = '2026-01-01';
+  element('filtroDesde').listeners.input();
+  respond([{ id: 1 }]);
+  await first;
+  assert.equal(element('tbodyKardex').innerHTML, '');
+  assert.equal(element('btnExportarKardex').disabled, true);
+  assert.deepEqual(calls, ['movimientos_lectura']);
+  const second = read();
+  await Promise.resolve();
+  respond([{ id: 2 }]);
+  await second;
+  assert.equal(element('tbodyKardex').innerHTML, 'Fila 2');
+  assert.equal(element('btnExportarKardex').disabled, false);
+  element('filtroDesde').listeners.change();
+  assert.equal(element('btnExportarKardex').disabled, true);
+  assert.equal(ctx.contextoInformeKardex, null);
+  assert.equal(ctx.ultimoInformeKardex.length, 0);
+});

@@ -28,7 +28,7 @@ test('Aliados inicializa fechas del mes vigente en horario de Colombia', async (
 
   assert.match(app, /timeZone:\s*["']America\/Bogota["']/);
   assert.match(app, /monthStart:\s*`\$\{parts\.year\}-\$\{parts\.month\}-01`/);
-  assert.match(app, /function populateDashboardFilters\(\)\s*\{\s*setCurrentMonthDashboardRange\(\);/);
+  assert.match(app, /if \(view==="dashboard"\) \{ setCurrentMonthDashboardRange\(\);/);
   assert.match(app, /day\s*>=\s*from/);
   assert.match(app, /day\s*<=\s*to/);
 });

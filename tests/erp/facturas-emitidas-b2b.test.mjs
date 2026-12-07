@@ -14,3 +14,14 @@ test('consulta más de mil filas y propaga un fallo de paginación',async()=>{le
 test('los filtros del Excel son explícitos y los vínculos conservan números fuera del filtro',()=>{const v=D.select(data,{year:2026,client:'FICTICIO',search:'TEST3',review:true});const r=D.report(v,new Map(),2026,'FICTICIO');assert.equal(v.totals.total,0);assert.equal(v.totals.por_revisar,1190.01);assert.equal(r.tables[0].totalRows[1][5],1190.01);assert.equal(r.filters.find(f=>f[0]==='Búsqueda de facturas')[1],'TEST3');assert.equal(r.filters.find(f=>f[0]==='Solo anulaciones por verificar')[1],'Sí');assert.equal(r.tables[3].rows[0][4],'TEST1');assert.equal(r.tables[0].rows[0][2].toISOString(),'2026-10-01T00:00:00.000Z');});
 test('consulta completa incluso cuando el servidor impone páginas menores de mil',async()=>{const sizes=[2,2,1,0],offsets=[];const rs=await D.readAll(()=>({range:async from=>{offsets.push(from);return {data:Array(sizes.shift()).fill({}),error:null};}}));assert.equal(rs.length,5);assert.deepEqual(offsets,[0,2,4,5]);});
 test('las diferencias menores a un peso no aparecen como cero',()=>{assert.equal(D.difference('0.40'),'Menor a $1');assert.equal(D.difference('-0.40'),'Menor a $1');assert.equal(D.difference('0'),0);assert.equal(D.difference(null),null);});
+
+test('el informe anual conserva el certificado que cruza diciembre y enero completo',()=>{
+ const annual={...data,certificates:[{...data.certificates[0],desde:'2025-12-01'}],retentions:[
+   {...data.retentions[0],factura_id:'4',fecha:'2025-12-01'},data.retentions[1]
+ ]};
+ const selected=D.select(annual,{year:'2026',client:'FICTICIO'});
+ assert.ok(selected.invoices.every(f=>f.fecha.startsWith('2026')));
+ assert.equal(selected.retentions.length,2);
+ assert.equal(selected.certificates[0].detalle_total,25);
+ assert.equal(D.report(selected,new Map(),'2026','FICTICIO').tables[3].rows[0][4],'TEST4');
+});

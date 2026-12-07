@@ -4,14 +4,12 @@
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const money=value=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:0}).format(value);
  const env=window.__KORA_ENV__,sb=supabase.createClient(env.KORA_ERP_SUPABASE_URL,env.KORA_ERP_SUPABASE_ANON_KEY);
- let data={invoices:[],certificates:[],retentions:[]},names=new Map(),view=null,page=0,profile=null,loading=false;
+ let data=null,names=new Map(),view=null,page=0,profile=null,revision=0;
  const date=s=>s?s.split('-').reverse().join('/'):'—',name=code=>names.get(code)||code;
  const cell=(label,content)=>'<td data-label="'+esc(label)+'">'+content+'</td>';
  const source=id=>{const href=D.emailLink(id);return href?'<a class="source-link" target="_blank" rel="noopener noreferrer" href="'+href+'">Ver correo original</a>':'';};
  function render(){
-  if(loading)return;
-  try{view=D.select(data,{year:$('year').value,client:$('client').value,search:$('search').value,review:$('onlyReview').checked});}
-  catch(e){fail(e);return;}
+  if(!view)return;
   $('base').textContent=money(view.totals.subtotal);$('vat').textContent=money(view.totals.iva);$('gross').textContent=money(view.totals.total);$('reviewAmount').textContent=money(view.totals.por_revisar);
   $('invoiceCount').textContent=view.totals.count+' facturas en la consulta. '+view.totals.confirmadas+' confirmadas, '+view.totals.pendientes+' con anulación por verificar y '+view.totals.anuladas+' anuladas. La retención impresa y la certificada se presentan por separado.';
   const pages=Math.max(1,Math.ceil(view.invoices.length/25));page=Math.min(page,pages-1);
@@ -23,44 +21,99 @@
   $('months').innerHTML=view.months.filter(m=>m.count||m.pendingCount).map(m=>'<tr>'+cell('Mes',esc(m.month))+cell('Confirmadas',m.count)+cell('Base confirmada',money(m.subtotal))+cell('IVA confirmado',money(m.iva))+cell('Total confirmado',money(m.total))+cell('Por verificar',money(m.por_revisar))+'</tr>').join('')||'<tr><td colspan="6" class="empty">Sin facturas del año seleccionado.</td></tr>';
   $('certificates').innerHTML=view.certificates.map(c=>'<article class="certificate"><h3>'+esc(name(c.cliente_codigo))+' · Rete'+esc(c.tipo)+'</h3><p>'+date(c.desde)+' a '+date(c.hasta)+'</p><strong>'+money(Number(c.valor_certificado))+'</strong><p>'+c.lineas+' líneas del certificado. Detalle: '+money(c.detalle_total)+'. Diferencia con el total: '+(typeof D.difference(c.diferencia_total)==='string'?D.difference(c.diferencia_total):money(c.diferencia_total))+'.</p><p class="'+(c.pendientes||c.diferencia_total?'warning':'ok')+'">'+(c.diferencia_total?'El detalle no cuadra con el total del certificado. ':'' )+(c.pendientes?c.pendientes+' líneas por revisar.':c.diferencia_total?'Revisar la integridad del certificado.':'Cruce sin diferencias.')+'</p>'+source(c.fuente_correo_id)+'</article>').join('')||'<p>No hay certificados cargados para el año y cliente seleccionados. Esto no confirma que la retención sea cero.</p>';
   $('reviewSummary').textContent=view.pendingRetentions.length+' líneas del certificado por revisar';
-  $('retentionReview').innerHTML=view.pendingRetentions.map(r=>{const c=view.certificates.find(c=>c.id===r.certificado_id),f=data.invoices.find(f=>f.id===r.factura_id);return '<tr>'+cell('Impuesto y fecha','Rete'+esc(c.tipo)+'<small>'+date(r.fecha)+'</small>')+cell('Referencia',esc(r.referencia))+cell('Retenido',money(Number(r.valor)))+cell('Factura relacionada',esc(f?.numero||r.candidatas?.join(', ')||'No localizada'))+cell('Qué revisar','<b>'+esc(D.labels[r.estado])+'</b><small>'+esc(r.nota)+'</small>')+'</tr>';}).join('')||'<tr><td colspan="5" class="empty">No hay diferencias de cruce en los certificados consultados.</td></tr>';
+  $('retentionReview').innerHTML=view.pendingRetentions.map(r=>{const c=view.certificates.find(c=>c.id===r.certificado_id),number=view.invoiceNumbers.get(r.factura_id);return '<tr>'+cell('Impuesto y fecha','Rete'+esc(c.tipo)+'<small>'+date(r.fecha)+'</small>')+cell('Referencia',esc(r.referencia))+cell('Retenido',money(Number(r.valor)))+cell('Factura relacionada',esc(number||r.candidatas?.join(', ')||'No localizada'))+cell('Qué revisar','<b>'+esc(D.labels[r.estado])+'</b><small>'+esc(r.nota)+'</small>')+'</tr>';}).join('')||'<tr><td colspan="5" class="empty">No hay diferencias de cruce en los certificados consultados.</td></tr>';
   $('export').disabled=!view.invoices.length&&!view.certificates.length;$('error').hidden=true;
  }
  function detail(id){
-  const f=data.invoices.find(f=>f.id===id);if(!f)return;
+  const f=view?.invoices.find(f=>f.id===id);if(!f)return;
   $('detailTitle').textContent=f.numero+' · '+name(f.cliente_codigo);
   const values=[['Fecha',date(f.fecha)],['Base antes de IVA',money(Number(f.subtotal))],['IVA',money(Number(f.iva))],['Total factura',money(Number(f.total))],['Retención impresa',money(Number(f.retencion_impresa))],['Neto impreso',money(Number(f.neto_impreso))]];
   const rs=data.retentions.filter(r=>r.factura_id===f.id);
-  $('detailBody').innerHTML='<div class="invoice-values">'+values.map(([label,v])=>'<div><span>'+esc(label)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div><p class="fiscal-note">El neto impreso es el valor del documento. No confirma pago recibido ni saldo pendiente.</p>'+(f.motivo_revision?'<p class="warning">'+esc(f.motivo_revision)+'</p>':'')+'<h3>Producto y solicitud</h3><div class="fiscal-detail-text">'+esc(f.detalle)+'\n'+esc(f.observacion)+'</div><p>'+source(f.fuente_correo_id)+'</p><h3>Retenciones certificadas relacionadas</h3>'+(rs.map(r=>{const c=data.certificates.find(c=>c.id===r.certificado_id);return '<div class="detail-retention"><b>Rete'+esc(c.tipo)+': '+money(Number(r.valor))+'</b><p>'+esc(D.labels[r.estado])+' · '+date(r.fecha)+'</p><p>'+esc(r.referencia)+'</p><p>'+esc(r.nota)+'</p>'+source(c.fuente_correo_id)+'</div>';}).join('')||'<p>No hay una línea del certificado vinculada a esta factura. Las referencias por revisar aparecen en la conciliación.</p>')+'<p class="fiscal-note">Documento: '+esc(f.fuente_archivo)+'</p>';
+  $('detailBody').innerHTML='<div class="invoice-values">'+values.map(([label,v])=>'<div><span>'+esc(label)+'</span><b>'+esc(v)+'</b></div>').join('')+'</div><p class="fiscal-note">El neto impreso es el valor del documento. No confirma pago recibido ni saldo pendiente.</p>'+(f.motivo_revision?'<p class="warning">'+esc(f.motivo_revision)+'</p>':'')+'<h3>Producto y solicitud</h3><div class="fiscal-detail-text">'+esc(f.detalle)+'\n'+esc(f.observacion)+'</div><p>'+source(f.fuente_correo_id)+'</p><h3>Retenciones certificadas relacionadas</h3>'+(rs.map(r=>{const c=data.certificates.get(r.certificado_id);return '<div class="detail-retention"><b>Rete'+esc(c.tipo)+': '+money(Number(r.valor))+'</b><p>'+esc(D.labels[r.estado])+' · '+date(r.fecha)+'</p><p>'+esc(r.referencia)+'</p><p>'+esc(r.nota)+'</p>'+source(c.fuente_correo_id)+'</div>';}).join('')||'<p>No hay una línea del certificado vinculada a esta factura. Las referencias por revisar aparecen en la conciliación.</p>')+'<p class="fiscal-note">Documento: '+esc(f.fuente_archivo)+'</p>';
   $('detail').showModal();
  }
- function fail(e){view=null;$('export').disabled=true;$('error').hidden=false;$('error').textContent='No fue posible cargar la información completa: '+(e.message||e)+'. Pulsa Actualizar para reintentar.';$('status').textContent='Consulta incompleta. No equivale a valores cero.';['base','vat','gross','reviewAmount'].forEach(id=>$(id).textContent='—');$('invoices').innerHTML='';$('months').innerHTML='';$('certificates').innerHTML='';$('retentionReview').innerHTML='';$('invoiceCount').textContent='';$('reviewSummary').textContent='Conciliación no disponible';$('detail').close();}
- async function load(){
-  if(loading)return;loading=true;$('refresh').disabled=true;$('export').disabled=true;$('status').textContent='Cargando todas las facturas y certificados…';$('error').hidden=true;$('detail').close();
+ function reset(){
+  revision++; data=null; view=null; page=0;
+  $('results').hidden=true; $('error').hidden=true; $('status').textContent='';
+  $('export').disabled=true; $('refresh').disabled=!profile;
+  $('detail').close(); $('detailBody').replaceChildren(); $('reviewDetails').open=false;
+  for(const id of ['invoices','months','retentionReview','certificates','invoiceCount','reviewSummary','pageNumber']) $(id).replaceChildren();
+  for(const id of ['base','vat','gross','reviewAmount']) $(id).textContent='—';
+ }
+ function fail(e){
+  reset(); $('error').hidden=false;
+  $('error').textContent='No fue posible cargar la información completa. '+(e.message||e);
+ }
+ async function related(table,columns,key,ids,request){
+  const rows=[];
+  for(let i=0;i<ids.length && request===revision;i+=100){
+   const batch=ids.slice(i,i+100);
+   rows.push(...await D.readAll(()=>sb.from(table).select(columns).in(key,batch).order('id')));
+  }
+  return rows;
+ }
+ async function load(event){
+  event.preventDefault(); if(!profile)return;
+  reset();
+  const request=revision, year=$('year').value,client=$('client').value;
+  if(!/^[1-9]\d{3}$/.test(year)){$('status').textContent='Selecciona un año válido.';return;}
+  const criteria={year,client,search:$('search').value,review:$('onlyReview').checked};
+  const from=year+'-01-01',to=year+'-12-31';
+  const byClient=query=>client?query.eq('cliente_codigo',client):query;
+  $('refresh').disabled=true; $('status').textContent='Consultando…';
   try{
-   const [invoices,certificates,retentions,clients]=await Promise.all([
-    D.readAll(()=>sb.from('b2b_facturas_emitidas').select('*').order('id')),
-    D.readAll(()=>sb.from('b2b_certificados_cliente').select('*').order('id')),
-    D.readAll(()=>sb.from('b2b_retenciones_cliente').select('*').order('id')),
+   const [invoices,certificates,clients]=await Promise.all([
+    D.readAll(()=>byClient(sb.from('b2b_facturas_emitidas').select('*').gte('fecha',from).lte('fecha',to)).order('id')),
+    D.readAll(()=>byClient(sb.from('b2b_certificados_cliente').select('*').lte('desde',to).gte('hasta',from)).order('id')),
     D.readAll(()=>sb.from('origenes').select('codigo,nombre').eq('tipo','cliente_b2b').order('codigo'))
    ]);
-   data={invoices,certificates,retentions};names=new Map(clients.map(c=>[c.codigo,c.nombre]));
-   const previous=$('year').value,yr=new Date().toLocaleDateString('en-CA',{timeZone:'America/Bogota'}).slice(0,4);
-   const years=[...new Set([yr,...invoices.map(f=>f.fecha.slice(0,4)),...certificates.map(c=>c.hasta.slice(0,4))])].sort().reverse();
-   $('year').innerHTML=years.map(y=>'<option>'+y+'</option>').join('');$('year').value=years.includes(previous)?previous:yr;
-   const client=$('client').value;$('client').innerHTML='<option value="">Todos los clientes</option>'+clients.map(c=>'<option value="'+esc(c.codigo)+'">'+esc(c.nombre)+'</option>').join('');$('client').value=clients.some(c=>c.codigo===client)?client:'';
-   page=0;loading=false;render();if(view)$('status').textContent='Documentos actualizados. Los totales corresponden a las facturas del filtro.';
-  }catch(e){fail(e);}finally{loading=false;$('refresh').disabled=false;}
+   if(request!==revision)return;
+   const [certificateLines,invoiceLines]=await Promise.all([
+    related('b2b_retenciones_cliente','*','certificado_id',certificates.map(c=>c.id),request),
+    related('b2b_retenciones_cliente','*','factura_id',invoices.map(f=>f.id),request)
+   ]);
+   if(request!==revision)return;
+   // Un certificado puede cruzar el cambio de año. Conserva sus líneas completas y sus referencias.
+   const invoiceIds=new Set(invoices.map(f=>f.id)),certIds=new Set(certificates.map(c=>c.id));
+   const extraInvoices=[...new Set(certificateLines.map(r=>r.factura_id).filter(id=>id&&!invoiceIds.has(id)))];
+   const extraCerts=[...new Set(invoiceLines.map(r=>r.certificado_id).filter(id=>id&&!certIds.has(id)))];
+   const [linkedInvoices,linkedCerts]=await Promise.all([
+    related('b2b_facturas_emitidas','id,numero','id',extraInvoices,request),
+    related('b2b_certificados_cliente','id,tipo,fuente_correo_id','id',extraCerts,request)
+   ]);
+   if(request!==revision)return;
+   const next=D.select({invoices,certificates,retentions:certificateLines},criteria);
+   for(const f of linkedInvoices)next.invoiceNumbers.set(f.id,f.numero);
+   const certMap=new Map([...certificates,...linkedCerts].map(c=>[c.id,c]));
+   if(invoiceLines.some(r=>!certMap.has(r.certificado_id)))throw Error('Falta un certificado relacionado con las facturas.');
+   data={certificates:certMap,retentions:invoiceLines};view=next;
+   names=new Map(clients.map(c=>[c.codigo,c.nombre]));
+   $('client').innerHTML='<option value="">Todos los clientes</option>'+clients.map(c=>'<option value="'+esc(c.codigo)+'">'+esc(c.nombre)+'</option>').join('');
+   if(client&&!names.has(client))$('client').add(new Option(client,client));
+   $('client').value=client;
+   render(); $('results').hidden=false; $('status').textContent='Facturas y certificados consultados · '+year;
+  }catch(e){if(request===revision)fail(e);}
+  finally{if(request===revision)$('refresh').disabled=false;}
  }
  async function start(){
   try{
    const {data:{session},error}=await sb.auth.getSession();if(error)throw error;if(!session){location.href='app.html';return;}
    const p=await sb.from('perfiles').select('id,rol,activo,nombre').eq('id',session.user.id).single();if(p.error)throw p.error;profile=p.data?{...p.data,email:session.user.email}:null;
    if(!profile?.activo||!['gerencia','auditoria'].includes(profile.rol)){location.href='app.html';return;}
-   $('app').hidden=false;$('app').classList.add('show');await load();
+   $('year').value=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric'}).format(new Date());
+   $('app').hidden=false;$('app').classList.add('show');reset();
   }catch(e){$('app').hidden=false;fail(e);}
  }
- ['year','client','onlyReview'].forEach(id=>$(id).onchange=()=>{page=0;render();});$('search').oninput=()=>{page=0;render();};$('refresh').onclick=load;$('previous').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('invoices').onclick=e=>{const button=e.target.closest('[data-invoice]');if(button)detail(button.dataset.invoice);};$('closeDetail').onclick=()=>$('detail').close();
- $('export').onclick=async()=>{if(!view||loading)return;$('export').disabled=true;try{await window.KoraReportExport.exportData(D.report(view,names,$('year').value,$('client').value),{format:'xlsx',sb,profile});$('status').textContent='Excel generado con facturas y conciliación del certificado.';}catch(e){$('status').textContent='No fue posible descargar el Excel: '+e.message;}finally{$('export').disabled=loading||!view||(!view.invoices.length&&!view.certificates.length);}};
+ $('filters').addEventListener('input',reset);$('filters').addEventListener('change',reset);$('filters').onsubmit=load;
+ $('previous').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};$('invoices').onclick=e=>{const button=e.target.closest('[data-invoice]');if(button)detail(button.dataset.invoice);};$('closeDetail').onclick=()=>$('detail').close();
+ $('export').onclick=async()=>{
+  if(!view)return;
+  const current=view;$('export').disabled=true;
+  try{
+   await window.KoraReportExport.exportData(D.report(current,names,current.criteria.year,current.criteria.client),{format:'xlsx',sb,profile});
+   if(view===current)$('status').textContent='Excel generado con facturas y conciliación del certificado.';
+  }catch(e){if(view===current)$('status').textContent='No fue posible descargar el Excel: '+e.message;}
+  finally{if(view===current)$('export').disabled=!current.invoices.length&&!current.certificates.length;}
+ };
  start();
 })();

@@ -31,6 +31,7 @@
   }
   async function cargar() {
     $('actualizar').disabled=true;$('error').hidden=true;
+    $('resultados-saldos').hidden=true;
     vaciar('Cargando…');$('actualizado').textContent='Consultando ambas carteras…';
     try {
       const hoy=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -41,10 +42,11 @@
       if(modelo.aFavorProveedores>0)$('proveedoresNota').textContent=`Deuda neta por proveedor. Además hay ${money(modelo.aFavorProveedores)} a favor de Creditek, separados de lo que debemos a otros proveedores.`;
       $('actualizado').textContent='Actualizado: '+new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Bogota'}).format(new Date())+' · Hora de Colombia';
       render();
+      $('resultados-saldos').hidden=false;
     } catch(error) {
       vaciar('Información no disponible; no equivale a saldo cero.');
       $('actualizado').textContent='No se completó la actualización.';
-      $('error').textContent='No fue posible consultar ambas carteras completas. Pulsa Actualizar para reintentar. '+error.message;
+      $('error').textContent='No fue posible consultar ambas carteras completas. Pulsa Consultar saldos actuales para reintentar. '+error.message;
       $('error').hidden=false;
     } finally { $('actualizar').disabled=false; }
   }
@@ -60,6 +62,7 @@
     $('acceso').hidden=true;$('app').hidden=false;
     $('actualizar').addEventListener('click',cargar);
     ['buscarTiendas','buscarProveedores'].forEach(id=>$(id).addEventListener('input',render));
-    await cargar();
+    $('app').dataset.koraReportSource='saldos-b2b';
+    $('app').koraReportData=()=>{if(!modelo)throw Error('Consulta los saldos actuales antes de exportar.');return {};};
   } catch (_) { $('acceso').textContent='No se pudo validar el acceso. Actualiza la página para reintentar.'; }
 })();

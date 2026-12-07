@@ -9,7 +9,7 @@ test('el artefacto renueva versiones de los módulos corregidos sin cambiar ruta
   t.after(()=>rm(out,{recursive:true,force:true}));
   await buildPublic(path.resolve(import.meta.dirname,'../..'),out);
   const html=await readFile(path.join(out,'creditek/erp/inventario.html'),'utf8');
-  assert.match(html,/conteos-ui\.js\?v=1\.2\.6/);
+  assert.match(html,/conteos-ui\.js\?v=1\.2\.8/);
   const reportes=await readFile(path.join(out,'creditek/erp/reportes.html'),'utf8');
   assert.match(reportes,/tablero-utilidad\.js\?v=1\.0\.5/);
   const incidentes=await readFile(path.join(out,'creditek/erp/incidencias.html'),'utf8');
@@ -17,7 +17,7 @@ test('el artefacto renueva versiones de los módulos corregidos sin cambiar ruta
   assert.match(incidentes,/incidencias-app\.js\?v=1\.3\.5/);
   assert.match(incidentes,/kora-product\.css\?v=2\.0\.5/);
   const aliados=await readFile(path.join(out,'creditek/erp/aliados-gastos.html'),'utf8');
-  assert.match(aliados,/aliados-v1-1-app\.js\?v=1\.1\.45/);
+  assert.match(aliados,/aliados-v1-1-app\.js\?v=1\.1\.47/);
   const dashboard=await readFile(path.join(out,'creditek/erp/aliados-dashboard.html'),'utf8');
-  assert.match(dashboard,/aliados-v1-1-app\.js\?v=1\.1\.45/);
+  assert.match(dashboard,/aliados-v1-1-app\.js\?v=1\.1\.47/);
 });

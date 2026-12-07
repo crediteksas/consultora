@@ -25,7 +25,9 @@ try {
   const sites=origins.map(o=>({id:'site-'+o.codigo,origen_codigo:o.codigo,aliado_id:'client-'+o.codigo,direccion:'Dirección de prueba'}));
   const clients=origins.map(o=>({id:'client-'+o.codigo,nombre_comercial:o.nombre,revision:0,contacto:'Contacto prueba',payment_beneficiary_id:o.codigo==='aliado-0'?'h1':null}));
   window.creditekSidebar={perfil:{rol:'operaciones',activo:true,es_operador_aliados:true},sb:{
-   from(table){let range;return {select(){return this;},order(){return this;},eq(){return this;},gt(){return this;},range(a,b){range=[a,b];return this;},then(ok,bad){const rows=table==='origenes'?origins:table==='liquidation_beneficiaries'?beneficiaries:table==='beneficiary_bank_accounts'?accounts:table==='payment_orders'?payments:table==='aliados_sedes'?sites:table==='aliados'?clients:[];return Promise.resolve({data:range?rows.slice(range[0],range[1]+1):rows,error:null,count:rows.length}).then(ok,bad);}};},
+   from(table){let range;const filters=[];return {select(){return this;},order(){return this;},eq(k,v){filters.push(r=>r[k]===v);return this;},gt(){return this;},
+    is(k,v){filters.push(r=>(r[k]??null)===v);return this;},gte(k,v){filters.push(r=>r[k]>=v);return this;},lte(k,v){filters.push(r=>r[k]<=v);return this;},lt(k,v){filters.push(r=>r[k]<v);return this;},
+    or(){filters.push(r=>['pagado','conciliado'].includes(r.estado)||r.historico_inicial);return this;},in(){return this;},range(a,b){range=[a,b];return this;},then(ok,bad){const rows=table==='origenes'?origins:table==='liquidation_beneficiaries'?beneficiaries:table==='beneficiary_bank_accounts'?accounts:table==='payment_orders'?payments.filter(row=>filters.every(check=>check(row))):table==='aliados_sedes'?sites:table==='aliados'?clients:[];return Promise.resolve({data:range?rows.slice(range[0],range[1]+1):rows,error:null,count:rows.length}).then(ok,bad);}};},
    async rpc(name,params){window.calls.push({name,params});if(name==='tiene_capacidad_aliados')return {data:true,error:null};if(!['tesoreria_guardar_cliente_cuenta','tesoreria_guardar_ficha_cliente','tesoreria_vincular_local_cliente','tesoreria_guardar_cuenta_ejecutivo'].includes(name))throw Error('RPC financiera inesperada');if(name==='tesoreria_vincular_local_cliente' && !window.failSave)sites.find(s=>s.origen_codigo===params.p_origen_codigo).aliado_id=params.p_cliente_destino;if(name==='tesoreria_guardar_cliente_cuenta' && !window.failSave){const site=sites.find(s=>s.origen_codigo===params.p_origen_codigo);clients.find(c=>c.id===site.aliado_id).payment_beneficiary_id=beneficiaries.find(b=>b.identificacion===params.p_identificacion)?.id||null;}return {data:{ok:true},error:window.failSave?{message:'Error de prueba: cuenta no guardada'}:null};}
   }};
  });
@@ -147,17 +149,25 @@ try {
  await page.locator('#showHistory').click();
  assert.equal(await page.locator('#paymentHistoryResults .history-result').count(),0);
  await page.locator('#clearPaymentHistory').click();
+ await page.locator('#historyKind').selectOption('payments');
+ await page.locator('#historyFrom').fill('2026-09-01');
+ await page.locator('#historyTo').fill('2026-09-30');
  await page.locator('#consultPaymentHistory').click();
+ await page.locator('#paymentHistoryResults article').first().waitFor();
  assert.match(await page.locator('#paymentHistoryResults').textContent(),/A TECH MOVIL/);
  assert.match(await page.locator('#paymentHistoryResults').textContent(),/Titular de prueba/);
  await page.locator('#historyFrom').fill('2026-09-11');
  await page.locator('#consultPaymentHistory').click();
  assert.match(await page.locator('#historyStatus').textContent(),/No hay resultados/);
  await page.locator('#clearPaymentHistory').click();
+ await page.locator('#historyKind').selectOption('payments');
+ await page.locator('#historyFrom').fill('2026-09-01');
+ await page.locator('#historyTo').fill('2026-09-30');
  await page.locator('#consultPaymentHistory').click();
+ await page.locator('#paymentHistoryResults article').first().waitFor();
  assert.match(await page.locator('#historySummary').textContent(),/500\.000/);
  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#exportPaymentHistory').click()]);
- assert.equal(download.suggestedFilename(),'kora-historico-giros-inicio-a-hoy.csv');
+ assert.equal(download.suggestedFilename(),'kora-historico-giros-2026-09-01-a-2026-09-30.csv');
  assert.deepEqual(errors,[]);
  console.log('PASS: Tesorería real con fixtures; botón, búsqueda, paginación, editor, permisos de lectura, fallo/reintento, ceros, cuenta faltante, Escape y reflow 390/768/1280. Sin RPC de pagos.');
 } finally {await browser.close();}

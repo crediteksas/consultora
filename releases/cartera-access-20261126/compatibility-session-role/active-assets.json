@@ -16,16 +16,16 @@
     "sha256": "de2017c19ed5256af071176aae54109906b7c528d4cbd4311caa83accfb38c1c"
   },
   "creditek/erp/creditos-cartera.html": {
-    "source": "releases/cartera-seguimiento-20261204/candidate/creditos-cartera.html",
-    "sha256": "bf4eb728dc4f27def5d045ff48615640862e99241c5716d89e5a0c92cbacf13c"
+    "source": "releases/informes-consulta-20261207/candidate/creditos-cartera.html",
+    "sha256": "c893159852c2aa48d4e61cb373d7f1f545cbb81a8e012140288e63af75978e47"
   },
   "creditek/erp/cartera-presentacion.css": {
     "source": "releases/cartera-access-20261126/candidate/cartera-presentacion.css",
     "sha256": "35cd1c9bdf794c171d4a685177ba44def248d1b54c0020891c23652e8d5591e6"
   },
   "creditek/erp/cobra-evolution-ui.js": {
-    "source": "releases/cartera-seguimiento-20261204/candidate/cobra-evolution-ui.js",
-    "sha256": "7b924c00ac167236a4a8bf7e835b4f7205f69f79ecee8ead87d50ee0dbe26722"
+    "source": "releases/informes-consulta-20261207/candidate/cobra-evolution-ui.js",
+    "sha256": "dccb5735ad8fb097121be806f903f664343ae635289ea1662acfcc808e60db36"
   },
   "creditek/erp/cobra-krediya-domain.js": {
     "source": "releases/cartera-seguimiento-20261204/candidate/cobra-krediya-domain.js",

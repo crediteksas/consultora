@@ -5,8 +5,17 @@
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const cop=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(Number(n));
   let sb=null,profile=null,busy=false,initialized=false;
+  let historial = ['historial','pagos-realizados'].includes(new URLSearchParams(location.search).get('vista'));
+  let pendiente = historial;
+  document.addEventListener('kora-tesoreria-vista',event=>{
+    historial = event.detail === 'history';
+    if (historial) pendiente = true;
+    if (pendiente && event.detail === 'operational' && initialized && ['gerencia','auditoria'].includes(profile?.rol)) {
+      pendiente = false; load();
+    }
+  });
   async function load(){
-    if(!sb||!$('supplierBankApprovals'))return;
+    if(historial||!sb||!$('supplierBankApprovals'))return;
     const {data:rows,error}=await sb.from('banco_creditek_pagos_proveedor')
       .select('id,proveedor_id,monto,concepto,solicitado_at').eq('estado','pendiente').order('solicitado_at',{ascending:true}).limit(100);
     if(error){$('supplierBankApprovals').textContent='No se pudieron consultar las solicitudes de Banco: '+error.message;return;}

@@ -75,53 +75,71 @@
   function llenarSelect(id, opciones) {
     const select = document.getElementById(id);
     const actual = select.value;
+    const actualNombre = select.selectedOptions[0]?.textContent;
     const etiqueta = select.options[0].textContent;
+    const unicas = new Map(opciones.filter(o => o.valor).map(o => [o.valor, o]));
+    if (actual && !unicas.has(actual)) unicas.set(actual, { valor: actual, nombre: actualNombre });
     select.innerHTML = `<option value="">${etiqueta}</option>` +
-      [...new Map(opciones.filter(o => o.valor).map(o => [o.valor, o])).values()]
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+      [...unicas.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
         .map(o => `<option value="${escapeHtml(o.valor)}">${escapeHtml(o.nombre)}</option>`).join('');
-    if ([...select.options].some(o => o.value === actual)) select.value = actual;
-  }
-
-  function llenarSelectTiendas(tiendas) {
-    const select = document.getElementById('filtro-tienda');
-    const actual = select.value;
-    const etiqueta = select.options[0].textContent;
-    select.innerHTML = `<option value="">${etiqueta}</option>` +
-      (tiendas || []).map(tienda => `<option value="${escapeHtml(tienda.codigo)}">${escapeHtml(tienda.nombre)}</option>`).join('');
-    if ([...select.options].some(option => option.value === actual)) select.value = actual;
+    select.value = actual;
   }
 
   function escapeHtml(valor) {
     return String(valor ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   }
 
+  const resultados = document.getElementById('resultados-utilidad');
+  let consulta = 0;
+  function invalidar() {
+    consulta++;
+    resultados.hidden = true;
+    document.getElementById('btn-aplicar').disabled = false;
+    document.getElementById('btn-refresh').hidden = true;
+    document.getElementById('ultima-actualizacion').textContent = '';
+  }
   async function cargar() {
+    invalidar();
+    const actual = consulta;
     const desde = document.getElementById('fecha-desde').value;
     const hasta = document.getElementById('fecha-hasta').value;
-    const rangoCmp = D.rangoComparacion(document.getElementById('comparativo').value, desde, hasta);
-    const consultaDesde = rangoCmp && rangoCmp.desde < desde ? rangoCmp.desde : desde;
-    const consultaHasta = rangoCmp && rangoCmp.hasta > hasta ? rangoCmp.hasta : hasta;
-    const [data, { data: tiendas, error: tiendasError }, gastosGenerales] = await Promise.all([
-      U.rpcRows(SB, { start: consultaDesde }, consultaHasta),
-      SB.from('origenes').select('codigo, nombre, tipo, activo').order('nombre'),
-      U.authorizedExpenses(SB, 'b2b', consultaDesde, consultaHasta),
-    ]);
-    if (tiendasError) throw tiendasError;
-    estado.gastosGenerales = gastosGenerales;
-    const nombresTiendas = new Map((tiendas || []).map(t => [t.codigo, t.nombre]));
-    estado.filas = (data || []).map(fila => ({
-      ...fila,
-      tienda_nombre: nombresTiendas.get(fila.tienda_codigo)?.trim() || 'Tienda sin nombre registrado',
-      referencia_nombre: fila.producto_nombre?.trim() || 'Referencia sin nombre registrado',
-      cantidad: Number(fila.cantidad), facturado: Number(fila.facturado),
-      costo: Number(fila.costo), utilidad: Number(fila.facturado) - Number(fila.costo),
-    }));
-    const destinos = new Set(estado.filas.map(f => f.tienda_codigo));
-    llenarSelectTiendas((tiendas || []).filter(t => destinos.has(t.codigo) || (t.tipo === 'propia' && t.activo)));
-    llenarSelect('filtro-referencia', estado.filas.map(f => ({ valor: f.referencia, nombre: f.referencia_nombre })));
-    aplicar();
-    document.getElementById('ultima-actualizacion').textContent = `Actualizado ${new Date().toLocaleTimeString('es-CO', { hour:'2-digit', minute:'2-digit' })}`;
+    if (!desde || !hasta || desde > hasta) throw Error('Selecciona un rango de fechas válido.');
+    document.getElementById('btn-aplicar').disabled = true;
+    document.getElementById('ultima-actualizacion').textContent = 'Consultando…';
+    try {
+      const rangoCmp = D.rangoComparacion(document.getElementById('comparativo').value, desde, hasta);
+      const consultaDesde = rangoCmp && rangoCmp.desde < desde ? rangoCmp.desde : desde;
+      const consultaHasta = rangoCmp && rangoCmp.hasta > hasta ? rangoCmp.hasta : hasta;
+      const [data, { data: tiendas, error: tiendasError }, gastosGenerales] = await Promise.all([
+        U.rpcRows(SB, { start: consultaDesde }, consultaHasta),
+        SB.from('origenes').select('codigo, nombre, tipo, activo').order('nombre'),
+        U.authorizedExpenses(SB, 'b2b', consultaDesde, consultaHasta),
+      ]);
+      if (actual !== consulta) return;
+      if (tiendasError) throw tiendasError;
+      estado.gastosGenerales = gastosGenerales;
+      const nombresTiendas = new Map((tiendas || []).map(t => [t.codigo, t.nombre]));
+      estado.filas = (data || []).map(fila => ({
+        ...fila,
+        tienda_nombre: nombresTiendas.get(fila.tienda_codigo)?.trim() || 'Tienda sin nombre registrado',
+        referencia_nombre: fila.producto_nombre?.trim() || 'Referencia sin nombre registrado',
+        cantidad: Number(fila.cantidad), facturado: Number(fila.facturado),
+        costo: Number(fila.costo), utilidad: Number(fila.facturado) - Number(fila.costo),
+      }));
+      const destinos = new Set(estado.filas.map(f => f.tienda_codigo));
+      llenarSelect('filtro-tienda', (tiendas || []).filter(t => destinos.has(t.codigo) || (t.tipo === 'propia' && t.activo)).map(t => ({ valor: t.codigo, nombre: t.nombre })));
+      llenarSelect('filtro-referencia', estado.filas.map(f => ({ valor: f.referencia, nombre: f.referencia_nombre })));
+      resultados.hidden = false;
+      aplicar();
+      document.getElementById('btn-refresh').hidden = false;
+      document.getElementById('ultima-actualizacion').textContent = `Actualizado ${new Date().toLocaleTimeString('es-CO', { hour:'2-digit', minute:'2-digit' })}`;
+    } catch(error) {
+      if (actual !== consulta) return;
+      invalidar();
+      throw error;
+    } finally {
+      if (actual === consulta) document.getElementById('btn-aplicar').disabled = false;
+    }
   }
 
   function aplicar() {
@@ -339,6 +357,7 @@
   }
 
   function exportar() {
+    if (resultados.hidden) return;
     const base = filtros();
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(hojaResumen(base)), 'Resumen');
@@ -381,14 +400,16 @@
     document.querySelectorAll('[data-rapido]').forEach(btn => btn.addEventListener('click', () => {
       document.querySelectorAll('[data-rapido]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      if (btn.dataset.rapido !== 'personalizado') rangoRapido(btn.dataset.rapido);
+      if (btn.dataset.rapido !== 'personalizado') { rangoRapido(btn.dataset.rapido); invalidar(); }
     }));
+    ['fecha-desde','fecha-hasta'].forEach(id=>document.getElementById(id).addEventListener('input', invalidar));
     ['fecha-desde','fecha-hasta'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+      invalidar();
       document.querySelectorAll('[data-rapido]').forEach(b => b.classList.toggle('active', b.dataset.rapido === 'personalizado'));
     }));
     document.getElementById('btn-aplicar').addEventListener('click', () => cargar().catch(e => toast(e.message, true)));
     document.getElementById('btn-refresh').addEventListener('click', () => cargar().catch(e => toast(e.message, true)));
-    ['filtro-tienda','filtro-referencia'].forEach(id => document.getElementById(id).addEventListener('change', aplicar));
+    ['comparativo','filtro-tienda','filtro-referencia'].forEach(id => document.getElementById(id).addEventListener('change', invalidar));
     document.querySelectorAll('[data-granularidad]').forEach(btn => btn.addEventListener('click', () => {
       if (btn.disabled) return;
       estado.granularidad = btn.dataset.granularidad;
@@ -414,7 +435,10 @@
       if (!await verificarAuth()) return;
       rangoRapido('mes');
       enlazar();
-      await cargar();
+      const app = document.getElementById('app');
+      app.dataset.koraReportSource='utilidad-b2b';
+      app.koraReportData=()=>{if(resultados.hidden)throw Error('Consulta el período antes de exportar.');return {};};
+      if (location.hash === '#dashboard') await cargar();
     } catch (error) {
       const mensaje = error?.message || 'Error desconocido';
       const panel = document.getElementById('error-utilidad');

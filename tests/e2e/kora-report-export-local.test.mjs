@@ -25,15 +25,15 @@ test('informes Aliados: sin tienda del shell, dos variantes y mismos totales aut
       const data={liquidation_operations:operations,aliados_gastos_operativos:expenses,origenes:[{codigo:'CK-09',nombre:'Kredisinu'}]};
       window.creditekSidebar={perfil:{rol:'gerencia',activo:true,nombre:'Óscar'},sb:{from(table){const query=new Proxy({}, {get(_,key){if(key==='then')return ok=>Promise.resolve({data:data[table]||[]}).then(ok);return ()=>query;}});return query;},async rpc(name,params){window.lastReportAudit={name,params};return {data:name==='es_controlador_financiero'?true:name==='addi_liquidaciones_listar'?[]:null};}}};
     });
-    await page.goto('https://kora.test/creditek/erp/aliados-dashboard.html');
+    await page.goto('https://kora.test/creditek/erp/aliados-dashboard.html');await page.locator('#consultAliados').click();
     await page.getByRole('heading',{name:'Cómo se obtiene la utilidad'}).waitFor();
     assert.doesNotMatch(await page.locator('#content').innerText(),/<span\s+data-kora-report-value/,'La conciliación se inserta como HTML, no como texto literal.');
     assert.ok(await page.locator('#content [data-kora-report-kind=\"summary\"] span[data-kora-report-value]').count()>0,'Fuente exacta oculta junto al valor visible.');
     await page.locator('#dashboardFrom-display').fill('01/09/2026');
     await page.locator('#dashboardTo-display').fill('30/09/2026');
     await page.locator('#dashboardTo-display').press('Enter');
-    await page.locator('#dashboardPlatform').selectOption('krediya');
-    assert.equal(await page.getByText('Utilidad de liquidaciones: antes de gastos operativos del período.',{exact:false}).isVisible(),true);
+    await page.locator('#dashboardPlatform').selectOption('krediya');await page.locator('#consultAliados').click();await page.getByRole('heading',{name:'Cómo se obtiene la utilidad'}).waitFor();
+    assert.equal(await page.getByText('Utilidad de liquidaciones: antes de gastos operativos.',{exact:false}).isVisible(),true);
     const internalExpenseNote=page.locator('p[data-kora-report-note]').filter({hasText:'de gastos generales de Aliados no se distribuyen'});
     assert.equal(await internalExpenseNote.isVisible(),true);
     assert.match(await internalExpenseNote.textContent(),/2\.800\.000/);
@@ -48,7 +48,7 @@ test('informes Aliados: sin tienda del shell, dos variantes y mismos totales aut
     });
     assert.doesNotMatch(JSON.stringify(reports),/Kredisinu|CK-09/);
     assert.equal(reports.summary.scope.restricted,false);
-    assert.deepEqual(reports.summary.tables.map(table=>table.heading),['Resumen por plataforma','Cómo se obtiene la utilidad','Totales · Gastos históricos ya pagados','Totales · Operaciones del periodo']);
+    assert.deepEqual(reports.summary.tables.map(table=>table.heading),['Resumen por plataforma','Cómo se obtiene la utilidad']);
     assert.doesNotMatch(JSON.stringify(reports.summary.tables),/Establecimiento de prueba|Viáticos y eventos/);
     assert.deepEqual(reports.summary.metrics,reports.detailed.metrics);
     for(const report of [reports.summary,reports.detailed]){
@@ -56,20 +56,25 @@ test('informes Aliados: sin tienda del shell, dos variantes y mismos totales aut
     }
     assert.equal(reports.summary.metrics.find(([label])=>label==='Gastos aplicados a esta vista')[1],'$ 1.800.000');
     assert.equal(reports.summary.metrics.find(([label])=>label==='Créditos del periodo')[1],'82');
-    const internalNotes=/Utilidad de liquidaciones: antes de gastos operativos|de gastos generales de Aliados no se distribuyen|Consulta «Propios y aliados»/;
-    for(const report of [reports.summary,reports.detailed])assert.doesNotMatch(JSON.stringify(report),internalNotes);
+    // Caracterización de la salida anterior (7bf2306b) con esta misma consulta ficticia.
+    const expenseNotes=[
+      'Utilidad de liquidaciones: antes de gastos operativos. La utilidad neta los descuenta por plataforma. Los gastos generales se descuentan en el consolidado.',
+      '$ 2.800.000 de gastos generales de Aliados no se distribuyen por estos filtros. Consulta «Propios y aliados» y todos los filtros para ver la utilidad final del negocio.',
+      'El resultado por establecimiento es anterior a gastos operativos; consulta la utilidad después de gastos en el resumen por plataforma. La provisión mostrada ya está descontada de la utilidad. Es una reserva calculada; no acredita que el dinero esté separado en una cuenta bancaria.'
+    ];
+    for(const report of [reports.summary,reports.detailed])assert.deepEqual(report.notes,expenseNotes);
     assert.ok(reports.detailed.tables.some(table=>table.heading==='Gastos históricos ya pagados'&&table.rows.length===4));
     assert.ok(reports.detailed.tables.some(table=>table.heading==='Operaciones del periodo'));
     const operationsTotal=reports.detailed.tables.find(table=>table.heading==='Operaciones del periodo').totalRows[0];
     assert.equal(operationsTotal[8],'$ 9.450.360,09');
     assert.equal(operationsTotal[7],'$ 3.675.140,06');
     assert.ok(!reports.detailed.tables.some(table=>/Histórico inicial/.test(table.heading)),'no exportar el detalle cerrado');
-    assert.equal(await page.locator('[data-kora-report-summary]').isChecked(),false);
+    assert.equal(await page.locator('input[data-kora-report-summary]').isChecked(),false);
     await page.getByRole('button',{name:'Generar informe',exact:true}).click();
     const [completePopup]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Generar PDF',exact:true}).click()]);
     await completePopup.getByRole('heading',{name:'Operaciones del periodo'}).waitFor();
     assert.match(await completePopup.locator('body').textContent(),/Viáticos y eventos/);
-    assert.doesNotMatch(await completePopup.locator('body').textContent(),internalNotes);
+    assert.deepEqual(await completePopup.locator('aside.notes p').allTextContents(),expenseNotes);
     assert.equal(await page.evaluate(()=>window.lastReportAudit.params.p_filtros['Formato del informe']),'Detallado · datos y movimientos');
     await completePopup.close();
     await page.getByRole('button',{name:'Generar informe',exact:true}).click();
@@ -80,7 +85,7 @@ test('informes Aliados: sin tienda del shell, dos variantes y mismos totales aut
     assert.doesNotMatch(await popup.locator('body').textContent(),/Kredisinu|Establecimiento de prueba|Viáticos y eventos/);
     assert.equal(await popup.locator('tbody tr').filter({hasText:'Establecimiento de prueba'}).count(),0);
     assert.match(await popup.locator('body').textContent(),/7\.650\.360/);
-    assert.doesNotMatch(await popup.locator('body').textContent(),internalNotes);
+    assert.deepEqual(await popup.locator('aside.notes p').allTextContents(),expenseNotes);
     assert.equal(await page.evaluate(()=>window.lastReportAudit.params.p_filtros['Formato del informe']),'Resumido · solo totales');
     assert.equal(await popup.evaluate(()=>window.opener),null);
     if(process.env.KORA_REPORT_QA_DIR){
@@ -103,11 +108,12 @@ test('informes Aliados: sin tienda del shell, dos variantes y mismos totales aut
         const stream=await download.createReadStream(),chunks=[];
         for await(const chunk of stream)chunks.push(chunk);
         const workbook=XLSX.read(Buffer.concat(chunks),{type:'buffer',cellFormula:true});
-        assert.doesNotMatch(JSON.stringify(workbook),internalNotes,`${mode}: no compartir notas internas en Excel`);
-        if(mode==='summary'){
-          assert.equal(workbook.SheetNames.length,5);
-          assert.doesNotMatch(JSON.stringify(workbook),/Establecimiento de prueba|Viáticos y eventos/);
-        }else assert.ok(workbook.SheetNames.some(name=>name.includes('Operaciones')));
+        const summarySheets=['Resumen','01 Resumen por plataforma','02 Cómo se obtiene la utilidad'];
+        const detailedSheets=[...summarySheets,'03 Gastos históricos ya pagados','04 Operaciones del periodo'];
+        assert.deepEqual(workbook.SheetNames,mode==='summary'?summarySheets:detailedSheets);
+        const summaryCells=XLSX.utils.sheet_to_json(workbook.Sheets.Resumen,{header:1}).flat();
+        for(const note of expenseNotes)assert.ok(summaryCells.includes(note),mode+': nota conservada en Excel');
+        if(mode==='summary')assert.doesNotMatch(JSON.stringify(workbook),/Establecimiento de prueba|Viáticos y eventos/);
         const reconciliationSheet=workbook.Sheets[workbook.SheetNames.find(name=>name.includes('Cómo se obtiene'))];
         const rows=XLSX.utils.sheet_to_json(reconciliationSheet,{header:1});
         assert.equal(rows.find(row=>row[0]==='Utilidad antes de gastos generales')[1],7650360.09);

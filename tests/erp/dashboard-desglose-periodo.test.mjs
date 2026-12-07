@@ -117,7 +117,7 @@ test('Reportes usa exactamente el mismo resumen del dashboard y solo los bonos d
 test('carga paginada no trunca registros ni convierte fallos en cero',async()=>{
  let calls=0;const ctx={sb:{}};
  ctx.sb.from=()=>({select(){return this},order(){return this},range:async()=>{calls++;return {data:Array(calls===1?1000:7).fill({id:'x'})};}});
- vm.runInNewContext(app.slice(app.indexOf('  async function safe('),app.indexOf('  async function load()')),ctx);
+ vm.runInNewContext(app.slice(app.indexOf('  async function safe('),app.indexOf('  async function load(')),ctx);
  assert.equal((await ctx.allRows('x','*')).length,1007);
  await assert.rejects(()=>ctx.safe(Promise.resolve({error:new Error('load failed')})),/load failed/);
  ctx.sb.from=()=>({select(){return this},order(){return this},range:async()=>({error:new Error('second page failed')})});

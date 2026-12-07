@@ -114,6 +114,7 @@
             <button class="secondary" type="submit">Solicitar salida de no conformes</button>
             <p id="conteos-nc-mensaje" role="alert" tabindex="-1" style="white-space:pre-wrap" hidden></p>
           </form><details><summary>Historial de productos no conformes y gasto anual</summary><div id="conteos-no-conformes" style="margin:12px 0"></div>
+          <label>Año del gasto <input id="conteos-nc-anio" type="number" min="2000" max="9999"></label> <button type="button" id="conteos-nc-consultar" class="secondary">Consultar</button>
           <div id="conteos-nc-resumen" style="margin:12px 0"></div></details>
         </details>
         <section id="conteos-utilidad-general" hidden tabindex="-1"></section>
@@ -123,8 +124,9 @@
           <p>Último inventario cerrado de cada tienda en el mes seleccionado. Ventas, costos, gastos y utilidad corresponden al período entre inventarios, con sus fechas desde y hasta. La deuda y los saldos a favor con Creditek B2B se muestran al corte, separados de la utilidad. Descargar no aplica ajustes ni confirma resultados.</p>
           <div class="inventario-form conteos-reporte-controles"><label>Mes de inventarios<input id="conteos-mes" type="month"></label>
             <label class="conteos-resumido"><input id="conteos-mes-resumido" type="checkbox" checked aria-describedby="conteos-mes-ayuda"><span>Resumido: cifras por tienda y total general</span></label>
+            <button id="conteos-consultar-mes" type="button" class="secondary">Consultar</button>
             <div class="conteos-descarga">
-              <button id="conteos-informe-mes" type="button" class="btn-export" aria-expanded="false" aria-controls="conteos-formatos">Descargar informe del mes ▾</button>
+              <button id="conteos-informe-mes" type="button" disabled data-disabled="true" class="btn-export" aria-expanded="false" aria-controls="conteos-formatos">Descargar informe del mes ▾</button>
               <div id="conteos-formatos" class="conteos-formatos" hidden>
                 <strong>Elige el formato</strong>
                 <button id="conteos-mes-excel" type="button">Descargar Excel</button>
@@ -132,14 +134,24 @@
               </div>
             </div>
           </div>
+          <p id="conteos-resultado-mes" role="status"></p>
           <p id="conteos-mes-ayuda" class="conteos-ayuda">Sin marcar: incluye también el detalle del inventario. Ambos formatos incluyen logo y trazabilidad.</p>
         </section>
         <details><summary>Historial por fecha del corte</summary><div class="inventario-form" style="margin-top:12px">
           <div class="conteos-rango-fechas"><label>Desde<input id="conteos-desde" type="date"></label><label>Hasta<input id="conteos-hasta" type="date"></label></div>
           <label>Responsable (creó, contó o autorizó)<input id="conteos-responsable" placeholder="Nombre"></label>
-          <div class="form-actions"><button id="conteos-buscar" class="secondary">Consultar</button><button id="conteos-informe" class="secondary">Descargar informe completo</button><button id="conteos-ultimos" class="secondary" style="display:none">Descargar último corte de todas las tiendas</button></div>
+          <div class="form-actions"><button id="conteos-buscar" class="secondary">Consultar</button><button id="conteos-informe" class="secondary" disabled data-disabled="true">Descargar informe completo</button><button id="conteos-ultimos" class="secondary" style="display:none">Consultar último corte de todas las tiendas</button></div>
         </div><div id="conteos-historial" style="margin:14px 0"></div></details>
       </div></div>`);
+    let cortesConsultados=null, mensualConsultado=null;
+    let versionHistorial=0, versionMensual=0, versionUltimos=0, versionGastoAnual=0;
+    function habilitar(id,valor){
+      el(id).disabled=!valor;
+      el(id).dataset.disabled=String(!valor);
+    }
+    function limpiarHistorial(){
+      versionHistorial++;cortesConsultados=null;el('historial').replaceChildren();habilitar('informe',false);
+    }
     el('desde').value=`${local(new Date()).slice(0,4)}-01-01`;
     el('hasta').value=local(new Date()).slice(0,10);
     el('mes').value=local(new Date()).slice(0,7);
@@ -184,11 +196,7 @@
         el('evidencia-mensaje').hidden=true;el('evidencia-form').hidden=false;
         el('evidencia-form').scrollIntoView({block:'nearest'});
       });
-      const year=local(new Date()).slice(0,4);
-      const yearly=await rpcNoConformes('resumen',{anio:year,tienda:tienda||null});
-      const totals=yearly.filas||[];
-      el('nc-resumen').innerHTML=`<strong>Gasto de inventario no monetario ${esc(year)}</strong>: `+
-        (totals.length?totals.map(r=>`${esc(config.tiendas.find(t=>t.codigo===r.tienda_codigo)?.nombre||'Tienda sin nombre')} (${esc(r.tienda_codigo)}) · ${esc(r.categoria_gasto)}: ${esc(money(r.gasto_no_monetario))} (${esc(r.unidades)} unidades)`).join(' · '):'Sin bajas autorizadas.');
+      limpiarGastoAnual();
       el('no-conformes').innerHTML=items.length?items.map(n=>`<div class="hist-item">
         <span>${esc(n.producto_nombre)} · ${esc(n.codigo)} ${esc(n.imei)} · ${esc(n.cantidad)} unidad(es)<br>
         ${esc(n.estado==='solicitado'?(n.corte_id?'Pendiente: Mayte u Óscar autorizan al aplicar el corte':'Pendiente de Mayte / Óscar'):n.estado==='separado_pendiente_destino'?'Fuera del inventario vendible · destino pendiente':'Rechazado')}
@@ -215,6 +223,24 @@
         if(motivo===null)return;
         await rpcNoConformes('rechazar',{id:b.dataset.ncRechazar,motivo});await cargarNoConformes();
       }));
+    }
+    function limpiarGastoAnual(){
+      versionGastoAnual++;
+      el('nc-resumen').replaceChildren();
+    }
+    function exportarReporte(informe, opciones) {
+      if(!global.KoraReportExport?.exportData)throw new Error('El generador de informes aún no está listo. Actualiza KORA y vuelve a intentarlo.');
+      return global.KoraReportExport.exportData(informe, opciones);
+    }
+    async function consultarGastoAnual(){
+      const version=++versionGastoAnual;
+      const year=el('nc-anio').value, tienda=el('tienda').value;
+      if(!/^\d{4}$/.test(year)||Number(year)<2000)throw new Error('Selecciona un año válido.');
+      const yearly=await rpcNoConformes('resumen',{anio:year,tienda:tienda||null});
+      if(version!==versionGastoAnual || year!==el('nc-anio').value || tienda!==el('tienda').value)return;
+      const totals=yearly.filas||[];
+      el('nc-resumen').innerHTML=`<strong>Gasto de inventario no monetario ${esc(year)}</strong>: `+
+        (totals.length?totals.map(r=>`${esc(config.tiendas.find(t=>t.codigo===r.tienda_codigo)?.nombre||'Tienda sin nombre')} (${esc(r.tienda_codigo)}) · ${esc(r.categoria_gasto)}: ${esc(money(r.gasto_no_monetario))} (${esc(r.unidades)} unidades)`).join(' · '):'Sin bajas autorizadas.');
     }
     async function run(task, feedbackId) {
       if(busy) return;
@@ -412,7 +438,7 @@
       const activos=(await rpc('en_proceso',{tienda:el('tienda').value})).cortes;
       if(activos.length) {
         detalle=await rpc('ver',{id:activos[0].id});
-        await renderDetalle();await historial();
+        await renderDetalle();await refrescarCortesPendientes();
         el('detalle').scrollIntoView({block:'start'});
         if(detalle.corte.estado==='abierto')descargar(ciego);
         return `${activos.length>1?'Hay '+activos.length+' inventarios anteriores en proceso. ':''}Se abrió el inventario pendiente del ${fechaCorte(detalle.corte)}. No se creó otro corte ni se anuló ninguno. ${detalle.corte.estado==='abierto'?'Completa y carga su conteo.':'Revisa el conteo cargado antes de autorizar su ajuste o cierre.'}`;
@@ -420,7 +446,7 @@
       if(!config.autoriza)throw new Error('Solo Mayte u Óscar pueden inicializar inventarios. Solicita la apertura del corte; podrás cargar y editar su conteo.');
       const tienda=config.tiendas.find(t=>t.codigo===el('tienda').value);
       if(!global.confirm(`¿Usted quiere inicializar inventario?\n\nTienda: ${tienda?.nombre||el('tienda').value}.\nSe creará un nuevo corte con las existencias de este momento. Después deberá cargar el conteo y autorizar el ajuste o cierre antes de iniciar otro inventario.\nEsta acción no modifica existencias ni saldos.\n\nAceptar: inicializar inventario. Cancelar: no crear ningún corte.`))return false;
-      detalle=await rpc('crear',{tienda:el('tienda').value});await renderDetalle();descargar(ciego);await historial();
+      detalle=await rpc('crear',{tienda:el('tienda').value});await renderDetalle();descargar(ciego);await refrescarCortesPendientes();
     }
     async function guardarFoto(tienda,foto) {
       if(!foto||!['image/jpeg','image/png','image/webp'].includes(foto.type)||foto.size>10*1024*1024)
@@ -459,11 +485,21 @@
       } while(page.length===200);
       return all;
     }
-    async function historial() {
-      const cortes=await obtenerHistorial();
+    async function refrescarCortesPendientes() {
+      limpiarHistorial();
+      const tienda=el('tienda').value;
+      const cortes=tienda?(await rpc('en_proceso',{tienda})).cortes:[];
       cortesPendientes=cortes.filter(c=>c.tienda_codigo===el('tienda').value&&c.estado==='pendiente');
       el('nc-corte').innerHTML='<option value="">Antes de iniciar el corte</option>'+cortesPendientes.map(c=>`<option value="${esc(c.id)}">${esc(fechaCorte(c))} · ${esc(estadoCorte(c))}</option>`).join('');
       if(cortesPendientes.length)el('nc-corte').value=cortesPendientes[0].id;
+    }
+    async function historial() {
+      limpiarHistorial();
+      if(!el('desde').value || !el('hasta').value || el('desde').value>el('hasta').value)throw new Error('Selecciona un rango de fechas válido.');
+      const version=versionHistorial;
+      const cortes=await obtenerHistorial();
+      if(version!==versionHistorial)return;
+      cortesConsultados=cortes;habilitar('informe',cortes.length>0);
       cortes.sort((a,b)=>Number(b.estado==='pendiente')-Number(a.estado==='pendiente') || new Date(b.corte_at)-new Date(a.corte_at));
       el('historial').innerHTML=cortes.length?cortes.map(c=>`<div class="hist-item"><span>${esc(c.tienda_nombre)} · ${esc(fechaCorte(c))}<br>${esc(estadoCorte(c))} · ${esc(c.contado_nombre||c.creado_nombre)}</span><button class="btn-export" data-conteo-id="${esc(c.id)}">Ver</button></div>`).join(''):'No hay cortes con estos filtros. Incluye hoy en «Hasta» y deja Responsable vacío si el corte lo creó otra persona.';
       el('historial').querySelectorAll('[data-conteo-id]').forEach(b=>b.onclick=()=>run(async()=>{detalle=await rpc('ver',{id:b.dataset.conteoId});await renderDetalle();}));
@@ -597,7 +633,7 @@
         if(!filas.length)throw new Error('No hay cambios para guardar.');
         detalle=await rpcCorrecciones('guardar',{id:corte.id,conteo_version:corte.conteo_version||0,motivo,filas});
         document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
-        await renderDetalle();await historial();
+        await renderDetalle();await refrescarCortesPendientes();
       },'edicion-mensaje');};
       if(el('diferencias-excel'))el('diferencias-excel').onclick=()=>run(descargarDiferencias);
       el('redescargar').onclick=()=>descargar();
@@ -625,7 +661,7 @@
       const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),b=>b.toString(16).padStart(2,'0')).join('');
       detalle=await rpc('subir',{id:parsed.corte,base_conteo:'corte_fijo',contado_at,filas:parsed.filas,archivo:file.name,sha256});
       document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
-      await renderDetalle();await historial();
+      await renderDetalle();await refrescarCortesPendientes();
     }
     async function decidir(accion) {
       if(editando)throw new Error('Guarda o cancela las correcciones antes de aplicar el ajuste.');
@@ -652,7 +688,7 @@
       const datos={id:detalle.corte.id,base_conteo:'corte_fijo',conteo_version:detalle.corte.conteo_version||0,motivo,soporte,clasificacion,costos,decisiones};
       detalle=accion==='rechazar'?await rpc(accion,datos):await rpcDocumento(accion,datos);
       document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
-      await renderDetalle();await historial();if(accion==='aplicar'){await cargarNoConformes();await refrescar();}
+      await renderDetalle();await refrescarCortesPendientes();if(accion==='aplicar'){await cargarNoConformes();await refrescar();}
     }
     function capturarRevision() {
       el('lineas')?.querySelectorAll('[data-decision-codigo]').forEach(i=>decisionesConteo.set(`${i.dataset.decisionCodigo}\u0000${i.dataset.decisionImei}`,
@@ -661,9 +697,11 @@
         {codigo:i.dataset.costoCodigo,imei:i.dataset.costoImei,valor:i.value}));
     }
     async function informe() {
-      const cortes=await obtenerHistorial(), rows=[], pendientes=[];
+      const cortes=cortesConsultados, version=versionHistorial, rows=[], pendientes=[];
+      if(!cortes)throw new Error('Consulta primero el historial del período.');
       for(const c of cortes) {
         const data=await rpc('ver',{id:c.id});
+        if(version!==versionHistorial)return;
         pendientes.push(...pendientesFuente(c));
         for(const l of data.lineas.length?data.lineas:[{}])rows.push({
           Tienda:c.tienda_nombre,Corte:fechaCorte(c),Estado:estadoCorte(c),
@@ -696,11 +734,10 @@
         } while(filas.length===1000);
         return Math.round(saldo*100)/100;
     }
-    async function informeUltimos({vista=false}={}) {
+    async function informeUltimos(hasta) {
       if(!config.central)throw new Error('Solo Gestión o Gerencia pueden descargar el último corte de todas las tiendas.');
-      // El informe general no depende de los filtros visibles ni de su rango de fechas.
-      const hoy=local(new Date()).slice(0,10);
-      const cortes=await obtenerHistorial({desde:'2000-01-01',hasta:hoy,tienda:'',responsable:''});
+      if(!hasta)throw new Error('Selecciona la fecha de corte.');
+      const cortes=await obtenerHistorial({desde:'2000-01-01',hasta,tienda:'',responsable:''});
       const ultimos=new Map();
       for(const c of cortes) {
         if(!config.tiendas.some(t=>t.codigo===c.tienda_codigo))continue;
@@ -720,7 +757,7 @@
         const diferenciasCorte=lineas.filter(l=>l.diferencia!=null&&Number(l.diferencia)!==0);
         const valorCompleto=contado&&valores.sinCosto===0;
         let pasivoSaldo=null;
-        try { if(!vista)pasivoSaldo=await saldoB2BAlCorte(tienda.codigo,c.corte_at); }
+        try { pasivoSaldo=await saldoB2BAlCorte(tienda.codigo,c.corte_at); }
         catch(errorSaldo) { pendientes.push({Tienda:tienda.nombre,'ID corte':c.id,Motivo:errorSaldo.message}); }
         const {data:liquidacion,error:liquidacionError}=await sb.rpc('cierre_utilidad_retail',{p_accion:'vista',p_corte_id:c.id});
         const camposResultado=['ventas_totales','costo_vendido','gastos_totales','perdidas_ajustes',
@@ -747,7 +784,6 @@
           'Ajuste físico neto al costo':valorCompleto?valores.impactoNeto:'',
           'Utilidad o pérdida del corte':utilidad===null?'':utilidad,
           Resultado:resultado,'Estado de utilidad':estadoCorto,'Observaciones de utilidad':estadoLiquidacion});
-        if(vista)continue;
         const cuadre=utilidadDisponible?Math.abs(Number(liquidacion.ventas_totales)-Number(liquidacion.costo_vendido)
           -Number(liquidacion.gastos_totales)-Number(liquidacion.perdidas_ajustes)+Number(liquidacion.ganancias_ajustes)
           +Number(liquidacion.ajuste_conciliacion)-utilidad)<0.01:null;
@@ -790,27 +826,6 @@
           if(l.diferencia!=null&&Number(l.diferencia)!==0)diferencias.push(fila);
         }
       }
-      if(vista) {
-        const confirmadas=resumen.filter(r=>r['Estado de utilidad']==='Confirmada');
-        const total=confirmadas.reduce((suma,r)=>suma+Number(r['Utilidad o pérdida del corte']),0);
-        const panel=el('utilidad-general');
-        panel.innerHTML=`
-          <h3>Utilidad del último corte · Todas las tiendas</h3>
-          <p>Se toma el último corte físico de cada tienda. Las fechas pueden variar entre tiendas.</p>
-          <p>${confirmadas.length ? `<strong>Utilidad neta confirmada: ${money(total)}</strong> · ${confirmadas.length} de ${resumen.length} tiendas` : 'Todavía no hay utilidades confirmadas para sumar.'}</p>
-          <ul class="kora-last-cuts">${resumen.map(r=>`<li>
-            <strong class="kora-last-cuts__store">${esc(r.Tienda)}</strong>
-            <span class="kora-last-cuts__status">${esc(r['Estado de utilidad']||r['Estado del corte'])}</span>
-            <dl><div><dt>Corte físico</dt><dd>${esc(r['Fecha del corte']||'Sin corte')}</dd></div>
-            <div><dt>Utilidad / pérdida</dt><dd class="kora-last-cuts__amount" data-resultado="${esc(r.Resultado||'Pendiente')}">${typeof r['Utilidad o pérdida del corte']==='number'?money(r['Utilidad o pérdida del corte']):'Por confirmar'}</dd></div></dl>
-            </li>`).join('')}</ul>
-          <button id="conteos-utilidad-general-excel" type="button" class="btn-export">Descargar Excel del último corte</button>`;
-        el('utilidad-general-excel').onclick=()=>run(informeUltimos,'utilidad-general-estado');
-        panel.insertAdjacentHTML('beforeend','<p id="conteos-utilidad-general-estado" role="status" tabindex="-1"></p>');
-        panel.focus();
-        return;
-      }
-      if(!global.KoraReportExport?.exportData)throw new Error('El generador de informes aún no está listo. Actualiza KORA y vuelve a intentarlo.');
       const moneda=/^(inventario .*costo|deuda con|saldo a favor|ajuste.*(?:costo|financiero)|utilidad o pérdida|ventas del|costo vendido|gastos aprobados|pérdidas de|sobrantes de|valor (?:faltantes|sobrantes|diferencia)|impacto neto|inventario (?:sistema|reportado)|costo tienda)/i;
       const cantidad=/^(referencias|unidades|sistema al corte|reportado al corte|diferencia$|actual al consultar|posterior al ajuste)/i;
       const tabla=(heading,filas,totalRows=[])=>{
@@ -831,16 +846,34 @@
         ['Diferencias',diferencias],['Detalle inventario',detalleFilas],['Por aclarar',pendientes]]){
         if(filas.length)tablas.push(tabla(nombre,filas));
       }
-      const id=await global.KoraReportExport.exportData({title:'Último corte de inventario por tienda',mode:'detailed',
+      const informe={title:'Último corte de inventario por tienda',mode:'detailed',
         orientation:'landscape',logoCompleto:true,scope:{label:'Todas las tiendas Retail',code:''},
-        filters:[['Cortes incluidos','Último corte físico de cada tienda'],['Moneda','COP sin centavos']],
-        tables:tablas,notes:['Las fechas de los cortes pueden variar por tienda. El total confirmado excluye resultados pendientes de cierre.']},
-        {format:'xlsx',sb,profile:perfil||global.creditekSidebar?.perfil});
-      return `Excel descargado. Código: ${id}.`;
+        filters:[['Hasta',hasta],['Cortes incluidos','Último corte físico de cada tienda'],['Moneda','COP sin centavos']],
+        tables:tablas,notes:['Las fechas de los cortes pueden variar por tienda. El total confirmado excluye resultados pendientes de cierre.']};
+      return {resumen,informe};
     }
-    async function informeMensual(formato='xlsx',popup=null) {
+    function mostrarUltimos(resumen,informe) {
+        const confirmadas=resumen.filter(r=>r['Estado de utilidad']==='Confirmada');
+        const total=confirmadas.reduce((suma,r)=>suma+Number(r['Utilidad o pérdida del corte']),0);
+        const panel=el('ultimos-resultado');
+        panel.innerHTML=`
+          <p>Se toma el último corte físico de cada tienda. Las fechas pueden variar entre tiendas.</p>
+          <p>${confirmadas.length ? `<strong>Utilidad neta confirmada: ${money(total)}</strong> · ${confirmadas.length} de ${resumen.length} tiendas` : 'Todavía no hay utilidades confirmadas para sumar.'}</p>
+          <ul class="kora-last-cuts">${resumen.map(r=>`<li>
+            <strong class="kora-last-cuts__store">${esc(r.Tienda)}</strong>
+            <span class="kora-last-cuts__status">${esc(r['Estado de utilidad']||r['Estado del corte'])}</span>
+            <dl><div><dt>Corte físico</dt><dd>${esc(r['Fecha del corte']||'Sin corte')}</dd></div>
+            <div><dt>Utilidad / pérdida</dt><dd class="kora-last-cuts__amount" data-resultado="${esc(r.Resultado||'Pendiente')}">${typeof r['Utilidad o pérdida del corte']==='number'?money(r['Utilidad o pérdida del corte']):'Por confirmar'}</dd></div></dl>
+            </li>`).join('')}</ul>
+          <button id="conteos-utilidad-general-excel" type="button" class="btn-export">Descargar Excel del último corte</button>`;
+        el('utilidad-general-excel').onclick=()=>run(async()=>{
+          const id=await exportarReporte(informe,{format:'xlsx',sb,profile:perfil||global.creditekSidebar?.perfil});
+          return 'Excel descargado. Código: '+id;
+        });
+    }
+    async function informeMensual() {
       if(!config.central)throw new Error('Solo Gestión o Gerencia pueden descargar el informe mensual de todas las tiendas.');
-      const mes=el('mes').value;
+      const mes=el('mes').value, resumido=el('mes-resumido').checked;
       seleccionarCortesCerrados([],mes);
       if(!config.tiendas.length)throw new Error('No hay tiendas activas disponibles para el informe.');
       const [anio,numeroMes]=mes.split('-').map(Number);
@@ -850,7 +883,6 @@
       const campos=['Ventas','Costo vendido','Gastos','Faltantes y bajas','Sobrantes','Ajustes financieros','Utilidad neta','Inventario al corte','Deuda B2B al corte','A favor B2B al corte'];
       // Fecha de pared de Colombia: Excel conserva fecha y hora, sin convertirlas al huso del equipo.
       const fechaExcel=valor=>new Date(`${local(valor).replace(' ','T')}Z`);
-      const resumido=el('mes-resumido').checked;
       for(const tienda of config.tiendas) {
         const c=ultimos.get(tienda.codigo);
         const fila={Tienda:tienda.nombre,Desde:'',Hasta:'',...Object.fromEntries(campos.map(k=>[k,''])),Estado:'Sin inventario cerrado en el mes','Estado saldo B2B':'Sin inventario cerrado en el mes'};
@@ -915,48 +947,69 @@
       }
       const trazabilidad=tabla('Períodos y cortes',fuentes,['Tienda','Desde','Hasta','ID corte'],false);
       tables.push(trazabilidad);pdfTables.push(trazabilidad);
-      if(!global.KoraReportExport?.exportData)throw new Error('El generador de informes aún no está listo. Actualiza KORA y vuelve a intentarlo.');
-      const id=await global.KoraReportExport.exportData({title:`Inventarios ${mes}`,mode:resumido?'summary':'detailed',
+      const informe={title:`Inventarios ${mes}`,mode:resumido?'summary':'detailed',
         scope:{label:'Todas las tiendas Retail',code:''},filters:[['Mes de inventarios',mes],['Cortes incluidos','Último inventario cerrado de cada tienda']],
-        tables,pdfTables,notes:[]},{format:formato,popup,sb,profile:perfil||global.creditekSidebar?.perfil});
-      return `${formato==='pdf'?'PDF generado. Usa «Imprimir / Guardar PDF» en la ventana del informe.':'Excel descargado.'} Código: ${id}. ${avisos.length?`Resultados por validar. ${avisos.join(' ')}`:'Cifras por tienda y total general; períodos indicados en Desde y Hasta.'}`;
+        tables,pdfTables,notes:[]};
+      return {informe,avisos,filas};
+    }
+    function limpiarMensual(){
+      versionMensual++;mensualConsultado=null;habilitar('informe-mes',false);
+      el('resultado-mes').replaceChildren();cerrarFormatos();
+    }
+    function abrirUltimos(){
+      versionUltimos++;const panel=el('utilidad-general');panel.hidden=false;el('modal').classList.add('show');
+      panel.innerHTML='<h3>Utilidad del último corte · Todas las tiendas</h3><label>Hasta <input type="date" id="conteos-ultimos-hasta"></label> <button id="conteos-consultar-ultimos" class="secondary" type="button">Consultar</button><div id="conteos-ultimos-resultado"></div>';
+      el('ultimos-hasta').value=local(new Date()).slice(0,10);
+      el('ultimos-hasta').oninput=el('ultimos-hasta').onchange=()=>{versionUltimos++;el('ultimos-resultado').replaceChildren();};
+      el('consultar-ultimos').onclick=()=>run(async()=>{
+        el('ultimos-resultado').replaceChildren();const version=++versionUltimos, hasta=el('ultimos-hasta').value;await ready;
+        const {resumen,informe}=await informeUltimos(hasta);
+        if(version!==versionUltimos)return;
+        mostrarUltimos(resumen,informe);
+      });
+      panel.focus();
     }
     el('cerrar').onclick=()=>{if(!busy&&(!editando||global.confirm('Hay una edición sin guardar. ¿Cerrar y descartarla?'))){editando=false;el('modal').classList.remove('show');}};
     el('crear').onclick=()=>run(()=>crear(false));el('ciego').onclick=()=>run(()=>crear(true));
     el('buscar').onclick=()=>run(historial);el('informe').onclick=()=>run(informe);
-    el('ultimos').onclick=()=>run(informeUltimos);
+    el('ultimos').onclick=abrirUltimos;
+    el('nc-anio').value=local(new Date()).slice(0,4);
+    el('nc-anio').oninput=el('nc-anio').onchange=limpiarGastoAnual;
+    el('nc-consultar').onclick=()=>run(consultarGastoAnual);
+    for(const id of ['desde','hasta','responsable'])el(id).oninput=el(id).onchange=limpiarHistorial;
+    for(const id of ['mes','mes-resumido'])el(id).oninput=el(id).onchange=limpiarMensual;
+    el('consultar-mes').onclick=()=>run(async()=>{
+      limpiarMensual();
+      const version=versionMensual, consulta=await informeMensual();
+      if(version!==versionMensual)return;
+      mensualConsultado=consulta;
+      const {informe,avisos,filas}=mensualConsultado;
+      el('resultado-mes').textContent=informe.title+' · '+filas.length+' tiendas. '+avisos.join(' ');
+      habilitar('informe-mes',true);
+    });
     const cerrarFormatos=()=>{el('formatos').hidden=true;el('informe-mes').setAttribute('aria-expanded','false');};
     el('informe-mes').onclick=()=>{el('formatos').hidden=!el('formatos').hidden;el('informe-mes').setAttribute('aria-expanded',String(!el('formatos').hidden));};
     document.addEventListener('click',event=>{if(!event.target.closest?.('.conteos-descarga'))cerrarFormatos();});
     el('modal').addEventListener('keydown',event=>{if(event.key==='Escape'&&!el('formatos').hidden){cerrarFormatos();el('informe-mes').focus();event.stopPropagation();}});
     for(const [id,formato] of [['mes-excel','xlsx'],['mes-pdf','pdf']])el(id).onclick=()=>{
-      if(busy)return;
+      if(busy||!mensualConsultado)return;
       cerrarFormatos();
       // Abrir antes del primer await: conserva el gesto de usuario y evita el bloqueo de ventanas.
       const popup=formato==='pdf'?global.open('','_blank'):null;
       if(popup)popup.opener=null;
-      return run(async()=>{try{if(formato==='pdf'&&!popup)throw new Error('Permite ventanas emergentes para generar el PDF.');return await informeMensual(formato,popup);}catch(error){popup?.close();throw error;}});
+      return run(async()=>{try{if(formato==='pdf'&&!popup)throw new Error('Permite ventanas emergentes para generar el PDF.');const id=await exportarReporte(mensualConsultado.informe,{format:formato,popup,sb,profile:perfil||global.creditekSidebar?.perfil});return 'Informe preparado. Código: '+id;}catch(error){popup?.close();throw error;}});
     };
     el('no-conforme-form').onsubmit=event=>{event.preventDefault();run(solicitarNoConforme,'nc-mensaje');};
     el('evidencia-form').onsubmit=event=>{event.preventDefault();run(completarEvidencia,'evidencia-mensaje');};
-    el('tienda').onchange=()=>{detalle=null;el('detalle').innerHTML='';el('evidencia-form').reset();el('evidencia-form').hidden=true;run(async()=>{await historial();await cargarNoConformes();});};
+    el('tienda').onchange=()=>{detalle=null;el('detalle').innerHTML='';el('evidencia-form').reset();el('evidencia-form').hidden=true;run(async()=>{await refrescarCortesPendientes();await cargarNoConformes();});};
     ready=rpc('config').then(data=>{config=data;el('tienda').innerHTML=(config.central?'<option value="">Todas las tiendas (solo informe)</option>':'')+config.tiendas.map(t=>`<option value="${esc(t.codigo)}">${esc(t.nombre)}</option>`).join('');el('ultimos').style.display=config.central?'':'none';el('mensual-panel').hidden=!config.central;
       for(const id of ['crear','ciego']){el(id).hidden=!config.autoriza;el(id).setAttribute('aria-describedby','conteos-permiso-apertura');}
     });
     // Mantener rechazo observable, sin promesas rechazadas huérfanas.
     ready.catch(e=>{el('mensaje').textContent=e.message;});
     return {
-      async abrirUtilidadUltima(){
-        el('modal').classList.add('show');
-        const panel=el('utilidad-general');
-        panel.hidden=false;
-        await run(async()=>{
-          panel.innerHTML='<h3>Utilidad del último corte · Todas las tiendas</h3><p role="status">Consultando cortes…</p>';
-          try { await ready; await informeUltimos({vista:true}); }
-          catch(error) { panel.textContent=error.message; throw error; }
-        });
-      },
-      async abrir(){el('utilidad-general').hidden=true;el('modal').classList.add('show');await run(async()=>{await ready;const tienda=tiendaActual();if(tienda&&config.tiendas.some(t=>t.codigo===tienda))el('tienda').value=tienda;await historial();await cargarNoConformes();});} };
+      abrirUtilidadUltima:abrirUltimos,
+      async abrir(){limpiarMensual();el('utilidad-general').hidden=true;el('modal').classList.add('show');await run(async()=>{await ready;const tienda=tiendaActual();if(tienda&&config.tiendas.some(t=>t.codigo===tienda))el('tienda').value=tienda;await refrescarCortesPendientes();await cargarNoConformes();});} };
   }
   global.KoraConteosUI=Object.freeze({init,resumirValores,seleccionarCortesCerrados,agregarTotalTiendas});
 })(window);

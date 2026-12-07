@@ -273,6 +273,10 @@ body.modal-open { overflow: hidden; }
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="informeAjustesTitulo">
     <h2 id="informeAjustesTitulo">Informe de ajustes aplicados</h2>
     <p>Historial de autorizaciones. Los valores corresponden al ajuste registrado, no al saldo actual.</p>
+    <div class="campo"><label for="ajustesDesde">Desde</label><input type="date" id="ajustesDesde"></div>
+    <div class="campo"><label for="ajustesHasta">Hasta</label><input type="date" id="ajustesHasta"></div>
+    <label><input type="checkbox" id="ajustesSinFecha"> Solo ajustes sin fecha de autorización</label>
+    <button type="button" class="btn-primary" id="consultarAjustes">Consultar</button>
     <div class="campo"><label for="buscarAjustes">Buscar por tienda, referencia o motivo</label><input type="search" id="buscarAjustes" autocomplete="off"></div>
     <p id="estadoInformeAjustes" role="status"></p>
     <div id="contenidoInformeAjustes"></div>
@@ -525,6 +529,12 @@ async function comprimirImagen(file, maxSide = 1600, quality = 0.7) {
 function initPagina() {
   document.getElementById('btnInformeAjustes').addEventListener('click', abrirInformeAjustes);
   document.getElementById('btnCerrarInformeAjustes').addEventListener('click', () => cerrarModal('modalInformeAjustes'));
+  document.getElementById('consultarAjustes').addEventListener('click', consultarInformeAjustes);
+  for (const id of ['ajustesDesde','ajustesHasta']) {
+    document.getElementById(id).oninput = invalidarInformeAjustes;
+    document.getElementById(id).onchange = invalidarInformeAjustes;
+  }
+  document.getElementById('ajustesSinFecha').onchange = invalidarInformeAjustes;
   document.getElementById('buscarAjustes').addEventListener('input', pintarInformeAjustes);
   document.getElementById('btnSaldoInicial').addEventListener('click', abrirSaldoInicial);
   document.getElementById('btnCancelarSaldoInicial').addEventListener('click', () => cerrarModal('modalSaldoInicial'));
@@ -565,6 +575,7 @@ function abrirModal(id, activador) {
 
 function cerrarModal(id) {
   const modal = document.getElementById(id);
+  if (id === 'modalInformeAjustes') invalidarInformeAjustes();
   modal.classList.remove('show');
   if (!document.querySelector('.modal-bg.show')) document.body.classList.remove('modal-open');
   modal._activador?.focus?.();
@@ -624,7 +635,7 @@ async function cargarTodo() {
 
 let ajustesAplicadosInforme = [];
 let informeAjustesCargado = false;
-let informeAjustesCargando = false;
+let versionInformeAjustes = 0;
 function pintarInformeAjustes() {
   if (!informeAjustesCargado) return;
   const normalizar = valor => String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -640,21 +651,48 @@ function pintarInformeAjustes() {
       <p>Autorizado: ${p.autorizado_at ? escapeHtml(new Date(p.autorizado_at).toLocaleString('es-CO', { timeZone:'America/Bogota' })) : 'Fecha no disponible'}</p>
     </article>`).join('') : '<p>No hay ajustes aplicados que coincidan con la búsqueda.</p>';
 }
-async function abrirInformeAjustes() {
-  if (!puedeAutorizarAjusteSaldos() || informeAjustesCargando) return;
-  abrirModal('modalInformeAjustes');
-  informeAjustesCargando = true;
+function invalidarInformeAjustes() {
+  versionInformeAjustes++;
+  const sinFecha = document.getElementById('ajustesSinFecha').checked;
+  document.getElementById('ajustesDesde').disabled = sinFecha;
+  document.getElementById('ajustesHasta').disabled = sinFecha;
+  ajustesAplicadosInforme = [];
   informeAjustesCargado = false;
-  document.getElementById('estadoInformeAjustes').textContent = 'Cargando historial…';
-  document.getElementById('contenidoInformeAjustes').textContent = '';
+  document.getElementById('consultarAjustes').disabled = false;
+  document.getElementById('contenidoInformeAjustes').replaceChildren();
+  document.getElementById('estadoInformeAjustes').textContent = sinFecha ? 'Pulsa Consultar para ver los ajustes sin fecha.' : 'Selecciona el período y pulsa Consultar.';
+}
+function abrirInformeAjustes() {
+  if (!puedeAutorizarAjusteSaldos()) return;
+  const hoy = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota'}).format(new Date());
+  document.getElementById('ajustesDesde').value = hoy.slice(0,7) + '-01';
+  document.getElementById('ajustesHasta').value = hoy;
+  document.getElementById('ajustesSinFecha').checked = false;
+  invalidarInformeAjustes();
+  abrirModal('modalInformeAjustes');
+}
+async function consultarInformeAjustes() {
+  if (!puedeAutorizarAjusteSaldos()) return;
+  invalidarInformeAjustes();
+  const token = versionInformeAjustes;
+  const desdeFecha = document.getElementById('ajustesDesde').value, hasta = document.getElementById('ajustesHasta').value;
+  const estado = document.getElementById('estadoInformeAjustes');
+  const sinFecha = document.getElementById('ajustesSinFecha').checked;
+  if (!sinFecha && (!desdeFecha || !hasta || hasta < desdeFecha)) { estado.textContent = 'Revisa el período seleccionado.'; return; }
+  const fin = sinFecha ? null : new Date(Date.parse(hasta+'T00:00:00-05:00') + 86400000).toISOString();
+  document.getElementById('consultarAjustes').disabled = true;
+  estado.textContent = 'Consultando ajustes…';
   try {
     const registros = [];
     for (let desde = 0; ; desde += 500) {
-      const { data, error } = await sb.from('saldo_ajustes_auditoria')
+      let consulta = sb.from('saldo_ajustes_auditoria')
         .select('id,referencia,tienda_codigo,caja_base,deuda_base,caja_objetivo,deuda_objetivo,motivo,autorizado_at')
-        .eq('estado', 'aplicado').order('autorizado_at', { ascending: false }).order('id')
-        .range(desde, desde + 499);
+        .eq('estado', 'aplicado');
+      consulta = sinFecha ? consulta.is('autorizado_at', null)
+        : consulta.gte('autorizado_at',desdeFecha+'T00:00:00-05:00').lt('autorizado_at',fin);
+      const { data, error } = await consulta.order('autorizado_at', { ascending: false }).order('id').range(desde, desde + 499);
       if (error) throw error;
+      if (token !== versionInformeAjustes) return;
       registros.push(...(data || []));
       if (!data || data.length < 500) break;
     }
@@ -662,8 +700,8 @@ async function abrirInformeAjustes() {
     informeAjustesCargado = true;
     pintarInformeAjustes();
   } catch {
-    document.getElementById('estadoInformeAjustes').textContent = 'No se pudo cargar el informe. Cierra y vuelve a abrir para reintentar.';
-  } finally { informeAjustesCargando = false; }
+    if (token === versionInformeAjustes) estado.textContent = 'No se pudo cargar el informe. Pulsa Consultar para reintentar.';
+  } finally { if (token === versionInformeAjustes) document.getElementById('consultarAjustes').disabled = false; }
 }
 
 async function cargarAjustesAuditados() {

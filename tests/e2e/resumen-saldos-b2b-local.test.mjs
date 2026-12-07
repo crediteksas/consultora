@@ -21,6 +21,10 @@ test('resumen de saldos: totales, búsquedas, errores, permisos y responsive',as
    window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{user:{id:'test'}}}})},from(table){window.calls.push(table);return {select(){return this},eq(){return this},in(){return this},order(){return this},single:async()=>({data:{rol:sessionStorage.getItem('rol')||'gerencia',activo:true}}),range:async(a,b)=>window.failTable===table?{error:{message:'Fallo de prueba'}}:{data:sources[table].slice(a,b+1)}}}})};
   });
   await page.goto('https://kora.test/creditek/erp/resumen-saldos-b2b.html');
+  await page.locator('#actualizar').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.calls),['perfiles']);
+  assert.equal(await page.locator('#resultados-saldos').isVisible(),false);
+  await page.locator('#actualizar').click();
   await page.locator('#tiendasRows').getByText('Móvil Shopping').waitFor();
   assert.match(await page.locator('#porCobrar').textContent(),/1\.300\.000/);assert.match(await page.locator('#porPagar').textContent(),/700\.000/);assert.match(await page.locator('#diferencia').textContent(),/600\.000/);
   assert.equal(await page.locator('#tiendasRows tr').count(),3);

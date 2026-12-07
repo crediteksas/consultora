@@ -37,3 +37,44 @@ test('sin plataforma no se resuelve identidad por operaciones; importe decimal i
  const d={origenes:[{codigo:'ally',nombre:'Actual'}],liquidation_beneficiaries:[{id:'b',activo:true,origen_codigo:'ally',nombre:'Persona',identificacion:'123456789'}],liquidation_operations:[{id:'o',establishment_name:'Original',origen_codigo:'ally'}],creditos_historicos_plataforma:[{id:'h',establecimiento:'Original',fecha_credito:'2026-01-01',pagado_antes_inicio:true,pago_neto_historico:123.45}]};
  const r=build(d,...range);assert.equal(r.historicalDetails[0].Identificación,'');assert.equal(r.historicalDetails[0].Valor,123.45);
 });
+
+test('las fuentes por informe conservan tercero, facturas aplicadas, conciliación y comisión completos', () => {
+  const {readFileSync} = require('node:fs');
+  const vm = require('node:vm');
+  const source = readFileSync('creditek/erp/reportes-financieros.js','utf8');
+  const config = source.slice(source.indexOf('const tables='),source.indexOf('function disable('));
+  const sources = vm.runInNewContext(config+'; fuentes');
+  const data = {
+    proveedores: [{id:'pv',nombre:'Proveedor de prueba',nit:'NIT ficticio'}],
+    facturas_proveedor: [{id:'f',numero:'FACTURA-PRUEBA'}],
+    banco_creditek_cuentas: [{id:'cu',numero_cuenta:'Cuenta ficticia'}],
+    banco_creditek_pagos_proveedor: [{id:'sol',proveedor_id:'pv',concepto:'Material de prueba'}],
+    banco_creditek_aplicaciones_proveedor: [{solicitud_id:'sol',factura_id:'f',monto:22.25}],
+    banco_creditek_movimientos: [{id:'mov',cuenta_id:'cu',solicitud_id:'sol',fecha:'2026-05-02',saldo_antes:100,saldo_despues:77.75}],
+    liquidations:[{id:'l',plataforma:'prueba',fecha_corte:'2026-05-10',estado:'aprobada',operaciones_aliados:1}],
+    liquidation_operations:[{id:'op',liquidation_id:'l',tipo_establecimiento:'aliado',reconocida:true,utilidad_creditek:25}],
+    payment_orders:[{id:'p',liquidation_id:'l',estado:'pagado',payment_kind:'aliado',valor:50,fecha_pagada:'2026-05-02'}],
+    payment_items:[{id:'item',operation_id:'op',payment_order_id:'p',concepto:'pago_aliado',valor:50}],
+    cobros_expected: [{id:'esp',liquidation_id:'l',corte:'2026-05-10',importe:80,estado:'activo',fuente_tipo:'liquidacion'}],
+    cobros_deposits: [{id:'dep',importe:80,fecha:'2026-06-04',estado:'activo',referencia:'Prueba'}],
+    cobros_allocations: [{id:'a',deposit_id:'dep',expected_id:'esp',importe:60,estado:'activo'}],
+    creditos_historicos_plataforma: [{id:'h',fecha_credito:'2026-05-05',estado:'activo'}],
+    origenes: [{codigo:'FIC',nombre:'Tienda ficticia'}],
+  };
+  const dates=['2026-05-01','2026-05-31'];
+  const scoped = kind => Object.fromEntries(Array.from(sources[kind],name=>[name,data[name]||[]]));
+  const full = build(data,...dates), bank = build(scoped('bank'),...dates);
+  assert.equal(bank.ledger[0].Tercero,'Proveedor de prueba');
+  assert.match(bank.ledger[0]['Facturas aplicadas'],/FACTURA-PRUEBA/);
+  assert.deepEqual(bank.ledger,full.ledger);
+  assert.deepEqual(bank.bankSummary,full.bankSummary);
+  const recon = build(scoped('reconciliation'),...dates);
+  assert.deepEqual(recon.reconc,full.reconc);
+  assert.deepEqual(recon.deposits,full.deposits);
+  assert.deepEqual(recon.reconciliationSummary,full.reconciliationSummary);
+  assert.deepEqual(recon.sources.map(row=>row.Fuente).sort(),Object.keys(scoped('reconciliation')).sort());
+  assert.equal(recon.deposits[0].ID,'dep');
+  const commission = require('../../creditek/erp/comision-aliados-informe.js');
+  assert.deepEqual(commission.build(scoped('commission'),...dates),commission.build(data,...dates));
+  assert.deepEqual(Object.keys(scoped('annual')).sort(),Object.keys(scoped('review')).sort());
+});

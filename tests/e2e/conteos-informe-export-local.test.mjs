@@ -44,6 +44,10 @@ test('informe mensual: controles alineados, PDF/Excel corporativos y mismos tota
       await testUI.abrir();document.querySelector('#conteos-mes').value='2026-10';
     });
     await page.locator('#conteos-mensual-panel').scrollIntoViewIfNeeded();
+    assert.equal(await page.locator('#conteos-informe-mes').isDisabled(),true);
+    assert.equal(await page.evaluate(()=>testCalls.filter(c=>c.p_accion==='informe').length),0);
+    await page.locator('#conteos-consultar-mes').click();
+    await page.waitForFunction(()=>!document.querySelector('#conteos-informe-mes').disabled);
     const geometry=await page.evaluate(()=>{
       const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
       return {box:rect('conteos-mes-resumido'),label:document.querySelector('.conteos-resumido span').getBoundingClientRect().toJSON(),from:rect('conteos-desde'),to:rect('conteos-hasta'),button:rect('conteos-informe-mes'),color:getComputedStyle(document.getElementById('conteos-informe-mes')).backgroundColor};
@@ -57,12 +61,12 @@ test('informe mensual: controles alineados, PDF/Excel corporativos y mismos tota
     await popup.getByRole('heading',{name:'Ventas, gastos y utilidad'}).waitFor();
     await popup.waitForFunction(()=>document.querySelector('.brand img')?.naturalWidth>0);
     assert.equal(await popup.evaluate(()=>window.opener),null);
-    const text=await popup.locator('body').textContent();assert.match(text,/KORA-REP-/);assert.match(text,/Responsable de prueba/);assert.match(text,/2\.657,25/);
+    const text=await popup.locator('body').textContent();assert.match(text,/KORA-REP-/);assert.match(text,/Responsable de prueba/);assert.equal(await popup.getByRole('heading',{name:'Ventas, gastos y utilidad'}).locator('..').locator('tfoot tr td').last().innerText(),'$ 2.657');
     assert.doesNotMatch(text,/Equipo de prueba|Resultado no disponible/);
     assert.equal(await popup.locator('section').first().locator('tbody tr').count(),9);
     assert.equal(await popup.locator('section').first().locator('tfoot tr').count(),1);
     const debtPdf=popup.locator('section').filter({has:popup.getByRole('heading',{name:'Saldo con Creditek B2B al corte'})});
-    assert.equal(await debtPdf.locator('tbody tr').count(),9);assert.match(await debtPdf.textContent(),/4\.002,00/);assert.match(await debtPdf.textContent(),/25,50/);
+    assert.equal(await debtPdf.locator('tbody tr').count(),9);assert.equal(Number(await debtPdf.locator('tfoot td').nth(1).innerText()),4002);assert.equal(Number(await debtPdf.locator('tfoot td').nth(2).innerText()),25.5);
     assert.equal(await popup.locator('tfoot').first().evaluate(node=>getComputedStyle(node).display),'table-row-group','El total se imprime solo al final de la tabla, no se repite en cada página');
     assert.equal(await page.evaluate(()=>reportAudit.p_formato),'pdf');
     assert.equal(await page.evaluate(()=>reportAudit.p_registros),18);
@@ -72,6 +76,7 @@ test('informe mensual: controles alineados, PDF/Excel corporativos y mismos tota
     await popup.close();
     for(const summary of [true,false]){
       await page.locator('#conteos-mes-resumido').setChecked(summary);
+      if(await page.locator('#conteos-informe-mes').isDisabled())await page.locator('#conteos-consultar-mes').click();
       await page.locator('#conteos-informe-mes').click();
       const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#conteos-mes-excel').click()]);
       const stream=await download.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
@@ -95,7 +100,7 @@ test('informe mensual: controles alineados, PDF/Excel corporativos y mismos tota
     await page.locator('#conteos-informe-mes').click();
     const [fullPdf]=await Promise.all([page.waitForEvent('popup'),page.locator('#conteos-mes-pdf').click()]);
     await fullPdf.getByRole('heading',{name:'Detalle inventario'}).waitFor();
-    const fullText=await fullPdf.locator('body').textContent();assert.match(fullText,/000000000000001/);assert.match(fullText,/Costo: \$\s*100,25/);assert.match(fullText,/Inventario: \$\s*1\.002,50/);
+    const fullText=await fullPdf.locator('body').textContent();assert.match(fullText,/000000000000001/);assert.match(fullText,/Costo: \$\s*100(?![0-9])/);assert.match(fullText,/Inventario: \$\s*1\.003(?![0-9])/);
     assert.equal(await page.evaluate(()=>reportAudit.p_registros),27);
     if(qa)await fullPdf.pdf({path:resolve(qa,'inventarios-completo-prueba.pdf'),preferCSSPageSize:true,printBackground:true});
     await fullPdf.close();

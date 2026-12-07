@@ -171,6 +171,8 @@
       .brand-table th, .brand-table td { padding:7px 3px; }
     }
     .refresh-btn,.filter-action,.export-btn,.preset-btn,.segmented button,input,select{min-height:44px}.surface,.kpi-card,.chart-card,.table-card{border-radius:12px}.refresh-btn,.filter-action,.export-btn,.preset-btn,.segmented button{transition:transform 120ms ease}.refresh-btn:active,.filter-action:active,.export-btn:active,.preset-btn:active,.segmented button:active{transform:scale(.985)}
+    #resultados-utilidad:not([hidden]) { display:grid; gap:18px; min-width:0; }
+    #resultados-utilidad[hidden], #btn-refresh[hidden] { display:none; }
   </style>
 <link rel="stylesheet" href="/design-system/components/kora-product.css">
 <script src="/design-system/components/kora-product.js" defer></script>
@@ -188,19 +190,19 @@
 <main id="app" class="hidden page-shell dashboard main-content">
   <header class="page-head">
     <div><h1>Dashboard B2B</h1><p>Facturado a tiendas menos costo real congelado de remisiones</p></div>
-    <div class="actions"><span id="ultima-actualizacion"></span><button id="btn-refresh" class="refresh-btn"><span aria-hidden="true">↻</span> Actualizar</button><span id="usuario-info" hidden></span></div>
+    <div class="actions"><span id="ultima-actualizacion"></span><button id="btn-refresh" hidden class="refresh-btn"><span aria-hidden="true">↻</span> Actualizar</button><span id="usuario-info" hidden></span></div>
   </header>
   <div id="toast" class="hidden fixed top-4 right-4 px-4 py-2 rounded shadow-lg text-white text-sm z-50"></div>
 
   <section class="surface filter-bar" aria-label="Filtros de utilidad">
-    <details><summary>¿Cómo consultar el mes?</summary><p>Selecciona “Este mes” o define un rango personalizado y pulsa Actualizar. El consolidado y las tablas usan el mismo período.</p></details>
+    <details><summary>¿Cómo consultar el mes?</summary><p>Selecciona “Este mes” o define un rango personalizado y pulsa Consultar. El consolidado y las tablas usan el mismo período.</p></details>
     <label><span class="field-label">Fecha inicial</span><input id="fecha-desde" type="date" class="control" /></label>
     <label><span class="field-label">Fecha final</span><input id="fecha-hasta" type="date" class="control" /></label>
     <label><span class="field-label">Comparar con</span><select id="comparativo" class="control"><option value="sin">Sin comparación</option><option value="anterior">Período anterior equivalente</option><option value="mes_anterior">Mes anterior</option><option value="anio_anterior">Mismo período del año anterior</option></select></label>
     <label><span class="field-label">Tienda</span><select id="filtro-tienda" class="control"><option value="">Todas</option></select></label>
     <label><span class="field-label">Referencia</span><select id="filtro-referencia" class="control"><option value="">Todas</option></select></label>
     <button id="btn-filtros-avanzados" class="filter-action advanced-btn" aria-expanded="false">Filtros avanzados</button>
-    <button id="btn-aplicar" class="filter-action apply-btn">Aplicar</button>
+    <button id="btn-aplicar" class="filter-action apply-btn">Consultar</button>
     <div id="panel-filtros-avanzados" class="advanced-panel hidden" aria-label="Rangos rápidos">
       <button class="quick" data-rapido="hoy">Hoy</button><button class="quick" data-rapido="semana">Esta semana</button><button class="quick active" data-rapido="mes">Este mes</button><button class="quick" data-rapido="mes_anterior">Mes anterior</button><button class="quick" data-rapido="30_dias">Últimos 30 días</button><button class="quick" data-rapido="personalizado">Personalizado</button>
     </div>
@@ -211,6 +213,7 @@
     <button type="button" id="btn-error-retry">Reintentar</button>
   </section>
 
+  <div id="resultados-utilidad" hidden>
   <section class="kpi-grid">
     <article class="kpi-card kpi-costo"><div class="kpi-head"><span class="kpi-icon">⌁</span><span class="kpi-name">Costo real / compras</span></div><p id="kpi-costo" class="kpi-value">—</p><p class="kpi-period">Costo de mercancía despachada</p><p id="delta-costo" class="kpi-delta">Sin comparación</p></article>
     <article class="kpi-card kpi-facturado"><div class="kpi-head"><span class="kpi-icon">$</span><span class="kpi-name">Facturado</span></div><button type="button" id="kpi-facturado" class="kpi-value kora-drilldown-link" data-b2b-explore="sales" aria-label="Explorar facturado">—</button><span class="kora-drilldown-hint">Ver detalle →</span><p class="kpi-period">Período seleccionado</p><p id="delta-facturado" class="kpi-delta">Sin comparación</p></article>
@@ -261,8 +264,9 @@
     <div class="period-stat"><span class="period-label">Despachos</span><span id="res-despachos" class="period-value"></span></div>
     <div class="period-stat"><span class="period-label">Promedio por despacho</span><span id="res-ticket" class="period-value"></span></div>
   </section>
+  </div>
 </main>
 </div>
-<script src="utilidad-creditek-app.js?v=1.0.7"></script>
+<script src="utilidad-creditek-app.js?v=1.0.8"></script>
 </body>
 </html>

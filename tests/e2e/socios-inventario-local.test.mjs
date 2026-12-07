@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium} from '@playwright/test';
+async function verifyLockedMonth(page) {
+ const input=page.locator('#siMes'), original=await input.inputValue();
+ assert.equal(await input.isDisabled(),true);
+ for(const event of ['input','change']){
+  await input.evaluate((el,event)=>{el.value='2025-01';el.dispatchEvent(new Event(event,{bubbles:true}));},event);
+  assert.equal(await input.inputValue(),original,'El período sigue identificado durante la operación pendiente');
+ }
+}
 test('socios UI: reparto, soporte, confirmación, reintento idéntico, historial y responsive',async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
@@ -14,7 +22,7 @@ test('socios UI: reparto, soporte, confirmación, reintento idéntico, historial
    try{await route.fulfill({contentType:({'.html':'text/html','.js':'text/javascript','.css':'text/css'})[extname(path)]||'application/octet-stream',body:await readFile(path)});}catch{await route.fulfill({status:404,body:''});}
   });
   await page.addInitScript(()=>{
-   window.__KORA_ENV__={};window.siCalls=[];window.siUploads=[];window.siOperations=[];window.siNetworkFailure=false;window.siFailQuery=false;window.siUploadResponseLost=true;
+   window.__KORA_ENV__={};window.siCalls=[];window.siReadMonths=[];window.siUploads=[];window.siOperations=[];window.siNetworkFailure=false;window.siFailQuery=false;window.siUploadResponseLost=true;
    const cuts=[{corte_id:'positive',tienda_codigo:'A',tienda_nombre:'Tienda positiva ficticia',inicio_at:'2026-09-01',fin_at:'2026-10-07',huella:'source-hash',grupo:'socios-retail',listo:true,utilidad_neta:1000,retiros_anteriores:0,retirado:0,disponible:1000,perdida_cubierta:0,perdida_pendiente:0},
     {corte_id:'negative',tienda_codigo:'B',tienda_nombre:'Tienda negativa ficticia',inicio_at:'2026-09-01',fin_at:'2026-10-08',huella:'target-hash',grupo:'socios-retail',listo:true,utilidad_neta:-300,retiros_anteriores:0,retirado:0,disponible:0,perdida_cubierta:0,perdida_pendiente:300},
     {corte_id:'blocked',tienda_codigo:'C',tienda_nombre:'Resultado por validar',inicio_at:'2026-09-01',fin_at:'2026-10-09',huella:'blocked',grupo:'socios-retail',listo:false,utilidad_neta:50,disponible:50,bloqueos:['Pendiente ficticio de conciliación.']}];
@@ -22,7 +30,11 @@ test('socios UI: reparto, soporte, confirmación, reintento idéntico, historial
    const sb={rpc:async(name,args)=>{
     if(name==='finanzas_generar_pendientes')return {data:[]};
     if(name!=='socios_inventario')throw Error('RPC no prevista: '+name);
-    if(args.p_accion==='consultar')return window.siFailQuery?{error:{message:'Consulta ficticia fallida'}}:{data:{cortes:structuredClone(cuts),operaciones:structuredClone(window.siOperations)}};
+    if(args.p_accion==='consultar'){
+     window.siReadMonths.push(args.p_datos.mes);
+     if(window.siHoldRead)await new Promise(resolve=>{window.siContinueRead=resolve;});
+     return window.siFailQuery?{error:{message:'Consulta ficticia fallida'}}:{data:{cortes:structuredClone(cuts),operaciones:structuredClone(window.siOperations)}};
+    }
     window.siCalls.push(structuredClone(args));
     if(!window.siOperations.some(o=>o.id===args.p_request_id)){
      const amount=args.p_datos.destinos.reduce((n,x)=>n+Number(x.monto),0);
@@ -39,6 +51,14 @@ test('socios UI: reparto, soporte, confirmación, reintento idéntico, historial
   });
   page.on('dialog',dialog=>dialog.accept());
   await page.goto('https://kora.test/creditek/erp/finanzas-programadas.html?vista=general#socios-inventario');
+  await page.locator('#siActualizar').waitFor();
+  assert.equal(await page.locator('#siForm').isVisible(),false);
+  await page.evaluate(()=>{window.siHoldRead=true;});
+  await page.locator('#siActualizar').click();
+  await page.waitForFunction(()=>typeof window.siContinueRead==='function');
+  await verifyLockedMonth(page);
+  assert.deepEqual(await page.evaluate(()=>window.siReadMonths),['2026-10']);
+  await page.evaluate(()=>{window.siHoldRead=false;window.siContinueRead();});
   await page.locator('#siFuente option[value=positive]').waitFor({state:'attached'});
   for(const width of [390,768,1100,1440]){
    await page.setViewportSize({width,height:1000});
@@ -80,6 +100,9 @@ test('socios UI: reparto, soporte, confirmación, reintento idéntico, historial
   await page.evaluate(()=>window.siNetworkFailure=true);await page.locator('#siGuardar').click();
   await page.getByRole('button',{name:'Reintentar la misma solicitud'}).waitFor();
   assert.equal(await page.locator('#siFuente').isDisabled(),true);assert.match(await page.locator('#siEstado').textContent(),/Confirmación pendiente/);
+  await verifyLockedMonth(page);
+  assert.equal(await page.locator('#siForm').isVisible(),true);
+  assert.deepEqual(await page.evaluate(()=>window.siReadMonths),['2026-10']);
   await page.getByRole('button',{name:'Reintentar la misma solicitud'}).click();
   await page.locator('#siEstado').filter({hasText:'Movimiento registrado'}).waitFor();
   const calls=await page.evaluate(()=>window.siCalls);assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
@@ -88,6 +111,7 @@ test('socios UI: reparto, soporte, confirmación, reintento idéntico, historial
   await page.locator('#siHistorial details').evaluate(el=>el.open=true);
   assert.match(await page.locator('#siHistorial').textContent(),/Aporte de socios para cubrir pérdida.*Tienda negativa ficticia.*Proveedor ficticio/s);
   await page.locator('#siMes').fill('2026-09');assert.equal(await page.locator('#siGuardar').isDisabled(),true);
+  assert.deepEqual(await page.evaluate(()=>window.siReadMonths),['2026-10','2026-10']);
   await page.evaluate(()=>window.siFailQuery=true);await page.locator('#siActualizar').click();
   await page.locator('#siEstado').filter({hasText:'No se pudo verificar'}).waitFor();assert.equal(await page.locator('#siGuardar').isDisabled(),true);
   assert.match(await page.locator('#siResultados').textContent(),/no equivale a cero/);assert.match(await page.locator('#siHistorial').textContent(),/No se pudo comprobar/);assert.deepEqual(errors,[]);
@@ -126,6 +150,9 @@ test('socios UI: todos positivos bloqueados visibles, revisión explícita y rei
   });
   page.on('dialog',d=>d.accept());
   await page.goto('https://kora.test/creditek/erp/finanzas-programadas.html?vista=general#socios-inventario');
+  await page.locator('#siActualizar').waitFor();
+  assert.equal(await page.locator('#siForm').isVisible(),false);
+  await page.locator('#siActualizar').click();
   await page.locator('#siFuente option[value=cut-synthetic]').waitFor({state:'attached'});
   assert.match(await page.locator('#siEstado').textContent(),/0 con utilidad habilitada.*1 resultados por revisar/);
   assert.match(await page.locator('#siResultados').textContent(),/inventario cerrado.*Resultado por revisar/s);
@@ -141,6 +168,9 @@ test('socios UI: todos positivos bloqueados visibles, revisión explícita y rei
   for(const width of[390,768,1280]){await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(qa)await page.locator('#socios-inventario').screenshot({path:resolve(qa,'socios-review-'+width+'.png')});}
   await form.getByRole('button',{name:'Confirmar clasificación del retiro'}).click();
   await page.getByRole('button',{name:'Reintentar la misma revisión'}).waitFor();assert.equal(await page.locator('#siMes').isDisabled(),true);assert.equal(await page.locator('#siGuardar').isDisabled(),true);
+  await verifyLockedMonth(page);
+  assert.equal(await form.locator('[name=decision]').inputValue(),'anterior');
+  assert.equal(await form.locator('[name=motivo]').inputValue(),'Período anterior comprobado en soporte ficticio');
   await page.getByRole('button',{name:'Reintentar la misma revisión'}).click();
   await page.locator('#siEstado').filter({hasText:'Revisión guardada con responsable y fecha'}).waitFor();
   const calls=await page.evaluate(()=>window.revisionCalls);assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);assert.equal((await page.evaluate(()=>window.withdrawalCalls)).length,0);assert.equal((await page.evaluate(()=>window.uploads)).length,0);

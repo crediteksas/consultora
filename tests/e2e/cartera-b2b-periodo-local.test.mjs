@@ -44,23 +44,11 @@ test('cartera completa: período, detalle, errores, exportación y diseño sin s
    window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{user:{id:'test'}}}})},rpc:async(name,args)=>{if(name!=='kora_registrar_exportacion')throw new Error('Escritura no permitida');window.auditCalls.push(args);return {};},from(table){window.calls.push(table);return {select(){return this},eq(){return this},in(){return this},order(){return this},single:async()=>({data:{rol:'gerencia',nombre:'Responsable ficticio'}}),range:async(a,b)=>window.failTable===table?{error:{message:'Fallo de prueba'}}:{data:data[table].slice(a,b+1)}}}})};
   });
   await page.goto('https://kora.test/creditek/erp/cartera-b2b.html');
-  try { await page.locator('#rows').getByText('Móvil Shopping').waitFor({timeout:8000}); }
-  catch (error) { throw new Error(`La cartera no cargó: ${await page.locator('#loadError').textContent()} · ${errors.join(' · ')}`, {cause:error}); }
-  assert.equal(await page.locator('#rows tr').count(),4);
-  assert.match(await page.locator('#kInicial').textContent(),/899\.999,75/);
-  assert.match(await page.locator('#kCargos').textContent(),/800\.000/);
-  assert.match(await page.locator('#kAbonos').textContent(),/200\.000/);
-  assert.match(await page.locator('#kSaldo').textContent(),/1\.499\.999,75/);
-  assert.equal(await page.locator('#fCliente option').count(),2);
-  const full=await page.evaluate(()=>window.KoraReportExport.snapshot({rol:'gerencia'}));
-  const totals=full.tables.find(table=>table.sourceId==='rows').totalRows;
-  assert.ok(totals.some(row=>row[0]==='TOTAL NETO'&&row[5]==='1.499.999,75'),'La captura conserva el pie neto explícito de pantalla; el informe descargado separa terceros en otra tabla.');
-  const allDownload=page.waitForEvent('download');await page.locator('#csv').click();
-  const allFile=await allDownload,allBook=await readBook(allFile);
-  assert.match(allFile.suggestedFilename(),/detallado.*\.xlsx$/);
-  const balances=allBook.Sheets[allBook.SheetNames.find(name=>name.includes('Saldos sin compensar'))];
-  assert.equal(balances.B10.v,1600000);assert.equal(balances.C10.v,100000.25);
+  await page.locator('#actualizar').waitFor();
+  assert.equal(await page.locator('#resultadoCartera').isVisible(),false);
+  assert.deepEqual(await page.evaluate(()=>window.calls),['perfiles']);
   await page.locator('#nuevo').click();
+  assert.equal(await page.locator('#fCliente option').count(),2);
   assert.equal(await page.locator('#fDestinoWrap').isVisible(),true);
   assert.match(await page.locator('#fDestino option:checked').textContent(),/A Banco Creditek · reduce cartera y aumenta Banco/);
   assert.match(await page.locator('#fDestinoNota').textContent(),/reduce la deuda del cliente y aumenta Banco Creditek/);
@@ -72,6 +60,24 @@ test('cartera completa: período, detalle, errores, exportación y diseño sin s
   assert.equal(await page.locator('#fDestinoWrap').isVisible(),false);
   assert.equal(await page.locator('#fConceptoWrap').isVisible(),true);
   await page.locator('[data-close="form"]').click();
+  assert.equal(await page.locator('#resultadoCartera').isVisible(),false);
+  await page.locator('#actualizar').click();
+  try { await page.locator('#rows').getByText('Móvil Shopping').waitFor({timeout:8000}); }
+  catch (error) { throw new Error(`La cartera no cargó: ${await page.locator('#loadError').textContent()} · ${errors.join(' · ')}`, {cause:error}); }
+  assert.equal(await page.locator('#rows tr').count(),4);
+  assert.match(await page.locator('#kInicial').getAttribute('data-kora-report-value'),/899\.999,75/);
+  assert.match(await page.locator('#kInicial').textContent(),/900\.000/);
+  assert.match(await page.locator('#kCargos').textContent(),/800\.000/);
+  assert.match(await page.locator('#kAbonos').textContent(),/200\.000/);
+  assert.match(await page.locator('#kSaldo').getAttribute('data-kora-report-value'),/1\.499\.999,75/);
+  const full=await page.evaluate(()=>window.KoraReportExport.snapshot({rol:'gerencia'}));
+  const totals=full.tables.find(table=>table.sourceId==='rows').totalRows;
+  assert.ok(totals.some(row=>row[0]==='TOTAL NETO'&&row[5]==='1.499.999,75'),'La captura conserva el pie neto explícito de pantalla; el informe descargado separa terceros en otra tabla.');
+  const allDownload=page.waitForEvent('download');await page.locator('#csv').click();
+  const allFile=await allDownload,allBook=await readBook(allFile);
+  assert.match(allFile.suggestedFilename(),/detallado.*\.xlsx$/);
+  const balances=allBook.Sheets[allBook.SheetNames.find(name=>name.includes('Saldos sin compensar'))];
+  assert.equal(balances.B10.v,1600000);assert.equal(balances.C10.v,100000.25);
   assert.match(await page.locator('#rows').textContent(),/corte 2026-09-03/);
   for(const width of [390,768,1280]){
    await page.setViewportSize({width,height:1000});
@@ -81,16 +87,20 @@ test('cartera completa: período, detalle, errores, exportación y diseño sin s
    await page.screenshot({path:`/tmp/kora-cartera-b2b-${width}.png`,fullPage:true,animations:'disabled'});
   }
   await page.locator('#buscar').fill('movil');
+  await page.locator('#actualizar').click();
   for(const [id,changed,original] of [['desde','2026-09-02','2026-09-01'],['hasta','2026-09-15','2026-09-16']]){
    await page.locator('#rows').getByRole('button',{name:'Móvil Shopping'}).click();
    await page.locator('#'+id).fill(changed);await page.locator('#'+id).dispatchEvent('change');
    assert.equal(await page.locator('#detalle').isVisible(),false,id+' invalida el detalle');
    await page.locator('#'+id).fill(original);await page.locator('#'+id).dispatchEvent('change');
+   assert.equal(await page.locator('#resultadoCartera').isVisible(),false);
+   await page.locator('#actualizar').click();
   }
   await page.locator('#rows').getByRole('button',{name:'Móvil Shopping'}).click();
   await page.locator('#cliente').selectOption('C');
   assert.equal(await page.locator('#detalle').isVisible(),false,'Cambiar cliente invalida el detalle');
   await page.locator('#cliente').selectOption('');
+  await page.locator('#actualizar').click();
   assert.equal(await page.locator('#rows tr').count(),1);
   await page.locator('#rows').getByRole('button',{name:'Móvil Shopping'}).click();
   assert.equal(await page.locator('#dRows tr').count(),2);
@@ -118,7 +128,7 @@ test('cartera completa: período, detalle, errores, exportación y diseño sin s
    await popup.waitForFunction(()=>document.querySelector('.brand img')?.naturalWidth>0);
    const body=await popup.locator('body').textContent();
    assert.match(body,/Móvil Shopping|KORA-REP-|Responsable ficticio/);assert.doesNotMatch(body,/Luis|Fuera de período/);
-   assert.match(body,/1\.100\.000,00/);assert.equal(await popup.evaluate(()=>window.opener),null);
+   assert.match(body,/1\.100\.000/);assert.equal(await popup.evaluate(()=>window.opener),null);
    assert.equal(await popup.getByRole('heading',{name:'Cargos, abonos y ajustes del período',exact:true}).count(),summary?0:1);
    assert.ok((await page.evaluate(()=>auditCalls.at(-1).p_ruta)).endsWith('#detalle-cartera'));
    assert.equal(await popup.evaluate(()=>getComputedStyle(document.querySelector('tfoot')).display),'table-row-group');

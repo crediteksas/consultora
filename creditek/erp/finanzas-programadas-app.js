@@ -4,7 +4,7 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const view=D.normalizeView(new URLSearchParams(location.search).get('vista'));
   const scope=D.scopeForView(view);
-  let paymentRecorder;
+  let paymentRecorder, reportRows = [], reportRevision = 0;
   let sb,profile,entries=[],templates=[],stores=[],modalAction=null,retailRequest=null,retailPayload=null,personPicker=null,quoteRevision=0;
   const retailWithdrawal=row=>row.entry_type==='retiro_utilidad'&&row.business_unit==='retail';
 
@@ -118,22 +118,52 @@
     moneyField('Valor confirmado','amount',record.amount==null?'':Number(record.amount))+`<div class="field full"><label for="f_note">Nota</label><textarea id="f_note" name="note" class="control" rows="3"></textarea></div>`;}
   function renderPaymentForm(record){$('modalTitle').textContent='Registrar pago';$('save').textContent='Subir soporte y registrar pago';$('formFields').innerHTML=`<input type="hidden" name="id" value="${esc(record.id)}"><div class="field full"><label for="f_payment_source">Origen del dinero</label><select id="f_payment_source" name="payment_source" class="control" required><option value="">Selecciona el origen</option><option value="banco">Banco Creditek · Bancolombia •••• 4006</option><option value="otro">Otra fuente (no mueve Banco Creditek)</option></select></div><div class="field full"><label for="f_payment_date">Fecha real del giro</label><input id="f_payment_date" name="payment_date" type="date" required></div><div class="field full"><label for="f_support">Soporte PDF o imagen (máx. 10 MB)</label><input id="f_support" name="support" class="control" type="file" accept="application/pdf,image/jpeg,image/png" required></div>`;}
 
-  function selectedEntries(){return D.filterEntries(entries,{scope,business:$('business')?.value||'',store:$('store')?.value||'',status:$('status').value,query:$('query').value,from:$('from').value,to:$('to').value});}
+  function selectedEntries(rows){return D.filterEntries(rows,{scope,business:$('business')?.value||'',store:$('store')?.value||'',status:$('status').value,query:$('query').value,from:$('from').value,to:$('to').value});}
   function actionButtons(row){if(row.status==='pendiente_aprobacion')return isOscar()?'<a class="btn primary" href="aliados-tesoreria.html?vista=gastos">Revisar en Tesorería</a>':'Esperando autorización en Tesorería';if(row.status==='aprobado'&&retailWithdrawal(row))return '<a class="btn" href="cuenta-corriente.html#retail">Ver instrucciones y validar soportes de tiendas</a>';if(row.status==='aprobado')return '<a class="btn primary" href="aliados-tesoreria.html?vista=soportes">Gestionar pago en Tesorería</a>';return '';}
   function entriesTable(rows){if(!rows.length)return empty('No hay movimientos para mostrar.');return `<div class="table-wrap"><table class="table"><thead><tr><th>Fecha</th><th>${view==='retail'?'Tienda':'Negocio'}</th><th>Movimiento</th><th>Beneficiario</th><th>Valor</th><th>Estado</th><th>Acción</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.due_date)}</td><td>${esc(view==='retail'?storeName(row.store_code):(D.BUSINESS_LABELS[row.business_unit]||row.business_unit))}</td><td><b>${esc(row.concept)}</b><small>${esc(row.entry_type==='retiro_utilidad'?'Retiro de utilidad':(D.CATEGORY_LABELS[row.category]||row.category))}</small></td><td>${esc(row.beneficiary)}<small>${esc(row.beneficiary_document||'')}</small></td><td class="amount">${row.amount?D.money(row.amount):'Por confirmar'}</td><td><span class="pill ${esc(row.status)}">${esc(D.STATUS_LABELS[row.status]||row.status)}</span></td><td>${actionButtons(row)}</td></tr>`).join('')}</tbody></table></div>`;}
   function templatesTable(rows){if(!rows.length)return empty('Aún no hay obligaciones periódicas configuradas.');return `<div class="table-wrap"><table class="table"><thead><tr><th>${view==='retail'?'Tienda':'Negocio'}</th><th>Obligación</th><th>Beneficiario</th><th>Periodicidad</th><th>Valor</th><th>Estado</th><th>Acción</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(view==='retail'?storeName(row.store_code):(D.BUSINESS_LABELS[row.business_unit]||row.business_unit))}</td><td><b>${esc(row.concept)}</b><small>${esc(D.CATEGORY_LABELS[row.category]||row.category)}</small></td><td>${esc(row.beneficiary)}</td><td>${esc(D.recurrenceLabel(row.payment_days))}</td><td class="amount">${row.amount_mode==='variable'?'Variable':D.money(row.default_amount)}</td><td><span class="pill ${row.active?'aprobado':'anulado'}">${row.active?'Activa':'Pausada'}</span></td><td><button class="btn" data-action="template" data-id="${row.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>`;}
 
-  function render(){const filtered=selectedEntries(),summary=D.summarize(filtered);$('metrics').innerHTML=(view==='retail'?
+  function renderReport(filtered){const summary=D.summarize(filtered);$('metrics').innerHTML=(view==='retail'?
     [['Pendientes',summary.pending],['Gastos registrados',D.money(summary.expenses)],['Pagados',D.money(summary.paidExpenses)],['Configuraciones activas',templates.filter(t=>t.scope===scope&&t.active).length]]:
     [['Pendientes',summary.pending],['Gastos generales',D.money(summary.expenses)],['Retiros de utilidad',D.money(summary.withdrawals)],['Pagado',D.money(summary.paidExpenses+summary.paidWithdrawals)]]).map(([label,value])=>`<article class="metric card"><small>${esc(label)}</small><strong>${esc(value)}</strong></article>`).join('');
-    $('pendingContent').innerHTML=entriesTable(filtered.filter(row=>row.status==='pendiente_aprobacion'));
     $('historyContent').innerHTML=entriesTable(filtered.filter(row=>row.status!=='pendiente_aprobacion'));
-    $('templatesContent').innerHTML=templatesTable(templates.filter(row=>row.scope===scope&&(!$('business')?.value||row.business_unit===$('business').value)&&(!$('store')?.value||row.store_code===$('store').value)));
+  }
+  function resetReport() {
+    reportRevision++; reportRows=[];
+    $('metrics').replaceChildren(); $('historyContent').replaceChildren();
+    $('exportCsv').disabled=true; $('consultMovements').disabled=false;
+    $('movementStatus').textContent='';
+  }
+  async function consultReport(event) {
+    event.preventDefault();
+    if(!$('movementReport').open)return;
+    resetReport();
+    const revision=reportRevision, from=$('from').value, to=$('to').value;
+    if(!from || !to || from>to) {
+      $('movementStatus').textContent='Selecciona un período válido.';
+      return;
+    }
+    $('consultMovements').disabled=true; $('movementStatus').textContent='Consultando…';
+    try {
+      const data=await window.CreditekTableroEjecutivos.allRows(sb,'financial_entries','*','id',
+        q=>q.eq('scope',scope).gte('due_date',from).lte('due_date',to));
+      if(revision!==reportRevision)return;
+      data.sort((a,b)=>b.due_date.localeCompare(a.due_date));
+      data.forEach(row=>row.store_name=storeName(row.store_code));
+      reportRows=selectedEntries(data);
+      renderReport(reportRows);
+      $('exportCsv').disabled=!reportRows.length; $('movementStatus').textContent='';
+    }catch(error){if(revision===reportRevision)$('movementStatus').textContent=errorText(error);}
+    finally{if(revision===reportRevision)$('consultMovements').disabled=false;}
+  }
+  function render(){
+    $('pendingContent').innerHTML=entriesTable(selectedEntries(entries).filter(row=>row.status==='pendiente_aprobacion'));
+    $('templatesContent').innerHTML=templatesTable(templates.filter(row=>row.scope===scope&&(!$('business').value||row.business_unit===$('business').value)&&(!$('store').value||row.store_code===$('store').value)));
   }
 
-  async function load(){notice('Actualizando control financiero…');const generated=await sb.rpc('finanzas_generar_pendientes');if(generated.error){notice(errorText(generated.error),true);return;}
-    const [entryResult,templateResult,storeResult]=await Promise.all([sb.from('financial_entries').select('*').eq('scope',scope).order('due_date',{ascending:false}),sb.from('financial_recurring_templates').select('*').eq('scope',scope).order('created_at',{ascending:false}),sb.from('origenes').select('codigo,nombre').eq('tipo','propia').eq('activo',true).order('nombre')]);
-    const error=entryResult.error||templateResult.error||storeResult.error;if(error){notice(errorText(error),true);return;}entries=entryResult.data||[];templates=templateResult.data||[];stores=storeResult.data||[];entries.forEach(row=>row.store_name=storeName(row.store_code));$('store').innerHTML='<option value="">Todas las tiendas</option>'+stores.map(store=>`<option value="${esc(store.codigo)}">${esc(store.nombre)}</option>`).join('');notice('');render();}
+  async function load(){resetReport();const selectedStore=$('store').value;notice('Actualizando control financiero…');const generated=await sb.rpc('finanzas_generar_pendientes');if(generated.error){notice(errorText(generated.error),true);return;}
+    const [entryResult,templateResult,storeResult]=await Promise.all([sb.from('financial_entries').select('*').eq('scope',scope).eq('status','pendiente_aprobacion').order('due_date',{ascending:false}),sb.from('financial_recurring_templates').select('*').eq('scope',scope).order('created_at',{ascending:false}),sb.from('origenes').select('codigo,nombre').eq('tipo','propia').eq('activo',true).order('nombre')]);
+    const error=entryResult.error||templateResult.error||storeResult.error;if(error){notice(errorText(error),true);return;}entries=entryResult.data||[];templates=templateResult.data||[];stores=storeResult.data||[];entries.forEach(row=>row.store_name=storeName(row.store_code));$('store').innerHTML='<option value="">Todas las tiendas</option>'+stores.map(store=>`<option value="${esc(store.codigo)}">${esc(store.nombre)}</option>`).join('');if(stores.some(store=>store.codigo===selectedStore))$('store').value=selectedStore;notice('');render();}
 
   async function saveTemplate(data){const days=[Number(data.get('day1')),data.get('day2')?Number(data.get('day2')):null].filter(Boolean);let account,amount;try{account=window.KoraPaymentDestination.format(data.get('bank')==='Otro'?data.get('other_bank'):data.get('bank'),data.get('account_type'),data.get('account'));amount=D.parseMoneyInput(data.get('amount'));if(data.get('amount_mode')==='fijo'&&!(amount>0))throw new Error('Ingresa un valor fijo mayor que cero.');}catch(error){return {error};}return sb.rpc('finanzas_guardar_recurrencia',{p_id:$('recordId').value||null,p_scope:scope,p_business_unit:view==='retail'?'retail':data.get('business'),p_store_code:view==='retail'?data.get('store'):null,p_category:data.get('category'),p_concept:data.get('concept'),p_beneficiary:data.get('beneficiary'),p_beneficiary_document:data.get('document')||null,p_destination_account:account,p_amount_mode:data.get('amount_mode'),p_default_amount:data.get('amount_mode')==='fijo'?amount:null,p_payment_days:days,p_start_date:data.get('start'),p_end_date:data.get('end')||null,p_active:data.get('active')==='on'});}
   async function saveManual(data){let account,quote,requested;try{const bank=data.get('bank')==='Otro'?data.get('other_bank'):data.get('bank');account=data.get('entry_type')==='retiro_utilidad'&&data.get('business')==='retail'?D.destinationAccount(bank,data.get('account_type'),data.get('account')):window.KoraPaymentDestination.format(bank,data.get('account_type'),data.get('account'));
@@ -168,11 +198,15 @@
     finally{$('save').disabled=false;}
   }
 
-  function download(){const rows=selectedEntries();if(!rows.length){notice('No hay datos en el rango seleccionado.',true);return;}try{if(!window.XLSX || !window.KoraFinancialReports)throw new Error('No se cargó el exportador. Actualiza la página y vuelve a intentar.');const book=window.KoraFinancialReports.workbook(rows,D,window.XLSX);window.XLSX.writeFile(book,`finanzas-${view}-${today()}.xlsx`);notice('Informe Excel generado con el destino bancario registrado.');}catch(error){notice(errorText(error),true);}}
+  function download(){const rows=reportRows;if(!rows.length){notice('No hay datos en el rango seleccionado.',true);return;}try{if(!window.XLSX || !window.KoraFinancialReports)throw new Error('No se cargó el exportador. Actualiza la página y vuelve a intentar.');const book=window.KoraFinancialReports.workbook(rows,D,window.XLSX);window.XLSX.writeFile(book,`finanzas-${view}-${today()}.xlsx`);notice('Informe Excel generado con el destino bancario registrado.');}catch(error){notice(errorText(error),true);}}
   function paymentOrder(){location.href='aliados-tesoreria.html?vista=ordenes';}
   function configurePage(){$('pageTitle').textContent=view==='retail'?'Gastos periódicos de Retail':'Gastos y retiros';$('pageSubtitle').textContent=view==='retail'?'Nómina, arriendos y obligaciones gerenciales configuradas por persona y tienda.':'Control general separado por Retail, B2B y Aliados.';$('separationNotice').innerHTML=view==='retail'?'<strong>Control separado</strong>Estos gastos no se mezclan con los gastos diarios de caja ni modifican la utilidad de la tienda.':'<strong>Regla contable protegida</strong>Los gastos se identifican por negocio. Los retiros de utilidad se muestran aparte y nunca se contabilizan como gasto.';document.querySelectorAll('.retail-only').forEach(el=>el.classList.toggle('hidden',view!=='retail'));document.querySelectorAll('.general-only').forEach(el=>el.classList.toggle('hidden',view!=='general'));}
   document.addEventListener('click',event=>{const button=event.target.closest('[data-action]');if(!button)return;const record=(button.dataset.action==='template'?templates:entries).find(row=>row.id===button.dataset.id);if(record)openModal(button.dataset.action,record);});
-  ['query','business','store','status','from','to'].forEach(id=>$(id)?.addEventListener(id==='query'?'input':'change',render));
+  function filtersChanged(){resetReport();render();}
+  $('movementFilters').addEventListener('input',filtersChanged);
+  $('movementFilters').addEventListener('change',filtersChanged);
+  $('movementFilters').addEventListener('submit',consultReport);
+  $('movementReport').addEventListener('toggle',()=>{if(!$('movementReport').open)resetReport();});
   $('newRecurring').addEventListener('click',()=>openModal('template'));$('newExpense').addEventListener('click',()=>openModal('manual',{entry_type:'gasto'}));$('newWithdrawal').addEventListener('click',()=>openModal('manual',{entry_type:'retiro_utilidad'}));$('exportCsv').addEventListener('click',download);$('cancel').addEventListener('click',closeModal);$('form').addEventListener('submit',submit);
   $('exportPaymentOrder').addEventListener('click',paymentOrder);
   document.addEventListener('socios-inventario-registrado',()=>load());

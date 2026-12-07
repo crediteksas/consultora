@@ -170,7 +170,7 @@ table.kardex-tabla tbody tr:hover { background: rgba(0,196,204,0.04); }
         </div>
         <div class="filtros-acciones">
           <button class="btn-secundario" id="btnLimpiarFiltros">Limpiar</button>
-          <button class="btn-primary" id="btnBuscar">Buscar</button>
+          <button class="btn-primary" id="btnBuscar" disabled>Consultar</button>
         </div>
       </div>
     </div>
@@ -297,6 +297,7 @@ function tipoInfo(valor) {
 }
 const REF_LABEL = { cambio_proveedor_defectuoso: 'Defectuoso entregado al proveedor', cambio_proveedor_reemplazo: 'Reemplazo del proveedor · disponible', devolucion_defectuosa: 'Devolución · defectuoso recibido', salida_no_conforme: 'Salida de no conformes · destino pendiente', venta: 'Venta', remision: 'Remisión', traslado: 'Traslado', ajuste: 'Ajuste', conteo_inventario: 'Conteo autorizado' };
 const REF_HREF = { cambio_proveedor_defectuoso: 'inventario.html', cambio_proveedor_reemplazo: 'inventario.html', devolucion_defectuosa: 'inventario.html', salida_no_conforme: 'inventario.html#conteos', venta: 'ventas.html', remision: 'remisiones.html', traslado: 'traslados.html', ajuste: 'ajustes.html', conteo_inventario: 'inventario.html#conteos' };
+let consultaKardex = 0;
 let ultimoInformeKardex = [];
 let contextoInformeKardex = null;
 
@@ -335,6 +336,11 @@ function initPagina() {
   document.getElementById('filtroProductoTexto').addEventListener('input', onProductoTextoChange);
   document.getElementById('filtroImei').addEventListener('keydown', (e) => { if (e.key === 'Enter') buscarMovimientos(); });
 
+  for (const input of document.querySelectorAll('.filtros-grid input, .filtros-grid select')) {
+    input.addEventListener('input', invalidarKardex);
+    input.addEventListener('change', invalidarKardex);
+  }
+  invalidarKardex();
   cargarFiltros();
 }
 
@@ -363,7 +369,7 @@ async function cargarFiltros() {
     sel.disabled = true;
   }
 
-  buscarMovimientos();
+  document.getElementById('btnBuscar').disabled = false;
 }
 
 function nombreTienda(codigo) {
@@ -397,22 +403,37 @@ function limpiarFiltros() {
   const hace30 = new Date(Date.now() - 30 * 86400000);
   document.getElementById('filtroHasta').value = isoFecha(hoy);
   document.getElementById('filtroDesde').value = isoFecha(hace30);
-  buscarMovimientos();
+  invalidarKardex();
 }
 
-async function buscarMovimientos() {
+function invalidarKardex() {
+  consultaKardex++;
+  document.getElementById('tbodyKardex').replaceChildren();
+  document.getElementById('infoResultados').textContent = 'Selecciona el período y pulsa Consultar.';
   ultimoInformeKardex=[];
   contextoInformeKardex=null;
   document.getElementById('btnExportarKardex').disabled=true;
+}
+
+async function buscarMovimientos() {
+  if (document.getElementById('btnBuscar').disabled) return;
+  invalidarKardex();
+  const solicitud = consultaKardex;
   const tbody = document.getElementById('tbodyKardex');
   const info = document.getElementById('infoResultados');
   tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state">Buscando...</div></td></tr>';
 
   const imei = document.getElementById('filtroImei').value.trim();
   const filtrosConsulta={imei,tienda:document.getElementById('filtroTienda').value,tipo:document.getElementById('filtroTipo').value,producto:productoSeleccionadoId,desde:document.getElementById('filtroDesde').value,hasta:document.getElementById('filtroHasta').value};
+  if (!filtrosConsulta.desde || !filtrosConsulta.hasta || filtrosConsulta.desde > filtrosConsulta.hasta) {
+    tbody.replaceChildren();
+    info.textContent = 'Selecciona un período válido.';
+    return;
+  }
   let unidadId = null;
   if (imei) {
     const { data: unidad } = await sb.from('unidades_lectura').select('id').eq('imei', imei).maybeSingle();
+    if (solicitud !== consultaKardex) return;
     if (!unidad) {
       tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state">No existe ninguna unidad con ese IMEI.</div></td></tr>';
       info.textContent = '';
@@ -450,6 +471,7 @@ async function buscarMovimientos() {
     let q = consulta();
     if (ultimoId !== null) q = q.lt('id', ultimoId);
     const pagina = await q;
+    if (solicitud !== consultaKardex) return;
     if (pagina.error) { error = pagina.error; break; }
     data.push(...(pagina.data || []));
     if ((pagina.data || []).length < 500) break;
@@ -463,10 +485,6 @@ async function buscarMovimientos() {
   }
 
   const movimientos = (data || []).sort((a,b) => new Date(b.created_at)-new Date(a.created_at) || Number(b.id)-Number(a.id));
-  ultimoInformeKardex=movimientos;
-  contextoInformeKardex={...filtrosConsulta,corte:instanteConsulta};
-  document.getElementById('btnExportarKardex').disabled=!movimientos.length;
-
   // Contexto de dirección para traslados (una sola consulta batch, no N+1).
   const idsTraslado = [...new Set(movimientos.filter(m => m.referencia_tipo === 'traslado').map(m => m.referencia_id))];
   let trasladosMap = {};
@@ -474,6 +492,11 @@ async function buscarMovimientos() {
     const { data: traslados } = await sb.from('traslados').select('id, consecutivo, tienda_origen, tienda_destino').in('id', idsTraslado);
     (traslados || []).forEach(t => { trasladosMap[t.id] = t; });
   }
+
+  if (solicitud !== consultaKardex) return;
+  ultimoInformeKardex=movimientos;
+  contextoInformeKardex={...filtrosConsulta,corte:instanteConsulta};
+  document.getElementById('btnExportarKardex').disabled=!movimientos.length;
 
   info.textContent = `${movimientos.length} movimiento${movimientos.length === 1 ? '' : 's'} · rango completo`;
 

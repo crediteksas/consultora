@@ -34,11 +34,11 @@ const KORA_SHELL_ASSET_VERSION = '2.0.45';
 const KORA_ACCESS_CONTROL_ASSET_VERSION = '2.0.45';
 const KORA_PRODUCT_ASSET_VERSION = '2.0.5';
 const KORA_AUDIT_ASSET_VERSIONS = Object.freeze({
-  'conteos-ui.js': '1.2.6',
+  'conteos-ui.js': '1.2.8',
   'tablero-utilidad.js': '1.0.5',
   'incidencias-app.js': '1.3.5',
   'kora-incident-management.js': '1.2.5',
-  'aliados-v1-1-app.js': '1.1.45',
+  'aliados-v1-1-app.js': '1.1.47',
 });
 
 async function copyFileFromRoot(rootDir, outDir, relative) {

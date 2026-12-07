@@ -35,6 +35,7 @@ test('informes de saldos B2B: resumen, detalle y totales exactos sin cruzar cré
    window.supabase={createClient:()=>sb};window.reportSb=sb;
   });
   await page.goto('https://kora.test/creditek/erp/resumen-saldos-b2b.html');
+  await page.locator('#actualizar').click();
   await page.locator('#tiendasRows').getByText('Móvil Shopping').waitFor();
   const providerText=await page.locator('#proveedoresRows tr').filter({hasText:'Proveedor prueba'}).textContent();
   assert.match(providerText,/Saldo a favor considerado en el saldo neto/);assert.match(providerText,/Facturas vencidas/);
@@ -69,7 +70,7 @@ test('informes de saldos B2B: resumen, detalle y totales exactos sin cruzar cré
    const [popup]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Generar PDF',exact:true}).click()]);
    await popup.getByRole('heading',{name:'Resumen de saldos B2B',exact:true}).waitFor();
    const text=await popup.locator('body').textContent();
-   assert.match(text,/Total por pagar mostrado/);assert.match(text,/700\.000,25/);assert.match(text,/200\.000,50/);assert.match(text,/1\.200\.000,60/);
+   assert.match(text,/Total por pagar mostrado/);assert.match(text,/700\.000/);assert.match(text,/200\.001/);assert.match(text,/1\.200\.001/);
    assert.match(text,/Capital de trabajo B2B/);
    if(mode==='summary')assert.doesNotMatch(text,/Proveedor prueba|Móvil Shopping/);
    else {assert.match(text,/Proveedor prueba/);assert.match(text,/Móvil Shopping/);assert.match(text,/Facturas vencidas/);assert.match(text,/Saldo a favor considerado en el saldo neto/);assert.doesNotMatch(text,/antes de cruzar créditos|aún sin cruzar con documentos/);assert.equal(await popup.locator('tfoot').count(),2);}
@@ -108,9 +109,8 @@ test('informes de saldos B2B: resumen, detalle y totales exactos sin cruzar cré
   const empty=await snapshot('detailed');
   assert.ok(empty.tables.every(t=>t.rows.length===0));assert.equal(empty.tables[0].totalRows[0][2],'$ 0,00');assert.equal(empty.tables[1].totalRows[0][3],'$ 0,00');
   await page.evaluate(()=>window.failTable='facturas_proveedor');await page.locator('#actualizar').click();await page.locator('#error').waitFor();
-  const failed=await snapshot('summary');
-  assert.ok(failed.metrics.every(([,value])=>value==='—'));assert.ok(failed.tables.length===0);assert.match(failed.notes.join(' '),/No fue posible consultar/);
-  await assert.rejects(()=>page.evaluate(()=>window.KoraReportExport.prepareReport({rol:'gerencia',nombre:'Prueba'},{mode:'summary'})),/No hay datos consultados/);
+  await assert.rejects(()=>snapshot('summary'),/Consulta los saldos actuales/);
+  await assert.rejects(()=>page.evaluate(()=>window.KoraReportExport.prepareReport({rol:'gerencia',nombre:'Prueba'},{mode:'summary'})),/Consulta los saldos actuales/);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

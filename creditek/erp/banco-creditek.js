@@ -185,8 +185,15 @@
     $('monto').oninput=()=>{requestId=null;validarSolicitud()};
     $('concepto').oninput=()=>{requestId=null;validarSolicitud()};
     $('solicitar').onclick=solicitar;
-    try{await cargar()}catch(e){$('cuentaEstado').textContent='No fue posible cargar Banco: '+e.message;}
-    document.addEventListener('kora-supplier-payment-changed',event=>{if(event.detail?.source!=='supplier-workspace'&&!busy)cargar().catch(()=>{});});
+    let deferred = $('showHistory')?.classList.contains('active') ||
+      (!$('showSupplierPayments')?.classList.contains('active') && ['historial','pagos-realizados'].includes(new URLSearchParams(location.search).get('vista')));
+    const cargarSolicitudes = () => cargar().catch(e=>{ $('cuentaEstado').textContent='No fue posible cargar Banco: '+e.message; });
+    document.addEventListener('kora-tesoreria-vista',event=>{
+      if (event.detail === 'history') deferred = true;
+      if (deferred && event.detail === 'suppliers') { deferred = false; cargarSolicitudes(); }
+    });
+    if (!deferred) await cargarSolicitudes();
+    document.addEventListener('kora-supplier-payment-changed',event=>{if(!deferred && event.detail?.source!=='supplier-workspace'&&!busy)cargarSolicitudes();});
   }
   iniciar();
 })();

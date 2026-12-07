@@ -13,13 +13,14 @@
  root.innerHTML=`<div class="section-head"><div><h2>Liquidación de socios por inventario</h2><p>Registra solo dinero ya entregado o pagado, con soporte. Mayte decide los retiros parciales y los aportes; KORA no realiza transferencias.</p></div></div>
  <div class="socios-body"><div class="socios-toolbar"><label>Mes del inventario<input id="siMes" class="control" type="month" value="${today().slice(0,7)}"></label><button id="siActualizar" class="btn" type="button">Consultar inventarios</button></div>
  <p id="siEstado" role="status" aria-live="polite"></p><p>El inventario cerrado puede dejar utilidad pendiente de retirar o pérdida pendiente de cubrir. Cada movimiento se aplica solo a su inventario.</p><div id="siPendientes"></div><div id="siResumen" class="socios-summary"></div><div id="siResultados" class="table-wrap"></div><div id="siRevisiones"></div>
- <form id="siForm"><h3>Registrar retiro y reparto realizado</h3><div class="form-grid"><div class="field"><label for="siFuente">Inventario de la tienda que entrega el dinero</label><select id="siFuente" class="control" required disabled><option value="">Consulta el mes primero</option></select></div><div class="field"><label for="siFecha">Fecha real de entrega / pago</label><input id="siFecha" type="date" class="control" required value="${today()}" max="${today()}"></div></div>
+ <form id="siForm" hidden><h3>Registrar retiro y reparto realizado</h3><div class="form-grid"><div class="field"><label for="siFuente">Inventario de la tienda que entrega el dinero</label><select id="siFuente" class="control" required disabled><option value="">Consulta el mes primero</option></select></div><div class="field"><label for="siFecha">Fecha real de entrega / pago</label><input id="siFecha" type="date" class="control" required value="${today()}" max="${today()}"></div></div>
  <p id="siEfectos">Selecciona la tienda positiva. Su deuda con B2B no disminuye por este retiro.</p>
  <div id="siDestinos"></div><div class="actions"><button id="siAgregar" type="button" class="btn">Agregar destino al reparto</button></div>
  <div class="field"><label for="siMotivo">Explicación del retiro y los aportes</label><textarea id="siMotivo" class="control" minlength="8" required rows="2"></textarea></div>
  <label class="socios-check"><input id="siConfirmar" type="checkbox" required><span>Confirmo que el dinero ya se entregó y que el reparto corresponde a los mismos socios.</span></label>
  <p id="siTotal" class="socios-total">TOTAL A RETIRAR DE CAJA: ${money(0)}</p><button id="siGuardar" class="btn primary" type="submit" disabled>Registrar movimiento realizado</button></form>
- <h3>Liquidaciones registradas del mes</h3><div id="siHistorial"></div></div>`;
+ <div id="siHistoricoPanel" hidden><h3>Liquidaciones registradas del mes</h3><div id="siHistorial"></div></div></div>`;
+ let selectedMonth=$('siMes').value;
  function status(text,error=false){$('siEstado').textContent=text;$('siEstado').className=error?'error':'';}
  function amounts(){return [...root.querySelectorAll('[data-si-destino]')].map(row=>({row,amount:D.parseMoneyInput(row.querySelector('[name=monto]').value)}));}
  function preview(){
@@ -82,17 +83,19 @@
  }
  async function all(table,columns){const rows=[];for(let offset=0;;offset+=500){const r=await sb.from(table).select(columns).order('id').range(offset,offset+499);if(r.error)throw r.error;if(!Array.isArray(r.data))throw Error('Respuesta incompleta al consultar '+table);rows.push(...r.data);if(r.data.length<500)return rows;}}
  async function load(){
-  if(busy||reviewPending)return;const selected=$('siFuente').value;busy=true;loaded=false;lock(true);status('Consultando resultados y movimientos registrados…');
-  try{const [r,providers,bills]=await Promise.all([sb.rpc('socios_inventario',{p_accion:'consultar',p_datos:{mes:$('siMes').value}}),all('proveedores','id,nombre,activo'),all('facturas_proveedor','id,proveedor_id,numero,saldo')]);
+  if(!sb||busy||reviewPending)return;
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth)){status('Selecciona un mes válido.',true);return;}
+  const selected=$('siFuente').value;busy=true;loaded=false;lock(true);status('Consultando resultados y movimientos registrados…');
+  try{const [r,providers,bills]=await Promise.all([sb.rpc('socios_inventario',{p_accion:'consultar',p_datos:{mes:selectedMonth}}),all('proveedores','id,nombre,activo'),all('facturas_proveedor','id,proveedor_id,numero,saldo')]);
    if(r.error)throw r.error;if(!Array.isArray(r.data?.cortes)||!Array.isArray(r.data?.operaciones))throw Error('La consulta de inventarios está incompleta.');
    cuts=r.data.cortes;operations=r.data.operaciones;invoices=bills.filter(x=>providers.some(p=>p.id===x.proveedor_id&&p.activo)).map(x=>({...x,proveedor:providers.find(p=>p.id===x.proveedor_id).nombre}));
-   loaded=true;$('siRevisiones').replaceChildren();results();
+   loaded=true;$('siForm').hidden=false;$('siHistoricoPanel').hidden=false;$('siRevisiones').replaceChildren();results();
    if(prepared&&operations.some(o=>o.id===request)){prepared=null;request=crypto.randomUUID();$('siForm').reset();status('El movimiento ya estaba registrado. Se recuperó su confirmación sin duplicarlo.');}
    else{if(prepared)$('siFuente').value=prepared.corte_id;else if(cuts.some(c=>c.corte_id===selected))$('siFuente').value=selected;
     const ready=positive().filter(c=>c.listo&&Number(c.disponible)>0).length,blocked=positive().filter(c=>!c.listo).length;
     status(prepared?'Hay un envío pendiente de confirmar. Reintenta la misma solicitud; no la crees otra vez.':`${cuts.length} inventarios cerrados consultados. ${ready} con utilidad habilitada para retirar; ${cuts.filter(c=>!c.listo).length} resultados por revisar. Usa Ver qué revisar en cada tienda.${!ready&&blocked?' Selecciona uno para ver el bloqueo; la revisión de retiros anteriores está en la tabla.':''}`);}
    if(!prepared){$('siDestinos').replaceChildren();addDestination();}
-  }catch(error){cuts=[];operations=[];status('No se pudo verificar la liquidación. '+error.message,true);$('siPendientes').replaceChildren();$('siResumen').replaceChildren();$('siResultados').textContent='Consulta incompleta: no equivale a cero.';$('siHistorial').textContent='No se pudo comprobar el historial; vuelve a consultar.';$('siFuente').replaceChildren();}
+  }catch(error){cuts=[];operations=[];$('siForm').hidden=!prepared;$('siHistoricoPanel').hidden=true;$('siRevisiones').replaceChildren();status('No se pudo verificar la liquidación. '+error.message,true);$('siPendientes').replaceChildren();$('siResumen').replaceChildren();$('siResultados').textContent='Consulta incompleta: no equivale a cero.';$('siHistorial').textContent='No se pudo comprobar el historial; vuelve a consultar.';$('siFuente').replaceChildren();}
   finally{busy=false;lock(Boolean(prepared)||Boolean(reviewPending));if(prepared)$('siGuardar').disabled=!loaded;else preview();}
  }
  async function review(cut){
@@ -175,7 +178,12 @@
   finally{busy=false;lock(Boolean(prepared));if(prepared){$('siGuardar').textContent='Reintentar la misma solicitud';$('siGuardar').disabled=!loaded;}else{$('siGuardar').textContent='Registrar movimiento realizado';preview();}}
  }
  $('siForm').addEventListener('submit',submit);$('siFuente').addEventListener('change',preview);$('siAgregar').onclick=addDestination;$('siActualizar').onclick=load;
- $('siMes').onchange=()=>{loaded=false;cuts=[];operations=[];$('siFuente').replaceChildren();$('siRevisiones').replaceChildren();$('siPendientes').replaceChildren();$('siResumen').replaceChildren();$('siResultados').textContent='Pulsa Consultar inventarios para cargar el nuevo mes.';$('siHistorial').textContent='Consulta el mes seleccionado para ver su historial.';lock(true);$('siMes').disabled=false;$('siActualizar').disabled=false;$('siGuardar').disabled=true;};
+ $('siMes').oninput=$('siMes').onchange=()=>{
+  if(prepared||reviewPending||busy){$('siMes').value=selectedMonth;return;}
+  if($('siMes').value===selectedMonth)return;
+  selectedMonth=$('siMes').value;loaded=false;invoices=[];$('siForm').hidden=true;$('siHistoricoPanel').hidden=true;status('');cuts=[];operations=[];$('siFuente').replaceChildren();$('siRevisiones').replaceChildren();$('siPendientes').replaceChildren();$('siResumen').replaceChildren();$('siResultados').textContent='Pulsa Consultar inventarios para cargar el nuevo mes.';$('siHistorial').textContent='Consulta el mes seleccionado para ver su historial.';lock(true);$('siActualizar').disabled=!sb;
+ };
  root.addEventListener('click',async event=>{const diagnostic=event.target.closest('[data-si-diagnostico]');if(diagnostic){await diagnose(diagnostic.dataset.siDiagnostico);return;}const revision=event.target.closest('[data-si-revisar]');if(revision){await review(revision.dataset.siRevisar);return;}const button=event.target.closest('[data-si-soporte]');if(!button)return;const popup=window.open('about:blank','_blank');if(!popup){status('Permite ventanas emergentes para abrir el soporte.',true);return;}popup.opener=null;try{const r=await sb.storage.from('soportes').createSignedUrl(button.dataset.siSoporte,60);if(r.error||!r.data?.signedUrl)throw r.error||Error('No se pudo abrir el soporte');popup.location.href=r.data.signedUrl;}catch(error){popup.close();status(error.message,true);}});
- const start=context=>{sb=context.sb;load();};if(window.creditekSidebar?.sb)start(window.creditekSidebar);else document.addEventListener('kora-sidebar-ready',()=>start(window.creditekSidebar),{once:true});
+ $('siActualizar').disabled=true;
+ const start=context=>{sb=context.sb;lock(true);};if(window.creditekSidebar?.sb)start(window.creditekSidebar);else document.addEventListener('kora-sidebar-ready',()=>start(window.creditekSidebar),{once:true});
 })();

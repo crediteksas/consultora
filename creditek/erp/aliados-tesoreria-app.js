@@ -66,6 +66,8 @@
     cobros,
     clients,
     expenses;
+  const PAYMENT_COLUMNS = "*,liquidation_beneficiaries(id,nombre,identificacion,tipo,origen_codigo),beneficiary_bank_accounts(id,banco,tipo_cuenta,numero_cuenta,validada),liquidations(id,plataforma,fecha_corte,estado,frozen_at,approved_at,approved_by),payment_items(operation_id,concepto,valor,liquidation_operations(ejecutivo_id,ejecutivos(nombre)))";
+  let historyData = {}, historyRevision = 0;
   let historySelection = null, historyPage = 1, historyLoadedAt = null;
   const canAuthorize = () =>
     profile?.rol === "gerencia" && profile?.activo !== false;
@@ -99,7 +101,7 @@
   }
   function paymentBusinessName(p) {
     return p.payment_kind === "aliado"
-      ? window.CreditekTesoreriaTercerizacion.paymentBusinessName(p, data.origins)
+      ? window.CreditekTesoreriaTercerizacion.paymentBusinessName(p, treasuryView === 'history' ? historyData.origins : data.origins)
       : null;
   }
   function paymentExecutiveNames(payments) {
@@ -199,12 +201,11 @@
     }
     return data || [];
   }
-  async function loadCompensations(tableName = "retail_b2b_compensations", columns = "*", dateColumn = "created_at") {
+  async function loadCompensations(tableName = "retail_b2b_compensations", columns = "*", dateColumn = "created_at", filter = q => q) {
     const rows = [], ids = new Set();
     let total;
     do {
-      const result = await sb.from(tableName)
-        .select(columns, { count: "exact" })
+      const result = await filter(sb.from(tableName).select(columns, { count: "exact" }))
         .order(dateColumn, { ascending: false }).order("id", { ascending: false })
         .range(rows.length, rows.length + 499);
       if (result.error) throw result.error;
@@ -271,6 +272,7 @@
     }
   }
   async function load() {
+    if (treasuryView === "history") { resetHistory(); return; }
     if (preparation && treasuryView === "operational") await preparation.mount($("#paymentDataPending"));
     const [
       balances,
@@ -299,7 +301,7 @@
       safe(sb.from("treasury_unit_balances").select("*"), true),
       safe(sb.from("liquidation_treasury_destinations").select("*")),
       loadCompensations("payment_orders",
-            "*,liquidation_beneficiaries(id,nombre,identificacion,tipo,origen_codigo),beneficiary_bank_accounts(id,banco,tipo_cuenta,numero_cuenta,validada),liquidations(id,plataforma,fecha_corte,estado,frozen_at,approved_at,approved_by),payment_items(operation_id,concepto,valor,liquidation_operations(ejecutivo_id,ejecutivos(nombre)))",
+            PAYMENT_COLUMNS,
       ),
       safe(
         sb
@@ -359,7 +361,6 @@
     data.payments = payments.map(normalizePayment);
     data.dispatches.forEach(d=>d.payment_dispatch_items.sort((a,b)=>a.position-b.position));
     fillCompensationStores();
-    historyLoadedAt = new Date();
     render();
     $('#supplierBankAuthorized').innerHTML = window.CreditekPagosUnificados.supplierCards(supplierBankPayments,cop,
       new Set(dispatches.flatMap(d=>d.payment_dispatch_items.map(i=>i.report_ref)))) || '<p>No hay pagos a proveedores autorizados pendientes de giro.</p>';
@@ -441,19 +442,89 @@
     const to = $("#historyTo")?.value || "";
     return { from, to, invalid:Boolean(from && to && from > to) };
   }
+  async function loadHistorySlice({kind, from, to}, vigente) {
+    // FECHA_PAGADA y emisión son instantes; los cortes y movement_date son fechas civiles.
+    const start = from + 'T05:00:00.000Z';
+    const end = new Date(new Date(to + 'T05:00:00.000Z').getTime() + 86400000).toISOString();
+    const instants = (q, col) => q.gte(col, start).lt(col, end);
+    const days = (q, col) => q.gte(col, from).lte(col, to);
+    const paginas = (table, columns, order, filter) => loadCompensations(table, columns, order, q => {
+      if (!vigente()) throw new Error('Cambió la consulta de Tesorería.');
+      return filter(q);
+    });
+    if (kind === 'expenses') {
+      const movements = await paginas('treasury_movements','*','movement_date',
+        q => days(q,'movement_date').not('aliados_gasto_id','is',null).in('status',['pagado','conciliado','rechazado','anulado']));
+      return { movements };
+    }
+    if (kind === 'dispatches') {
+      const columns = '*,payment_dispatch_items(*)';
+      const groups = await Promise.all([
+        paginas('payment_dispatches',columns,'original_issued_at',q => instants(q,'original_issued_at')),
+        paginas('payment_dispatches',columns,'created_at',q => instants(q.is('original_issued_at',null),'created_at')),
+      ]);
+      if (!vigente()) return {};
+      const dispatches = groups.flat();
+      const supports = new Map();
+      const bySource = new Map();
+      for (const d of dispatches) {
+        const items = d.payment_dispatch_items || [];
+        items.sort((a,b)=>a.position-b.position);
+        for (const item of items) {
+          const id = item.snapshot?.id;
+          if (!id) continue;
+          const prefix = String(item.report_ref || '').split('-')[0];
+          if (!bySource.has(prefix)) bySource.set(prefix, new Set());
+          bySource.get(prefix).add(id);
+        }
+      }
+      const sources = {PO:['payment_orders','soporte_path'], TM:['treasury_movements','support_path']};
+      if (financialRecorder) {
+        sources.BP = ['banco_creditek_pagos_proveedor','soporte_path'];
+        sources.FIN = ['financial_entries','support_path'];
+      }
+      for (const [prefix, ids] of bySource) {
+        if (!Object.hasOwn(sources,prefix)) continue;
+        const [table, path] = sources[prefix];
+        const values = [...ids];
+        for (let i=0; i<values.length; i+=100) {
+          if (!vigente()) return {};
+          const rows = await safe(sb.from(table).select('id,'+path).in('id',values.slice(i,i+100)));
+          for (const row of rows) if (row[path]) supports.set(prefix+'-'+row.id,row[path]);
+        }
+      }
+      return {dispatches, supports};
+    }
+    const legacy = q => q.eq('historico_inicial',true).is('fecha_pagada',null);
+    const groups = await Promise.all([
+      paginas('payment_orders',PAYMENT_COLUMNS,'fecha_pagada',q => instants(q,'fecha_pagada').or('estado.in.(pagado,conciliado),historico_inicial.eq.true')),
+      paginas('payment_orders',PAYMENT_COLUMNS,'cutoff_snapshot',q => days(legacy(q),'cutoff_snapshot')),
+      paginas('payment_orders',PAYMENT_COLUMNS.replace('liquidations(','liquidations!inner('),'created_at',
+        q => days(legacy(q).is('cutoff_snapshot',null),'liquidations.fecha_corte')),
+    ]);
+    if (!vigente()) return {};
+    const payments = groups.flat().map(p => normalizePayment({...p, liquidation_beneficiaries: p.liquidation_beneficiaries || {}}));
+    const codes = [...new Set(payments.filter(p=>!p.business_snapshot?.name && !p.business_snapshot?.nombre).map(p=>p.origin_code).filter(Boolean))];
+    const origins = [];
+    for (let i=0; i<codes.length; i+=100) {
+      if (!vigente()) return {};
+      origins.push(...await safe(sb.from('origenes').select('codigo,nombre').in('codigo',codes.slice(i,i+100))));
+    }
+    return {payments, origins};
+  }
   function historyRecords(kind) {
-    if (kind === "dispatches") return (data.dispatches || []).map(d => ({
+    if (kind === "dispatches") return (historyData.dispatches || []).map(d => ({
       id:d.id, date:d.original_issued_at || d.created_at, dispatch:d,
       amount:(d.payment_dispatch_items || []).reduce((n,i) => n + Number(i.snapshot?.valor || 0),0),
       search:[`OP-${String(d.consecutive).padStart(6,'0')}`,d.original_reference,d.note,
         ...(d.payment_dispatch_items || []).flatMap(i => [i.snapshot?.beneficiary_name,i.snapshot?.concept,i.snapshot?.business_name])].join(' '),
     }));
-    if (kind === "expenses") return (data.movements || []).filter(x => x.aliados_gasto_id &&
+    if (kind === "expenses") return (historyData.movements || []).filter(x => x.aliados_gasto_id &&
       ["pagado","conciliado","rechazado","anulado"].includes(x.status)).map(x => ({
         id:x.id,date:x.movement_date,amount:x.amount,movement:x,
         search:[x.beneficiary,x.concept,x.status].join(' '),
       }));
-    return window.CreditekTesoreriaTercerizacion.paymentHistoryRows(data.payments || [], {origins:data.origins || []})
+    return window.CreditekTesoreriaTercerizacion.paymentHistoryRows(historyData.payments || [], {origins:historyData.origins || []})
       .map(row => ({id:row.payment.id,date:row.paidDate,amount:row.payment.valor,paymentRow:row,
         search:[`PO-${shortId(row.payment.id)}`,row.holder,row.identification,row.business,row.payment.concept,platformName(row.payment.platform_snapshot)].join(' ')}));
   }
@@ -468,20 +539,24 @@
     return `<div class="history-indicator"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
   }
   function resetHistory() {
-    historySelection = null; historyPage = 1;
+    historyRevision++; historyData = {}; historySelection = null; historyPage = 1; historyLoadedAt = null;
+    if ($("#paymentDetailModal").classList.contains("show")) closePaymentDetail();
+    const dialog = document.getElementById('treasuryPaymentReportDialog');
+    if (dialog?.open) dialog.close();
     renderPaymentHistory();
   }
   function renderPaymentHistory() {
-    const kind = $("#historyKind").value || "payments";
+    const kind = $("#historyKind").value;
+    $("#consultPaymentHistory").disabled = !kind;
     const range = paymentHistoryRange();
-    $("#historyHeading").textContent = kind === "dispatches" ? "Órdenes emitidas" : kind === "expenses" ? "Gastos de Tesorería" : "Pagos realizados";
-    $("#historyFreshness").textContent = historyLoadedAt ? `Datos cargados el ${bogotaDateTime(historyLoadedAt)}. Pulsa Actualizar para consultar registros recientes.` : "";
+    $("#historyHeading").textContent = !kind ? "Historial de Tesorería" : kind === "dispatches" ? "Órdenes emitidas" : kind === "expenses" ? "Gastos de Tesorería" : "Pagos realizados";
+    $("#historyFreshness").textContent = historyLoadedAt ? `Datos cargados el ${bogotaDateTime(historyLoadedAt)}. Pulsa Consultar para actualizar el resultado.` : "";
     $("#historyFilterError").classList.toggle("hidden", !range.invalid);
     for (const id of ["historyFrom","historyTo"]) {
       $("#"+id).setAttribute("aria-invalid", String(range.invalid));
       $("#"+id).setAttribute("aria-describedby", range.invalid ? "historyFilterError" : "");
     }
-    $("#historyScope").textContent = kind === "dispatches"
+    $("#historyScope").textContent = !kind ? "" : kind === "dispatches"
       ? "Fechas de emisión en Colombia. Incluye órdenes de todos los tipos de pago; una orden emitida o un soporte visible no confirma la conciliación bancaria."
       : kind === "expenses" ? "Fechas del movimiento de gastos operativos registrados en Tesorería. Incluye pagados, conciliados, rechazados y anulados. No incluye el módulo de gastos programados; rechazados y anulados no se suman como pagos."
       : "Histórico de giros por persona: fecha del pago registrado. Los históricos iniciales usan su fecha de corte. La descarga incluye todos los resultados de esta consulta.";
@@ -603,7 +678,12 @@
       })
       .join("")}</div>`;
   }
+  let ultimaVistaNotificada;
   function render() {
+    if (ultimaVistaNotificada !== treasuryView) {
+      ultimaVistaNotificada = treasuryView;
+      document.dispatchEvent(new CustomEvent('kora-tesoreria-vista',{detail:treasuryView}));
+    }
     let recoverySummary=$('#recoverySummary');
     if(!recoverySummary){recoverySummary=document.createElement('section');recoverySummary.id='recoverySummary';recoverySummary.className='card';$('#outgoingContent').before(recoverySummary);}
     const recoveries=(data.recoveries||[]).filter(d=>d.origen==='beneficio_entregado'&&Number(d.importe)>Number(d.recuperado));
@@ -620,7 +700,7 @@
     }
     const differences = (data.rectifications || []).filter(x => x.estado === "aprobado")
       .flatMap(x => (x.new_value?.diferencias_pagos || []).filter(d => d.estado === "pendiente_validacion_soporte"));
-    correction.classList.toggle("hidden", !differences.length || ["cobros", "clients", "expenses"].includes(treasuryView));
+    correction.classList.toggle("hidden", !differences.length || ["cobros", "clients", "expenses", "history"].includes(treasuryView));
     correction.innerHTML = differences.length ? `<h3>Krediya · ajuste numérico aplicado</h3><p>Mayte: validar soportes de ${cop(differences.reduce((n, d) => n + Number(d.diferencia || 0), 0))}. No es un nuevo pago ni dinero recuperado.</p><details><summary>Ver diferencias</summary>${differences.map(d => `<p>${esc(d.nombre)}: registrado ${cop(d.pagado)} · bono correcto ${cop(d.bono_correcto)} · diferencia ${cop(d.diferencia)}</p>`).join("")}</details>` : "";
     $("#cobrosPanel").classList.toggle("hidden",treasuryView!=="cobros");
     $("#clientsContent").classList.toggle("hidden",treasuryView!=="clients");
@@ -628,6 +708,7 @@
     $("#paymentDataPending").classList.toggle("hidden",treasuryView!=="operational" || !$("#paymentDataPending").innerHTML);
     $("#outgoingContent").classList.toggle("hidden",["cobros","clients","expenses"].includes(treasuryView));
     $("#paymentReport").classList.toggle("hidden",treasuryView!=="operational");
+    $("#refresh").classList.toggle("hidden",treasuryView==="history");
     $("#historyTools").classList.toggle("hidden",treasuryView!=="history");
     $("#showStoreMovements").classList.toggle("active", treasuryView === "storeMovements");
     $("#storeMovementsContent").classList.toggle("hidden", treasuryView !== "storeMovements");
@@ -1041,7 +1122,7 @@
     hidePaymentModal($("#paymentDetailModal"));
   }
   function openPaymentDetail(id) {
-    const p = data.payments.find((x) => x.id === id);
+    const p = treasuryView === 'history' ? currentHistory().visible.find(r=>r.id===id)?.paymentRow?.payment : data.payments?.find(x=>x.id===id);
     if (!p) return;
     const bank = p.bank_snapshot || {},
       executives = paymentExecutiveNames(p),
@@ -1277,21 +1358,22 @@
     return row?.support_path||row?.soporte_path;
   }
   function renderDispatchHistory(){
+    const hasSupport = item => historyData.supports?.has(String(item.report_ref));
     const rows=currentHistory().visible;
     const slot=$('#paymentDispatchHistory');if(!slot)return;
     slot.innerHTML=rows.map(({dispatch:d})=>{
-      const items=d.payment_dispatch_items||[],pending=items.filter(i=>!dispatchSupport(i));
+      const items=d.payment_dispatch_items||[],pending=items.filter(i=>!hasSupport(i));
       return `<article class="history-result"><div class="history-result__head"><strong>OP-${esc(String(d.consecutive).padStart(6,'0'))}</strong><strong>${cop(items.reduce((n,i)=>n+Number(i.snapshot?.valor||0),0))}</strong></div><p>${esc(bogotaDateTime(d.original_issued_at||d.created_at))} · ${items.length} pagos</p>${d.original_reference?`<p>Referencia anterior: ${esc(d.original_reference)}</p>`:''}<p>${!items.length?'Sin detalle visible':pending.length?`${pending.length} soportes por verificar`:'Soportes visibles completos'}</p><button type="button" class="btn secondary" data-open-dispatch="${esc(d.id)}">Consultar / descargar la misma orden</button><details data-dispatch-details="${esc(d.id)}"><summary>Ver pagos y soportes</summary><div></div></details></article>`;
     }).join('');
     document.querySelectorAll('#paymentDispatchHistory [data-open-dispatch]').forEach(button=>button.onclick=()=>{
-      const d=data.dispatches.find(x=>x.id===button.dataset.openDispatch);
+      const d=currentHistory().visible.find(x=>x.id===button.dataset.openDispatch)?.dispatch;
       if(d)renderPaymentReport(d.payment_dispatch_items.map(i=>i.snapshot),d);
     });
     document.querySelectorAll('#paymentDispatchHistory [data-dispatch-details]').forEach(details=>details.ontoggle=()=>{
       const slot=details.querySelector('div');
       if(!details.open){slot.innerHTML='';return;}
-      const d=data.dispatches.find(x=>x.id===details.dataset.dispatchDetails);
-      slot.innerHTML=(d?.payment_dispatch_items||[]).map(i=>`<p>${esc(i.snapshot?.beneficiary_name)} · ${esc(i.snapshot?.concept)} · ${cop(i.snapshot?.valor)} · ${dispatchSupport(i)?'Soporte adjunto':i.reported_paid?'Girado · soporte por verificar':'Soporte por verificar'}</p>`).join('');
+      const d=currentHistory().visible.find(x=>x.id===details.dataset.dispatchDetails)?.dispatch;
+      slot.innerHTML=(d?.payment_dispatch_items||[]).map(i=>`<p>${esc(i.snapshot?.beneficiary_name)} · ${esc(i.snapshot?.concept)} · ${cop(i.snapshot?.valor)} · ${hasSupport(i)?'Soporte adjunto':i.reported_paid?'Girado · soporte por verificar':'Soporte por verificar'}</p>`).join('');
     });
   }
   function renderDispatchOverview() {
@@ -1678,6 +1760,8 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
   }
   async function init() {
     if (initialized || !window.creditekSidebar?.sb) return;
+    const route = new URLSearchParams(location.search);
+    const historyEntry = ['historial','pagos-realizados'].includes(route.get('vista'));
     initialized = true;
     sb = window.creditekSidebar.sb;
     profile = window.creditekSidebar.perfil;
@@ -1688,7 +1772,7 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
         financialRecorder = window.CreditekPagosUnificados.createRecorder(sb);
         expenses = window.CreditekTesoreriaGastos.create({sb, profile, domain:window.KoraFinancialDomain, onSummary:summary=>window.CreditekTesoreriaGastos.paintIndicator($("#showExpenses"),summary)});
         $("#showExpenses").classList.remove("hidden");
-        expenses.refreshSummary();
+        if (!historyEntry) expenses.refreshSummary();
       }
     } catch (error) { financialAccessError=true;console.error('No se pudo comprobar el acceso a gastos de Tesorería',error); }
     if(profile?.activo && ['gerencia','auditoria'].includes(profile.rol)) {
@@ -1712,7 +1796,6 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
     } catch (error) {
       console.error('No se pudo comprobar el acceso al directorio bancario', error);
     }
-    const route = new URLSearchParams(location.search);
     if (route.get('vista') === 'cobros' && cobros) {
       treasuryView='cobros';render();await cobros.mount($("#cobrosContent"));return;
     }
@@ -1737,7 +1820,7 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
       else await expenses.mount($("#expensesContent"));
       return;
     }
-    if (["historial","pagos-realizados"].includes(route.get("vista"))) treasuryView="history";
+    if (historyEntry) { treasuryView="history"; render(); return; }
     if (route.get("vista") === "pagos-proveedores" || location.hash === "#supplierPaymentsWorkspace") treasuryView="suppliers";
     if (route.get("vista") === "soportes") treasuryView="supports";
     try {
@@ -1780,6 +1863,7 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
       if (treasuryView === 'cobros') await cobros?.mount($("#cobrosContent"));
       else if (treasuryView === 'clients') await clients?.mount($("#clientsContent"));
       else if (treasuryView === 'expenses') await expenses?.mount($("#expensesContent"));
+      else if (treasuryView === "history") resetHistory();
       else await load();
     } catch (error) {
       notice("No fue posible actualizar Tesorería. Se conserva la consulta anterior; intenta nuevamente.", true);
@@ -1802,8 +1886,14 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
   $("#paymentReport").onclick = paymentReport;
   async function showPaymentView(view) {
     if (!canViewOutgoing()) return;
+    const previo = treasuryView;
+    if (previo === 'history' || view === 'history') resetHistory();
     treasuryView = view;
-    try { if (view === "history" && data.payments) render(); else await load(); }
+    try {
+      if (view === 'history') { render(); return; }
+      if (previo === 'history') expenses?.refreshSummary();
+      await load();
+    }
     catch { notice('No fue posible cargar los pagos. Pulsa Actualizar para reintentar.',true); }
   }
   $("#showOperational").onclick = () => showPaymentView('operational');
@@ -1812,14 +1902,24 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
   $("#showHistory").onclick = () => showPaymentView('history');
   $("#showStoreMovements").onclick = () => showPaymentView('storeMovements');
   ["historyFrom","historyTo","historyKind"].forEach((id) => $("#" + id).onchange = resetHistory);
-  $("#historySearch").addEventListener("input",resetHistory);
-  $("#paymentHistoryForm").onsubmit = event => {
+  ["historyFrom","historyTo","historySearch"].forEach(id => $("#"+id).addEventListener("input",resetHistory));
+  $("#paymentHistoryForm").onsubmit = async event => {
     event.preventDefault();
     if (!canViewOutgoing() || treasuryView !== "history") return;
-    const range=paymentHistoryRange();
-    if(range.invalid){resetHistory();return;}
-    historySelection={from:range.from,to:range.to,search:$("#historySearch").value.trim(),kind:$("#historyKind").value || "payments"};
-    historyPage=1; renderPaymentHistory();
+    const range = paymentHistoryRange();
+    resetHistory();
+    if (range.invalid || !range.from || !range.to || !$('#historyKind').value) return;
+    const selection = {from:range.from,to:range.to,search:$("#historySearch").value.trim(),kind:$("#historyKind").value};
+    const version = historyRevision;
+    $("#historyStatus").textContent = 'Consultando…';
+    try {
+      const result = await loadHistorySlice(selection, () => version === historyRevision && treasuryView === 'history');
+      if (version !== historyRevision || treasuryView !== "history") return;
+      historyData = result; historySelection = selection; historyLoadedAt = new Date();
+      renderPaymentHistory();
+    } catch (error) {
+      if (version === historyRevision && treasuryView === "history") $("#historyStatus").textContent = 'No se pudo completar la consulta. Pulsa Consultar para reintentar.';
+    }
   };
   $("#findPaymentDispatches").onclick = async () => {
     $("#historyKind").value="dispatches"; resetHistory();

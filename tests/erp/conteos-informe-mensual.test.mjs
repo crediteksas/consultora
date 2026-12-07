@@ -7,8 +7,8 @@ const source=readFileSync(new URL('../../creditek/erp/conteos-ui.js',import.meta
 const base=vm.createContext({window:{}});
 vm.runInContext(source,base);
 const {seleccionarCortesCerrados,agregarTotalTiendas,resumirValores}=base.window.KoraConteosUI;
-const start=source.indexOf("    async function informeMensual(formato='xlsx',popup=null) {");
-const end=source.indexOf("    el('cerrar').onclick",start);
+const start=source.indexOf("    async function informeMensual() {");
+const end=source.indexOf("    function limpiarMensual()",start);
 assert.ok(start>=0&&end>start);
 const local=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(value));
 const tiendas=Array.from({length:9},(_,i)=>({codigo:`CK-0${i+1}`,nombre:`Tienda ${i+1}`}));
@@ -31,7 +31,7 @@ function harness({central=true,mes='2026-10',resumido=true,cortes=tiendas.map(t=
 }
 
 test('el botón mensual está en la misma pestaña, tiene mes seleccionable y no se ofrece a la tienda',()=>{
-  assert.match(readFileSync(new URL('../../creditek/erp/inventario.html',import.meta.url),'utf8'),/conteos-ui\.js\?v=1\.2\.6/);
+  assert.match(readFileSync(new URL('../../creditek/erp/inventario.html',import.meta.url),'utf8'),/conteos-ui\.js\?v=1\.2\.8/);
   assert.match(source,/id="conteos-mensual-panel"[^>]*hidden/);
   assert.match(source,/id="conteos-mes" type="month"/);
   assert.match(source,/id="conteos-informe-mes"[^>]*>Descargar informe del mes/);
@@ -51,8 +51,8 @@ test('último inventario cerrado del mes excluye anulados, abiertos, históricos
   assert.equal(seleccionarCortesCerrados([cut('A',{corte_at:'2026-11-01T02:00:00Z'})],'2026-10').size,1);
 });
 test('resumido contiene nueve tiendas, ventas, gastos, utilidad e inventario con total numérico',async()=>{
-  const h=harness();await h.run();const {data,options}=h.exports[0];
-  assert.equal(options.format,'xlsx');assert.equal(data.mode,'summary');assert.deepEqual(Array.from(data.tables,t=>t.heading),['Resumen tiendas','Períodos y cortes']);
+  const h=harness();const {informe:data}=await h.run();
+  assert.equal(data.mode,'summary');assert.deepEqual(Array.from(data.tables,t=>t.heading),['Resumen tiendas','Períodos y cortes']);
   const rows=rowsOf(data,'Resumen tiendas');
   assert.equal(rows.length,10);assert.equal(rows[0].Ventas,1000);assert.equal(rows[0].Gastos,100);assert.equal(rows[0]['Utilidad neta'],295);
   assert.equal(rows[0]['Inventario al corte'],1000);assert.equal(rows.at(-1).Tienda,'TOTAL GENERAL');
@@ -67,7 +67,7 @@ test('resumido contiene nueve tiendas, ventas, gastos, utilidad e inventario con
   assert.ok(h.calls.filter(c=>c.name).every(c=>c.p_accion==='vista'),'Descargar no aplica ajustes ni guarda cierres');
 });
 test('completo añade detalle del mismo corte, con total de inventario y diferencias',async()=>{
-  const h=harness({resumido:false});await h.run();const {data}=h.exports[0];
+  const h=harness({resumido:false});const {informe:data}=await h.run();
   assert.deepEqual(Array.from(data.tables,t=>t.heading),['Resumen tiendas','Detalle inventario','Períodos y cortes']);
   const rows=rowsOf(data,'Detalle inventario');
   assert.equal(rows.length,10);assert.equal(rows.at(-1)['Valor inventario'],9000);assert.equal(rows.at(-1)['Valor diferencia'],-900);
@@ -75,48 +75,49 @@ test('completo añade detalle del mismo corte, con total de inventario y diferen
 });
 test('tienda sin corte o cálculo fallido no desaparece y no se convierte en cero',async()=>{
   const h=harness({cortes:tiendas.slice(0,8).map(t=>cut(t.codigo)),resultados:{'CK-01':{error:{message:'Servicio no disponible'}}}});
-  const message=await h.run();const rows=rowsOf(h.exports[0].data,'Resumen tiendas');
+  const {informe:data,avisos}=await h.run();const message=avisos.join(' ');const rows=rowsOf(data,'Resumen tiendas');
   assert.equal(rows.length,10);assert.equal(rows[0]['Utilidad neta'],'');assert.equal(rows[8].Estado,'Sin inventario cerrado en el mes');
   assert.equal(rows.at(-1).Tienda,'TOTAL INCOMPLETO');assert.equal(rows.at(-1)['Utilidad neta'],'');assert.match(message,/Servicio no disponible/);
 });
 test('validaciones se indican como provisionales y sus motivos quedan en el software, no en el Excel',async()=>{
   const u={data:{inicio_at:'2026-09-04T05:00:00Z',ventas_totales:1000,costo_vendido:600,gastos_totales:100,perdidas_ajustes:20,
     ganancias_ajustes:10,ajuste_conciliacion:5,utilidad_neta:295,cerrado:false,listo:false,bloqueos:['Revisar fecha comercial.']}};
-  const h=harness({resultados:{'CK-01':u}});const message=await h.run();
-  const rows=rowsOf(h.exports[0].data,'Resumen tiendas');
+  const h=harness({resultados:{'CK-01':u}});const {informe:data,avisos}=await h.run();const message=avisos.join(' ');
+  const rows=rowsOf(data,'Resumen tiendas');
   assert.equal(rows[0].Estado,'Por validar');assert.equal(rows.at(-1).Tienda,'TOTAL PROVISIONAL');assert.match(message,/Revisar fecha comercial/);
   assert.equal(JSON.stringify(rows).includes('Revisar fecha comercial'),false);
-  assert.equal(JSON.stringify(h.exports[0].data).includes('Revisar fecha comercial'),false);
+  assert.equal(JSON.stringify(data).includes('Revisar fecha comercial'),false);
 });
 test('PDF y Excel reciben las mismas cifras y totales; PDF resumido conserva las nueve tiendas sin detalle',async()=>{
-  const excel=harness(),pdf=harness();await excel.run();await pdf.run('pdf',{document:{}});
-  assert.equal(pdf.exports[0].options.format,'pdf');
-  assert.equal(JSON.stringify(pdf.exports[0].data),JSON.stringify(excel.exports[0].data));
-  assert.equal(pdf.exports[0].data.pdfTables.length,5);
-  for(const table of pdf.exports[0].data.pdfTables)assert.equal(table.rows.length,9);
+  const h=harness();const {informe}=await h.run();
+  assert.equal(h.exports.length,0,'Consultar prepara los datos y deja elegir el formato después');
+  assert.ok(informe.tables.length);
+  assert.equal(informe.pdfTables.length,5);
+  for(const table of informe.pdfTables)assert.equal(table.rows.length,9);
 });
 test('deudas y saldos a favor se totalizan separados y no se restan de la utilidad',async()=>{
-  const h=harness({saldos:{'CK-01':-25.50,'CK-02':0}});await h.run();const rows=rowsOf(h.exports[0].data,'Resumen tiendas');
+  const h=harness({saldos:{'CK-01':-25.50,'CK-02':0}});const {informe:data}=await h.run();const rows=rowsOf(data,'Resumen tiendas');
   assert.equal(rows[0]['Deuda B2B al corte'],0);assert.equal(rows[0]['A favor B2B al corte'],25.5);
   assert.equal(rows.at(-1)['Deuda B2B al corte'],3500);assert.equal(rows.at(-1)['A favor B2B al corte'],25.5);
   assert.equal(rows.at(-1)['Utilidad neta'],2655);
 });
 test('fallo de saldo no inventa cero ni un total completo, y conserva las otras cifras',async()=>{
-  const h=harness({saldos:{'CK-01':new Error('Sin conexión de cartera')}});const message=await h.run();
-  const rows=rowsOf(h.exports[0].data,'Resumen tiendas');
+  const h=harness({saldos:{'CK-01':new Error('Sin conexión de cartera')}});const {informe:data,avisos}=await h.run();const message=avisos.join(' ');
+  const rows=rowsOf(data,'Resumen tiendas');
   assert.equal(rows[0]['Deuda B2B al corte'],'');assert.equal(rows[0]['A favor B2B al corte'],'');
   assert.equal(rows.at(-1)['Deuda B2B al corte'],'');assert.equal(rows.at(-1).Tienda,'TOTAL INCOMPLETO');
   assert.equal(rows[0]['Utilidad neta'],295);assert.match(message,/Sin conexión de cartera/);
   assert.equal(rows[0].Estado,'Confirmada');assert.equal(rows[0]['Estado saldo B2B'],'No disponible');
-  assert.doesNotMatch(JSON.stringify(h.exports[0].data),/Sin conexión de cartera/);
+  assert.doesNotMatch(JSON.stringify(data),/Sin conexión de cartera/);
 });
 test('últimos cortes también aísla el fallo de saldo de una tienda sin perder el resto del informe',async()=>{
-  const h=harness({saldos:{'CK-01':new Error('Saldo de prueba no disponible')}}),sheets={};
-  Object.assign(h.context,{XLSX:{utils:{book_new:()=>({})}},hoja:(_book,rows,name)=>{sheets[name]=rows;},guardarLibro:()=>{},
-    fechaCorte:c=>c.corte_at,estadoCorte:c=>c.estado,pendientesFuente:()=>[]});
-  const a=source.indexOf('    async function informeUltimos()'),b=source.indexOf('    async function informeMensual(',a);
-  await vm.runInContext(source.slice(a,b)+'\ninformeUltimos;',h.context)();
-  assert.equal(sheets['Resumen tiendas'].length,9);
+  const h=harness({saldos:{'CK-01':new Error('Saldo de prueba no disponible')}});
+  Object.assign(h.context,{fechaCorte:c=>c.corte_at,estadoCorte:c=>c.estado,pendientesFuente:()=>[]});
+  const a=source.indexOf('    async function informeUltimos('),b=source.indexOf('    function mostrarUltimos(',a);
+  const {informe}=await vm.runInContext(source.slice(a,b)+'\ninformeUltimos;',h.context)('2026-10-31');
+  const sheets=Object.fromEntries(informe.tables.map(t=>[t.heading,rowsOf(informe,t.heading)]));
+  assert.equal(informe.tables.find(t=>t.heading==='Resumen tiendas').rows.length,9);
+  assert.equal(sheets['Resumen tiendas'].at(-1)['Utilidad o pérdida del corte'],9*295);
   assert.equal(sheets['Resumen tiendas'][0]['Deuda con B2B al corte'],'');
   assert.equal(sheets['Resumen tiendas'][0]['Estado saldo B2B'],'No disponible');
   assert.equal(sheets['Resumen tiendas'][0]['Utilidad o pérdida del corte'],295);
@@ -124,7 +125,7 @@ test('últimos cortes también aísla el fallo de saldo de una tienda sin perder
   assert.match(sheets['Por aclarar'][0].Motivo,/Saldo de prueba no disponible/);
 });
 test('saldo B2B usa tienda y hora exactas, pagina más de mil movimientos y valida importes',async()=>{
-  const a=source.indexOf('    async function saldoB2BAlCorte('),b=source.indexOf('    async function informeUltimos()',a);
+  const a=source.indexOf('    async function saldoB2BAlCorte('),b=source.indexOf('    async function informeUltimos(',a);
   const calls=[],cutAt='2026-10-07T15:00:00Z';
   const movements=[...Array.from({length:1001},(_,i)=>({id:i,tipo:'cargo',monto:1,tienda:'A',created_at:'2026-10-07T14:59:59Z'})),
     {id:1002,tipo:'abono',monto:5.25,tienda:'A',created_at:'2026-10-07T14:59:59Z'},
@@ -150,4 +151,30 @@ test('permisos, mes inválido y utilidad incoherente impiden emitir un informe i
 test('totales conservan pérdidas, decimales, ceros y no duplican filas',()=>{
   const result=agregarTotalTiendas([{Tienda:'A',Neto:-10.25,Estado:'Confirmada'},{Tienda:'B',Neto:0,Estado:'Confirmada'}],['Neto']);
   assert.equal(result.length,3);assert.equal(result.at(-1).Neto,-10.25);assert.equal(result.at(-1).Tienda,'TOTAL GENERAL');
+});
+
+test('historial de inventario descarta una consulta atrasada aunque se vuelva al período original', async () => {
+  const elements = new Map();
+  function el(id) {
+    if (!elements.has(id)) elements.set(id, { value: '', innerHTML: '', dataset: {}, replaceChildren() { this.innerHTML = ''; } });
+    return elements.get(id);
+  }
+  el('desde').value = '2026-11-01';
+  el('hasta').value = '2026-11-30';
+  let terminar;
+  const context = vm.createContext({ el, obtenerHistorial: () => new Promise(resolve => { terminar = resolve; }) });
+  const inicio = source.indexOf('    let cortesConsultados=');
+  const fin = source.indexOf("    el('desde').value=", inicio);
+  const funcion = source.slice(source.indexOf('    async function historial()'), source.indexOf('    async function renderDetalle()'));
+  vm.runInContext(source.slice(inicio, fin) + funcion, context);
+  const lectura = context.historial();
+  for (const fecha of ['2026-10-01', '2026-11-01']) {
+    el('desde').value = fecha;
+    context.limpiarHistorial();
+  }
+  terminar([{ id: 'CORTE-FICTICIO' }]);
+  await lectura;
+  assert.equal(el('historial').innerHTML, '');
+  assert.equal(el('informe').disabled, true);
+  assert.equal(vm.runInContext('cortesConsultados', context), null);
 });

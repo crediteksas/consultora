@@ -390,13 +390,14 @@
           <section id="historyTools" class="card history-tools hidden" aria-label="Pagos realizados y órdenes emitidas">
             <div class="history-wide"><h2 id="historyHeading">Pagos realizados</h2><p class="section-copy">Elige qué consultar y el período. El detalle aparece al pulsar Consultar.</p></div>
             <form id="paymentHistoryForm" class="history-query history-wide">
-              <label>Qué quieres consultar<select id="historyKind">
+              <label>Qué quieres consultar<select id="historyKind" required>
+                <option value="">Selecciona un informe</option>
                 <option value="payments">Pagos a aliados y ejecutivos</option>
                 <option value="dispatches">Órdenes emitidas · todos los tipos</option>
                 <option value="expenses">Gastos de Tesorería</option>
               </select></label>
-              <label>Fecha desde<input id="historyFrom" type="date" /></label>
-              <label>Fecha hasta<input id="historyTo" type="date" /></label>
+              <label>Fecha desde<input id="historyFrom" type="date" required /></label>
+              <label>Fecha hasta<input id="historyTo" type="date" required /></label>
               <label class="history-search">Buscar<input id="historySearch" type="search" placeholder="Orden, beneficiario, negocio o concepto" /></label>
               <div class="actions history-wide"><button id="consultPaymentHistory" class="btn primary" type="submit">Consultar</button><button id="clearPaymentHistory" class="btn secondary" type="button">Limpiar filtros</button></div>
             </form>
@@ -782,8 +783,8 @@
     <script src="tesoreria-gastos.js?v=20261127.1"></script>
     <script src="payment-destination.js?v=1.0.0"></script>
     <script src="tesoreria-pagos-unificados.js?v=20261203.1.0"></script>
-    <script src="banco-proveedores-tesoreria.js?v=20261127.1"></script>
-    <script src="banco-creditek.js?v=20261127.1" defer></script>
-    <script src="aliados-tesoreria-app.js?v=20261203.2.0"></script>
+    <script src="banco-proveedores-tesoreria.js?v=20261207.1"></script>
+    <script src="banco-creditek.js?v=20261207.1" defer></script>
+    <script src="aliados-tesoreria-app.js?v=20261207.1.0"></script>
   </body>
 </html>

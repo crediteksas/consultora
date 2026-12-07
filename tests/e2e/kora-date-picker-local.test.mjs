@@ -24,7 +24,7 @@ test('fechas Aliados: mismo calendario en Chrome y WebKit, sin cambiar días, fi
         const data={liquidation_operations:['2026-09-15','2026-10-05'].map((day,index)=>({id:`date-${index}`,external_id:`DATE-${index}`,plataforma:'payjoy',operation_at:`${day}T17:00:00Z`,tipo_establecimiento:'aliado',establishment_name:'Prueba de fechas',monto_base:100000,utilidad_creditek:10000}))};
         window.creditekSidebar={perfil:{rol:'gerencia',activo:true},sb:{from(table){const query=new Proxy({}, {get(_,key){if(key==='then')return ok=>Promise.resolve({data:data[table]||[]}).then(ok);return ()=>query;}});return query;},async rpc(name){return {data:name==='es_controlador_financiero'?true:name==='addi_liquidaciones_listar'?[]:null};}}};
       });
-      await page.goto('https://kora.test/creditek/erp/aliados-dashboard.html');
+      await page.goto('https://kora.test/creditek/erp/aliados-dashboard.html');await page.locator('#consultAliados').click();
       await page.getByRole('heading',{name:'Cómo se obtiene la utilidad'}).waitFor();
       // The real shell installs this stylesheet/class; load it without authenticating a user.
       await page.addStyleTag({url:'https://kora.test/design-system/components/kora-responsive.css'});
@@ -36,11 +36,13 @@ test('fechas Aliados: mismo calendario en Chrome y WebKit, sin cambiar días, fi
       assert.equal(await page.locator('#dashboardFrom').getAttribute('type'),'date');
       assert.equal(await page.locator('#dashboardFrom').isVisible(),false);
       assert.equal(await open.locator('svg').count(),1);
+      await page.locator('#consultAliados').click();await page.getByRole('heading',{name:'Cómo se obtiene la utilidad'}).waitFor();
       assert.match(await page.locator('#dashboardFilterSummary').textContent(),/1 créditos/);
       await from.fill('01/09/2026');await from.press('Enter');
       await to.fill('30/09/2026');await to.press('Enter');
       assert.equal(await page.locator('#dashboardFrom').inputValue(),'2026-09-01');
       assert.equal(await page.locator('#dashboardTo').inputValue(),'2026-09-30');
+      await page.locator('#consultAliados').click();await page.getByRole('heading',{name:'Cómo se obtiene la utilidad'}).waitFor();
       assert.match(await page.locator('#dashboardFilterSummary').textContent(),/1 créditos/);
       await to.fill('31/09/2026');await to.press('Enter');
       assert.equal(await to.inputValue(),'30/09/2026');
@@ -78,6 +80,7 @@ test('fechas Aliados: mismo calendario en Chrome y WebKit, sin cambiar días, fi
       assert.equal(await page.locator('#dashboardFrom').inputValue(),'2026-10-05');
       assert.equal(await calendar.isVisible(),false);
       await to.fill('07/10/2026');await to.press('Enter');
+      await page.locator('#consultAliados').click();await page.getByRole('heading',{name:'Cómo se obtiene la utilidad'}).waitFor();
       assert.match(await page.locator('#dashboardFilterSummary').textContent(),/1 créditos/);
       // A month restriction cannot silently alter focus when Today falls outside it.
       await from.fill('01/09/2026');await from.press('Enter');
@@ -97,11 +100,13 @@ test('fechas Aliados: mismo calendario en Chrome y WebKit, sin cambiar días, fi
       assert.equal(await from.inputValue(),'');assert.equal(await page.locator('#dashboardFrom').inputValue(),'');
       await page.locator('#dashboardClear').click();
       assert.equal(await to.inputValue(),'');assert.equal(await page.locator('#dashboardTo').inputValue(),'');
-      assert.match(await page.locator('#dashboardFilterSummary').textContent(),/2 créditos/);
+      assert.equal(await page.locator('#dashboardFilterSummary').textContent(),'');
+      await page.locator('#consultAliados').click();assert.match(await page.locator('#reportStatus').textContent(),/período válido/);
       assert.equal(await page.locator('.kora-date-field').count(),2);
       assert.equal(await page.locator('dialog.kora-date-dialog').count(),2);
       await from.fill('01/09/2026');await from.press('Enter');
       await to.fill('30/09/2026');await to.press('Enter');
+      await page.locator('#consultAliados').click();await page.getByRole('heading',{name:'Cómo se obtiene la utilidad'}).waitFor();
       await page.addScriptTag({url:'https://kora.test/creditek/erp/kora-report-export.js'});
       await open.click();
       const report=await page.evaluate(()=>window.KoraReportExport.snapshot(window.creditekSidebar.perfil));

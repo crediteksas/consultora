@@ -9,6 +9,7 @@ const require=createRequire(import.meta.url),{unzipSync}=require('../../creditek
 const qa=process.env.KORA_CIERRE_QA_DIR,excelPath=process.env.KORA_REPORT_EXCELJS_PATH;
 async function setup(browser,role='gerencia'){
  const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];
+ await page.clock.setFixedTime(new Date('2026-11-25T17:00:00Z'));
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -42,7 +43,7 @@ for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('Cierre
   await page.getByRole('heading',{name:'Presupuesto de Retail',exact:true}).waitFor();
   await page.locator('#verMes').fill('2026-10');await page.locator('#verMes').dispatchEvent('change');
   await page.getByRole('button',{name:'Entrega de informe a puntos de venta',exact:true}).click();
-  await page.getByRole('button',{name:'Preparar informes',exact:true}).click();
+  await page.getByRole('button',{name:'Consultar',exact:true}).click();
   const first=page.locator('[data-cierre-tienda="CK-01"]');await first.getByRole('heading',{name:'Punto Norte',exact:true}).waitFor();
   assert.equal(await page.locator('[data-cierre-tienda]').count(),2);
   assert.equal(await first.locator('table').count(),1);assert.equal(await first.locator('tbody tr').count(),4);assert.equal(await first.locator('thead th').count(),8);assert.match(await first.innerText(),/961/);assert.match(await first.innerText(),/25,00/);assert.match(await first.innerText(),/31\.008/);assert.match(await first.innerText(),/1\.201/);
@@ -90,7 +91,7 @@ for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('Cierre
   if(qa&&name==='chromium'){await download.saveAs(resolve(qa,'cierre-punto-norte-octubre-ficticio.xlsx'));await page.screenshot({path:resolve(qa,'pantalla-cierres.png'),fullPage:true});await first.screenshot({path:resolve(qa,'cuadro-unico-preview.png')});}
   const writes=await page.evaluate(()=>window.__fixture.writes);assert.equal(writes.length,2);assert.ok(writes.every(w=>w.name==='kora_registrar_exportacion'&&w.params.p_filtros.Mes==='2026-10'&&w.params.p_filtros['Punto de venta'].includes('Punto Norte')));
   await page.evaluate(()=>{const h=window.__fixture.data.historico_mensual.find(r=>r.tienda_codigo==='CK-01');h.venta_total=1200.75;h.acc_uds=0;h.acc_venta=30;window.__fixture.data.presupuestos.filter(r=>r.tienda_codigo==='CK-01').forEach(r=>r.meta_venta_total=20);});
-  await page.getByRole('button',{name:'Preparar informes',exact:true}).click();await first.waitFor();
+  await page.getByRole('button',{name:'Consultar',exact:true}).click();await first.waitFor();
   assert.equal(await first.locator('[data-cierre-categoria="ventas"] td').nth(4).getAttribute('data-cierre-tono'),'positive');
   assert.equal(await first.locator('[data-cierre-categoria="ventas"] td').nth(6).getAttribute('data-cierre-tono'),'steady');
   assert.equal(await first.locator('[data-cierre-categoria="accesorios"] td').nth(6).getAttribute('data-cierre-tono'),'neutral');
@@ -108,7 +109,7 @@ for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('Cierre
   if(qa&&name==='chromium')await first.screenshot({path:resolve(qa,'colores-cumplimiento-crecimiento-ficticio.png')});
   // Banda amarilla solicitada: ratio del servidor conservado en pantalla/PDF/Excel.
   await page.evaluate(()=>window.__fixture.data.presupuestos.filter(r=>r.tienda_codigo==='CK-01').forEach((r,i)=>{r.meta_venta_total=43;r.meta_uds_acc=i===0?3:0;}));
-  await page.getByRole('button',{name:'Preparar informes',exact:true}).click();await first.waitFor();
+  await page.getByRole('button',{name:'Consultar',exact:true}).click();await first.waitFor();
   assert.equal(await first.locator('[data-cierre-categoria="ventas"] td').nth(4).getAttribute('data-cierre-tono'),'steady');
   assert.match(await first.locator('[data-cierre-categoria="ventas"]').innerText(),/Por debajo de la meta/);
   assert.equal(await first.locator('[data-cierre-categoria="accesorios"] td').nth(4).getAttribute('data-cierre-tono'),'positive');
@@ -122,24 +123,38 @@ for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('Cierre
   assert.equal(middleSheet.F9.s.fgColor.rgb,'FEF3C7');assert.equal(middleSheet.F9.v,1200.75/1333);assert.equal(middleSheet.F12.s.fgColor.rgb,'DCFCE7');assert.equal(middleSheet.F12.v,1);assert.match(middleSheet.F9.c[0].t,/Por debajo de la meta/);
   if(qa&&name==='chromium'){await middleDownload.saveAs(resolve(qa,'cumplimiento-90-ficticio.xlsx'));await first.screenshot({path:resolve(qa,'cumplimiento-90-ficticio.png')});}
   await page.locator('#cierreTienda').selectOption('CK-01');assert.equal(await page.locator('[data-cierre-tienda]').count(),0);
-  await page.getByRole('button',{name:'Preparar informes',exact:true}).click();await first.waitFor();assert.equal(await page.locator('[data-cierre-tienda]').count(),1);
-  await page.evaluate(()=>window.__fixture.failTable='historico_mensual');await page.getByRole('button',{name:'Preparar informes',exact:true}).click();await page.getByText(/1 informe\(s\) preparados/).waitFor();assert.match(await first.innerText(),/Histórico no disponible/);assert.match(await first.innerText(),/1\.201/);
-  await page.evaluate(()=>window.__fixture.failTable='liquidation_operations');await page.getByRole('button',{name:'Preparar informes',exact:true}).click();
+  await page.getByRole('button',{name:'Consultar',exact:true}).click();await first.waitFor();assert.equal(await page.locator('[data-cierre-tienda]').count(),1);
+  await page.evaluate(()=>window.__fixture.failTable='historico_mensual');await page.getByRole('button',{name:'Consultar',exact:true}).click();await page.getByText(/1 informe\(s\) preparados/).waitFor();assert.match(await first.innerText(),/Histórico no disponible/);assert.match(await first.innerText(),/1\.201/);
+  await page.evaluate(()=>window.__fixture.failTable='liquidation_operations');await page.getByRole('button',{name:'Consultar',exact:true}).click();
   await page.getByText(/No se pudo preparar el cierre:.*Fallo ficticio/).waitFor();assert.equal(await page.locator('[data-cierre-tienda]').count(),0);
-  await page.evaluate(()=>window.__fixture.failTable=null);await page.locator('#verMes').fill('2026-11');await page.locator('#verMes').dispatchEvent('change');await page.getByRole('button',{name:'Preparar informes',exact:true}).click();await first.waitFor();assert.match(await first.innerText(),/Avance del mes · cifras parciales/);assert.match(await first.innerText(),/Presupuesto incompleto/);
+  await page.evaluate(()=>window.__fixture.failTable=null);await page.locator('#cierrePeriodo').fill('2026-11');await page.getByRole('button',{name:'Consultar',exact:true}).click();await first.waitFor();assert.match(await first.innerText(),/Avance del mes · cifras parciales/);assert.match(await first.innerText(),/Presupuesto incompleto/);
   await page.setViewportSize({width:390,height:844});assert.ok((await page.evaluate(()=>document.documentElement.scrollWidth))<=392,'La pantalla móvil conserva el ancho y solo desplaza la tabla.');
   assert.deepEqual(errors,[]);
   const denied=await setup(browser,'admin_tienda');await denied.page.getByRole('heading',{name:'Solo gerencia o auditoría'}).waitFor();assert.equal(await denied.page.locator('#btnEntregaInforme').count(),0);await denied.page.close();
  }finally{await browser.close();}
 });
 
-for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('ZIP PDF: todos los puntos aun con filtro individual, trazabilidad, fallos atómicos y mes cancelado · '+name,async()=>{
+for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('ZIP PDF: todas las tiendas consultadas sin relectura, trazabilidad, fallos atómicos y mes cancelado · '+name,async()=>{
  const browser=await engine.launch(name==='chromium'?{channel:'chrome',headless:true}:{headless:true});
  try{
   const {page,errors}=await setup(browser);await page.getByRole('heading',{name:'Presupuesto de Retail',exact:true}).waitFor();
   await page.evaluate(()=>{window.__fixture.data.ventas[0].total='12296000';window.__fixture.data.presupuestos.filter(r=>r.tienda_codigo==='CK-01').forEach(r=>r.meta_venta_total=470623.23);window.__fixture.data.historico_mensual[0].venta_total=12577000;});
   await page.locator('#verMes').fill('2026-10');await page.locator('#verMes').dispatchEvent('change');await page.getByRole('button',{name:'Entrega de informe a puntos de venta',exact:true}).click();await page.locator('#cierreTienda').selectOption('CK-01');
   const zipButton=page.getByRole('button',{name:'Descargar todos los PDF (ZIP)',exact:true});let downloads=0;page.on('download',()=>downloads++);
+  assert.equal(await zipButton.isDisabled(),true);
+  const operaciones=()=>page.evaluate(()=>window.__fixture.calls.filter(c=>['liquidation_operations','ventas','historico_mensual'].includes(c.table)).length);
+  const previas=await operaciones();await page.locator('#cierrePeriodo').fill('2026-09');await page.locator('#cierrePeriodo').fill('2026-10');
+  assert.equal(await operaciones(),previas);
+  await page.getByRole('button',{name:'Consultar',exact:true}).click();
+  await page.locator('[data-cierre-tienda="CK-01"]').waitFor();
+  assert.equal(await zipButton.isDisabled(),true);
+  await page.locator('#cierreTienda').selectOption('__todas__');
+  assert.equal(await zipButton.isDisabled(),true);
+  const lecturasAntes = await page.evaluate(()=>window.__fixture.calls.length);
+  await page.getByRole('button',{name:'Consultar',exact:true}).click();
+  await page.locator('[data-cierre-tienda="CK-02"]').waitFor();
+  const lecturasConsultadas = await page.evaluate(()=>window.__fixture.calls.length);
+  assert.ok(lecturasConsultadas > lecturasAntes);
   const [zipDownload]=await Promise.all([page.waitForEvent('download'),zipButton.click()]);await page.getByText('ZIP preparado con 2 PDF, uno por punto de venta de 2026-10. Revisa Descargas en tu navegador.',{exact:true}).waitFor();
   assert.equal(zipDownload.suggestedFilename(),'Cierres PPTO Tiendas 2026-10.zip');
   const zip=await readFile(await zipDownload.path()),entries=unzipSync(new Uint8Array(zip)),names=Object.keys(entries);assert.equal(names.length,2);assert.ok(names.every(n=>n.endsWith('.pdf')&&!/[\\/]/.test(n)));assert.ok(names.some(n=>n.includes('Punto Norte'))&&names.some(n=>n.includes('Punto Sur')));
@@ -148,7 +163,8 @@ for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('ZIP PD
    const mediaBox=new TextDecoder('latin1').decode(bytes).match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/);
    assert.ok(mediaBox,'El PDF declara el tamaño de página');assert.ok(Number(mediaBox[2])>Number(mediaBox[1]),'Cada PDF del ZIP usa hoja vertical');
   }
-  const writes=await page.evaluate(()=>window.__fixture.writes);assert.equal(writes.length,2);assert.ok(writes.every(w=>w.name==='kora_registrar_exportacion'&&w.params.p_formato==='pdf'&&w.params.p_filtros.Entrega==='ZIP de PDF'&&w.params.p_filtros.Mes==='2026-10'&&w.params.p_registros===4));assert.equal(new Set(writes.map(w=>w.params.p_reporte_id)).size,2);assert.equal(await page.locator('#cierreTienda').inputValue(),'CK-01');
+  const writes=await page.evaluate(()=>window.__fixture.writes);assert.equal(writes.length,2);assert.ok(writes.every(w=>w.name==='kora_registrar_exportacion'&&w.params.p_formato==='pdf'&&w.params.p_filtros.Entrega==='ZIP de PDF'&&w.params.p_filtros.Mes==='2026-10'&&w.params.p_registros===4));assert.equal(new Set(writes.map(w=>w.params.p_reporte_id)).size,2);assert.equal(await page.locator('#cierreTienda').inputValue(),'__todas__');
+  assert.equal(await page.evaluate(()=>window.__fixture.calls.length),lecturasConsultadas,'Descargar el ZIP reutiliza la consulta');
   if(qa&&name==='chromium'){await mkdir(qa,{recursive:true});await zipDownload.saveAs(resolve(qa,'informes-dos-tiendas-ficticios.zip'));for(let i=0;i<names.length;i++)await (await import('node:fs/promises')).writeFile(resolve(qa,'zip-informe-'+(i+1)+'.pdf'),entries[names[i]]);}
   // Un fallo en el segundo documento no descarga un ZIP parcial ni registra el primero.
   await page.evaluate(()=>{window.__fixture.writes=[];window.__fixture.originalPdf=window.KoraCierrePdfZip;window.KoraCierrePdfZip={...window.KoraCierrePdfZip,pdf(report,...args){if(report.pdfBatch.tiendaCodigo==='CK-02')throw Error('Fallo PDF ficticio');return window.__fixture.originalPdf.pdf(report,...args);}};});
@@ -157,7 +173,7 @@ for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('ZIP PD
   await page.evaluate(()=>{window.__fixture.auditError=false;window.__fixture.writes=[];});
   let releaseLogo,logoReached;const atLogo=new Promise(resolve=>logoReached=resolve);
   await page.route('**/creditek/shared/branding/creditek-logo.png',async route=>{logoReached();await new Promise(resolve=>releaseLogo=resolve);await route.fulfill({contentType:'image/png',body:await readFile(resolve(process.cwd(),'creditek/shared/branding/creditek-logo.png'))});});
-  await zipButton.click();await atLogo;await page.locator('#verMes').fill('2026-11');await page.locator('#verMes').dispatchEvent('change');releaseLogo();await page.waitForFunction(()=>!document.querySelector('[data-cierre-zip]').disabled);
+  await zipButton.click();await atLogo;await page.locator('#cierrePeriodo').fill('2026-11');releaseLogo();await page.waitForFunction(()=>!document.querySelector('[data-cierre-preparar]').disabled);assert.equal(await zipButton.isDisabled(),true);
   assert.equal(downloads,1);assert.deepEqual(await page.evaluate(()=>window.__fixture.writes),[]);assert.doesNotMatch(await page.locator('[data-cierre-status]').innerText(),/ZIP preparado/);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
@@ -176,7 +192,7 @@ for(const [name,engine]of [['chromium',chromium],['webkit',webkit]])test('Cierre
    // Simula el espacio que ocupa el menú lateral, conservando el CSS real del producto.
    document.querySelector('.main-content').style.maxWidth='calc(100% - 260px)';
   });
-  await page.locator('#verMes').fill('2026-10');await page.locator('#verMes').dispatchEvent('change');await page.getByRole('button',{name:'Entrega de informe a puntos de venta',exact:true}).click();await page.getByRole('button',{name:'Preparar informes',exact:true}).click();
+  await page.locator('#verMes').fill('2026-10');await page.locator('#verMes').dispatchEvent('change');await page.getByRole('button',{name:'Entrega de informe a puntos de venta',exact:true}).click();await page.getByRole('button',{name:'Consultar',exact:true}).click();
   const first=page.locator('[data-cierre-tienda="CK-01"]');await first.waitFor();
   for(const width of [1440,1208,1024,768,390,320]){
    await page.setViewportSize({width,height:1000});

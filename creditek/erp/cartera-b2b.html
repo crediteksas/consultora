@@ -25,16 +25,16 @@
 <link rel="stylesheet" href="kora-finish.css?v=1.0.0" media="screen">
 </head><body data-kora-finish="2026.11"><div id="app"><div class="main-content"><main class="page">
 <div class="top"><div><h1>Cartera B2B · tiendas y clientes</h1><p>Saldos y movimientos aplicados de las tiendas Retail y los clientes B2B.</p></div><div class="actions"><label class="report-summary"><input type="checkbox" id="resumido"><span>Resumido · solo totales</span></label><button class="btn" id="csv" disabled>Descargar Excel</button><button class="btn" id="pdf" disabled>Generar PDF</button><button class="btn primary" id="nuevo">+ Registrar movimiento</button></div></div>
-<section class="filters" aria-label="Filtros de cartera B2B"><div class="field"><label for="desde">Desde</label><input type="date" id="desde"></div><div class="field"><label for="hasta">Hasta</label><input type="date" id="hasta"></div><div class="field"><label for="cliente">Tienda o cliente</label><select id="cliente"><option value="">Todos</option></select></div><div class="field"><label for="buscar">Buscar por nombre</label><input type="search" id="buscar" placeholder="Tienda o cliente"></div><button class="btn" id="actualizar">Actualizar</button></section>
+<section class="filters" aria-label="Filtros de cartera B2B"><div class="field"><label for="desde">Desde</label><input type="date" id="desde"></div><div class="field"><label for="hasta">Hasta</label><input type="date" id="hasta"></div><div class="field"><label for="cliente">Tienda o cliente</label><select id="cliente"><option value="">Todos</option></select></div><div class="field"><label for="buscar">Buscar por nombre</label><input type="search" id="buscar" placeholder="Tienda o cliente"></div><button class="btn" id="actualizar">Consultar</button></section>
 <div id="loadError" role="alert"></div>
 <p><a id="sociosInventarioLink" class="btn" href="finanzas-programadas.html?vista=general#socios-inventario" hidden>Liquidación de socios por inventario</a></p>
 <p id="exportEstado" role="status" aria-live="polite"></p>
 <p><button class="btn" id="historialAjustesBtn" type="button" hidden>Consultar historial de ajustes</button></p>
 <section id="ajustesB2B" aria-label="Autorización de ajuste de cartera B2B"><h2>Ajuste de saldo auditado · autorización de Gerencia</h2><div id="ajustesB2BContenido">Cargando propuesta…</div><p id="ajustesB2BEstado" class="audit-status" role="status" aria-live="polite"></p></section>
-<section class="kpis"><div class="kpi"><span>Saldo inicial</span><strong id="kInicial">—</strong></div><div class="kpi"><span>Cargos nuevos del período</span><strong id="kCargos">—</strong></div><div class="kpi"><span>Abonos aplicados</span><strong id="kAbonos">—</strong></div><div class="kpi"><span>Ajustes de auditoría</span><strong id="kAjustes">—</strong></div><div class="kpi"><span>Saldo al cierre</span><strong id="kSaldo">—</strong></div></section>
+<div id="resultadoCartera" hidden><section class="kpis"><div class="kpi"><span>Saldo inicial</span><strong id="kInicial">—</strong></div><div class="kpi"><span>Cargos nuevos del período</span><strong id="kCargos">—</strong></div><div class="kpi"><span>Abonos aplicados</span><strong id="kAbonos">—</strong></div><div class="kpi"><span>Ajustes de auditoría</span><strong id="kAjustes">—</strong></div><div class="kpi"><span>Saldo al cierre</span><strong id="kSaldo">—</strong></div></section>
 <p id="periodo" class="period-note">Cargando cartera…</p>
 <div class="tablewrap"><table><thead><tr><th>Tienda / cliente</th><th class="num">Saldo inicial</th><th class="num">Cargos nuevos</th><th class="num">Abonos aplicados</th><th class="num">Ajustes auditoría</th><th class="num">Saldo al cierre</th></tr></thead><tbody id="rows"></tbody></table><div class="empty" id="empty">Cargando…</div></div>
-</main></div></div>
+</div></main></div></div>
 <div class="modal" id="historialAjustes" role="dialog" aria-modal="true" aria-labelledby="histTitulo"><div class="box"><div class="detail-header"><h2 id="histTitulo">Historial de ajustes auditados</h2><button class="btn" data-close="historialAjustes" data-kora-finish-role="dismiss">Cerrar</button></div><p>Consulta por fecha de autorización en Colombia. Los ajustes sin fecha se muestran para revisión.</p><div class="grid"><div class="field"><label for="histDesde">Desde</label><input type="date" id="histDesde"></div><div class="field"><label for="histHasta">Hasta</label><input type="date" id="histHasta"></div><div class="field"><label for="histCliente">Tienda o cliente</label><select id="histCliente"><option value="">Todos</option></select></div><div class="field"><button class="btn primary" type="button" id="histConsultar">Consultar</button></div></div><p id="histEstado" role="status" aria-live="polite"></p><div class="actions"><button class="btn" type="button" id="histExcel" disabled>Descargar Excel</button><button class="btn" type="button" id="histPdf" disabled>Generar PDF</button></div><div id="histResultados"></div></div></div>
 <div class="modal" id="detalle" role="dialog" aria-modal="true" aria-labelledby="dTitulo"><div class="box"><div class="detail-header"><h2 id="dTitulo">Detalle</h2><button class="btn" data-close="detalle" data-kora-finish-role="dismiss">Cerrar</button></div><div class="detail-downloads" aria-label="Descargar informe del cliente"><label class="report-summary"><input type="checkbox" id="dResumido"><span>Resumido · solo totales</span></label><div class="actions"><button class="btn primary" id="dExcel">Descargar Excel</button><button class="btn primary" id="dPdf">Generar PDF</button></div><small>Sin marcar: informe detallado. Incluye logo, totales y trazabilidad.</small></div><p id="dEstado" role="status" aria-live="polite"></p><p id="dSaldo"></p><div id="dInicial"></div><h3>Cargos, abonos y ajustes del período</h3><div class="tablewrap"><table><thead><tr><th>Fecha efectiva</th><th>Concepto</th><th>Cargo nuevo</th><th>Abono</th><th>Ajuste auditoría</th><th>Responsable</th><th>ID</th></tr></thead><tbody id="dRows"></tbody><tfoot id="dTotales"></tfoot></table></div></div></div>
 <div class="modal" id="form"><div class="box"><h2>Registrar movimiento B2B</h2><div class="grid"><div class="field"><label>Cliente</label><select id="fCliente"></select></div><div class="field"><label>Fecha efectiva</label><input type="date" id="fFecha"></div><div class="field"><label>Movimiento</label><select id="fEfecto"><option value="credito">Abono: reduce cartera</option><option value="debito">Cargo: aumenta cartera</option></select></div><div class="field"><label>Valor en pesos</label><input type="number" min="1" step="1" id="fMonto"></div><div class="field" id="fDestinoWrap"><label>¿A dónde consignó el cliente?</label><select id="fDestino"><option value="creditek">A Banco Creditek · reduce cartera y aumenta Banco</option><option value="proveedor">Directamente a un proveedor · reduce cartera, sin mover Banco</option></select></div><div class="field" id="fProveedorWrap" hidden><label>Proveedor</label><select id="fProveedor"><option value="">Selecciona el proveedor</option></select></div><div class="field wide" id="fReferenciaWrap"><label>Referencia del comprobante</label><input id="fReferencia" maxlength="120" placeholder="Número de transferencia o consignación"></div><div class="field wide" id="fConceptoWrap" hidden><label>Concepto del cargo</label><input id="fConcepto" maxlength="160"></div><div class="field wide"><label>Soporte obligatorio (imagen o PDF)</label><input type="file" id="fSoporte" accept="image/*,application/pdf"></div></div><p id="fDestinoNota" class="period-note">El abono externo reduce la deuda del cliente y aumenta Banco Creditek por el mismo valor, una sola vez. Regístralo únicamente cuando confirmes el ingreso real; las compensaciones internas no van aquí.</p><div class="err" id="fErr"></div><div class="actions" style="margin-top:16px"><button class="btn" data-close="form" data-kora-finish-role="dismiss">Cancelar</button><button class="btn primary" id="guardar">Guardar con trazabilidad</button></div></div></div>
@@ -49,17 +49,18 @@ document.getElementById('app').koraReportData=()=>{
   if(!cargado||!desde.value||!hasta.value||desde.value>hasta.value||loadError.textContent)throw new Error('Actualiza la cartera y selecciona un período válido antes de exportar.');
   return {};
 };
-async function init(){const {data:{session}}=await sb.auth.getSession();if(!session)return;const {data:p}=await sb.from('perfiles').select('*').eq('id',session.user.id).single();perfil=p;if(!p||!['gerencia','auditoria'].includes(p.rol))return;document.getElementById('app').classList.add('show');document.getElementById('sociosInventarioLink').hidden=!window.KoraAccessControl?.authorize(p,'finanzas-programadas.html').allowed;historialAjustesBtn.hidden=!puedeVerAjustes();const h=hoy();desde.value=h.slice(0,7)+'-01';hasta.value=h;fFecha.value=h;await load();}
-async function cargarAjustesB2B(saldos){
+async function init(){const {data:{session}}=await sb.auth.getSession();if(!session)return;const {data:p}=await sb.from('perfiles').select('*').eq('id',session.user.id).single();perfil=p;if(!p||!['gerencia','auditoria'].includes(p.rol))return;document.getElementById('app').classList.add('show');document.getElementById('sociosInventarioLink').hidden=!window.KoraAccessControl?.authorize(p,'finanzas-programadas.html').allowed;historialAjustesBtn.hidden=!puedeVerAjustes();const h=hoy();desde.value=h.slice(0,7)+'-01';hasta.value=h;fFecha.value=h;}
+async function cargarAjustesB2B(saldos,consulta){
   if(!puedeVerAjustes())return;
   ajustesB2BEstado.textContent='';
   try{
     const data=await D.leerTodas(()=>sb.from('ajustes_auditoria_cartera_b2b').select('id,referencia,cliente_codigo,nombre_auditado,saldo_base,saldo_objetivo,motivo,estado,autorizado_at').eq('estado','pendiente').order('id'));
+    if(consulta!==consultaCartera)return;
     ajustesPendientes=data.filter(a=>a.estado==='pendiente');
     ajustesB2B.style.display=ajustesPendientes.length?'block':'none';
     ajustesB2BContenido.innerHTML=ajustesPendientes.map(a=>{const actual=saldos.find(s=>s.cliente_codigo===a.cliente_codigo),saldo=actual?Number(actual.saldo):null,vigente=saldo!==null&&saldo===Number(a.saldo_base);return `<article><p><b>${esc(a.nombre_auditado)}</b> · ${esc(a.cliente_codigo)} · ${esc(a.referencia)} · Pendiente de autorización</p><div class="audit-grid"><div>Deuda actual<strong>${saldo===null?'No disponible':money(saldo)}</strong></div><div>Deuda auditada<strong>${money(a.saldo_objetivo)}</strong></div><div>Diferencia<strong>${money(Number(a.saldo_objetivo)-Number(a.saldo_base))}</strong></div></div><p>${esc(a.motivo)}</p><p>Esta corrección no registra venta, pago ni ingreso bancario. ${vigente?'Solo se aplicará cuando autorices.':'El saldo cambió desde la auditoría; no se puede autorizar esta propuesta.'}</p><button class="btn primary" data-autorizar-b2b="${esc(a.id)}" ${vigente?'':'disabled'}>Autorizar ajuste de deuda</button></article>`}).join('');
     ajustesB2BContenido.querySelectorAll('[data-autorizar-b2b]').forEach(b=>b.onclick=()=>autorizarAjusteB2B(b.dataset.autorizarB2b,b));
-  }catch(error){ajustesPendientes=[];ajustesB2B.style.display='block';ajustesB2BContenido.textContent='No se pudieron consultar los ajustes pendientes. Actualiza para reintentar: '+error.message;}
+  }catch(error){if(consulta!==consultaCartera)return;ajustesPendientes=[];ajustesB2B.style.display='block';ajustesB2BContenido.textContent='No se pudieron consultar los ajustes pendientes. Actualiza para reintentar: '+error.message;}
 }
 async function autorizarAjusteB2B(id,boton){
   const ajuste=ajustesPendientes.find(a=>a.id===id);if(!ajuste)return;
@@ -69,39 +70,51 @@ async function autorizarAjusteB2B(id,boton){
   if(error){ajustesB2BEstado.textContent='No se confirmó el ajuste: '+error.message+'. Actualiza antes de volver a intentarlo.';boton.disabled=false;return;}
   await load();exportEstado.textContent=cargado&&!loadError.textContent?'Ajuste autorizado y cartera actualizada.':'Autorización registrada; no se pudo actualizar la cartera. No repitas el ajuste; actualiza para comprobar el saldo.';
 }
-function resetHistorial(){historialSeleccion=null;histResultados.innerHTML='';histExcel.disabled=histPdf.disabled=true;histEstado.textContent='Selecciona los filtros y pulsa Consultar.';}
+let consultaHistorial=0;
+function resetHistorial(){consultaHistorial++;histConsultar.disabled=false;historialSeleccion=null;histResultados.innerHTML='';histExcel.disabled=histPdf.disabled=true;histEstado.textContent='Selecciona los filtros y pulsa Consultar.';}
 historialAjustesBtn.onclick=()=>{if(!puedeVerAjustes())return;histDesde.value=desde.value;histHasta.value=hasta.value;histCliente.innerHTML='<option value="">Todos</option>'+clientes.filter(c=>c.cliente_codigo).map(c=>`<option value="${esc(c.cliente_codigo)}">${esc(c.cliente)}</option>`).join('');histCliente.value=cliente.value;resetHistorial();historialAjustes.classList.add('show');};
+[histDesde,histHasta].forEach(el=>el.addEventListener('input',resetHistorial));
 [histDesde,histHasta,histCliente].forEach(el=>el.onchange=resetHistorial);
-histConsultar.onclick=async()=>{if(!puedeVerAjustes())return;resetHistorial();if(!histDesde.value||!histHasta.value||histDesde.value>histHasta.value){histEstado.textContent='Selecciona un período válido.';return;}const filtros={from:histDesde.value,to:histHasta.value,client:histCliente.value};histConsultar.disabled=true;histEstado.textContent='Consultando historial…';try{const rows=await D.leerTodas(()=>sb.from('ajustes_auditoria_cartera_b2b').select('id,referencia,cliente_codigo,nombre_auditado,fecha_corte,saldo_base,saldo_objetivo,motivo,estado,autorizado_por,autorizado_at,movimiento_id').eq('estado','aplicado').order('id'));if(filtros.from!==histDesde.value||filtros.to!==histHasta.value||filtros.client!==histCliente.value){resetHistorial();return;}const selected=window.KoraCarteraB2BReport.auditSelection(rows,filtros.from,filtros.to,filtros.client);historialSeleccion={...filtros,rows};histEstado.textContent=selected.length?`${selected.length} ajustes encontrados. La diferencia compara el saldo antes del ajuste con el saldo auditado.`:'No hay ajustes aplicados para los filtros seleccionados.';histExcel.disabled=histPdf.disabled=!selected.length;histResultados.innerHTML=selected.map(a=>`<article class="card" style="padding:16px;margin-top:12px"><strong>${esc(a.nombre_auditado)} · ${esc(a.cliente_codigo)}</strong><p>Autorizado: ${esc(a.autorizado_at?new Date(a.autorizado_at).toLocaleString('es-CO',{timeZone:'America/Bogota'}):'Sin fecha · revisar')} · Referencia: ${esc(a.referencia)}</p><p>Saldo antes: ${money(a.saldo_base)} · Saldo auditado: ${money(a.saldo_objetivo)} · Diferencia: ${money(Number(a.saldo_objetivo)-Number(a.saldo_base))}</p><p>${esc(a.motivo)}</p></article>`).join('');}catch(error){resetHistorial();histEstado.textContent='No se pudo consultar el historial. Intenta de nuevo: '+error.message;}finally{histConsultar.disabled=false;}};
+histConsultar.onclick=async()=>{if(!puedeVerAjustes())return;resetHistorial();if(!histDesde.value||!histHasta.value||histDesde.value>histHasta.value){histEstado.textContent='Selecciona un período válido.';return;}const filtros={from:histDesde.value,to:histHasta.value,client:histCliente.value};const consulta=consultaHistorial;histConsultar.disabled=true;histEstado.textContent='Consultando historial…';try{const rows=await D.leerTodas(()=>sb.from('ajustes_auditoria_cartera_b2b').select('id,referencia,cliente_codigo,nombre_auditado,fecha_corte,saldo_base,saldo_objetivo,motivo,estado,autorizado_por,autorizado_at,movimiento_id').eq('estado','aplicado').order('id'));if(consulta!==consultaHistorial)return;const selected=window.KoraCarteraB2BReport.auditSelection(rows,filtros.from,filtros.to,filtros.client);historialSeleccion={...filtros,rows};histEstado.textContent=selected.length?`${selected.length} ajustes encontrados. La diferencia compara el saldo antes del ajuste con el saldo auditado.`:'No hay ajustes aplicados para los filtros seleccionados.';histExcel.disabled=histPdf.disabled=!selected.length;histResultados.innerHTML=selected.map(a=>`<article class="card" style="padding:16px;margin-top:12px"><strong>${esc(a.nombre_auditado)} · ${esc(a.cliente_codigo)}</strong><p>Autorizado: ${esc(a.autorizado_at?new Date(a.autorizado_at).toLocaleString('es-CO',{timeZone:'America/Bogota'}):'Sin fecha · revisar')} · Referencia: ${esc(a.referencia)}</p><p>Saldo antes: ${money(a.saldo_base)} · Saldo auditado: ${money(a.saldo_objetivo)} · Diferencia: ${money(Number(a.saldo_objetivo)-Number(a.saldo_base))}</p><p>${esc(a.motivo)}</p></article>`).join('');}catch(error){if(consulta!==consultaHistorial)return;resetHistorial();histEstado.textContent='No se pudo consultar el historial. Intenta de nuevo: '+error.message;}finally{if(consulta===consultaHistorial)histConsultar.disabled=false;}};
 async function descargarHistorial(format){if(!puedeVerAjustes()||!historialSeleccion)return;let popup=null;try{const report=window.KoraCarteraB2BReport.buildAuditHistory(historialSeleccion);if(format==='pdf'){popup=window.open('','_blank');if(!popup)throw new Error('Permite ventanas emergentes para generar el PDF.');popup.opener=null;}histExcel.disabled=histPdf.disabled=true;histEstado.textContent='Generando informe…';await window.KoraReportExport.exportData(report,{format,sb,profile:perfil,popup});histEstado.textContent='Informe generado.';}catch(error){popup?.close();histEstado.textContent=error.message||'No fue posible generar el informe.';}finally{histExcel.disabled=histPdf.disabled=!historialSeleccion;}}
 histExcel.onclick=()=>descargarHistorial('xlsx');histPdf.onclick=()=>descargarHistorial('pdf');
+let consultaCartera=0;
+function invalidarCartera(){
+  consultaCartera++;
+  cargado=false;actualizar.disabled=false;csv.disabled=pdf.disabled=true;
+  resultadoCartera.hidden=true;detalle.classList.remove('show');
+  ajustesPendientes=[];ajustesB2B.style.display='none';
+  loadError.textContent='';exportEstado.textContent='';
+  [kInicial,kCargos,kAbonos,kAjustes,kSaldo].forEach(el=>{el.textContent='—';delete el.dataset.koraReportValue;});
+}
 async function load(){
+  invalidarCartera();
+  if(!desde.value||!hasta.value||desde.value>hasta.value){loadError.textContent='Selecciona un período válido.';return;}
+  const consulta=consultaCartera;
   detalleCodigo='';detalle.classList.remove('show');exportEstado.textContent='';
   rows.closest('table').querySelector('tfoot')?.remove();
   cargado=false;actualizar.disabled=true;csv.disabled=pdf.disabled=true;loadError.textContent='';rows.innerHTML='';empty.style.display='block';empty.textContent='Cargando…';
-  [kInicial,kCargos,kAbonos,kAjustes,kSaldo].forEach(el=>{el.textContent='—';delete el.dataset.koraReportValue;});
   try{
-    const [origenes,b2b,proveedores]=await Promise.all([
+    const [origenes,b2b]=await Promise.all([
       D.leerTodas(()=>sb.from('origenes').select('codigo,nombre,tipo,activo').in('tipo',['propia','cliente_b2b']).order('codigo')),
       D.leerTodas(()=>sb.from('v_cartera_clientes_b2b').select('*').order('cuenta_id')),
-      D.leerTodas(()=>sb.from('proveedores').select('id,nombre').order('nombre')),
     ]);
+    if(consulta!==consultaCartera)return;
     const cuentas=b2b.map(c=>c.cuenta_id),tiendas=origenes.filter(o=>o.tipo==='propia').map(o=>o.codigo);
     const [corriente,libro,iniciales]=await Promise.all([
       tiendas.length?D.leerTodas(()=>sb.from('cuenta_corriente').select(window.CreditekCuentaCorrienteDomain.columnasMovimientos()).in('tienda_codigo',tiendas).order('id')):[],
       cuentas.length?D.leerTodas(()=>sb.from('movimientos_cartera').select('id,cuenta_id,tienda_codigo,efecto,monto,concepto,referencia_tipo,referencia_id,fecha_efectiva,metadatos,created_at,creado_por').in('cuenta_id',cuentas).order('id')):[],
       tiendas.length?D.leerTodas(()=>sb.from('saldos_iniciales_cartera').select('id,tienda_codigo,fecha_corte').in('tienda_codigo',tiendas).order('id')):[],
     ]);
+    if(consulta!==consultaCartera)return;
     ({clientes,movimientos}=D.reunir(origenes,b2b,corriente,libro,iniciales));
-    const seleccionado=cliente.value;
-    cliente.innerHTML='<option value="">Todos</option>'+clientes.map(c=>`<option value="${esc(c.cliente_codigo)}">${esc(c.cliente)}</option>`).join('');
-    cliente.value=clientes.some(c=>c.cliente_codigo===seleccionado)?seleccionado:'';
-    // Se conserva el registro existente: no se habilitan cargos manuales Retail por esta consulta.
-    fCliente.innerHTML=b2b.map(c=>`<option value="${esc(c.cliente_codigo)}">${esc(c.cliente)}</option>`).join('');
-    fProveedor.innerHTML='<option value="">Selecciona el proveedor</option>'+proveedores.map(p=>`<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('');
-    cargado=true;render();await cargarAjustesB2B(b2b);
-  }catch(error){clientes=[];movimientos=[];resumen=[];loadError.textContent='No fue posible cargar la cartera completa. Pulsa Actualizar para reintentar. '+error.message;empty.textContent='Información no disponible; no equivale a saldo cero.';periodo.textContent='Consulta incompleta.';}
-  finally{actualizar.disabled=false;}
+    const seleccion=cliente.value;
+    cliente.innerHTML='<option value="">Todos</option>'+clientes.filter(c=>c.cliente_codigo).map(c=>`<option value="${esc(c.cliente_codigo)}">${esc(c.cliente)}</option>`).join('');
+    if(seleccion&&![...cliente.options].some(o=>o.value===seleccion))cliente.add(new Option(seleccion,seleccion));
+    cliente.value=seleccion;
+    cargado=true;render();resultadoCartera.hidden=false;await cargarAjustesB2B(b2b,consulta);
+  }catch(error){if(consulta!==consultaCartera)return;clientes=[];movimientos=[];resumen=[];loadError.textContent='No fue posible cargar la cartera completa. Pulsa Consultar para reintentar. '+error.message;empty.textContent='Información no disponible; no equivale a saldo cero.';periodo.textContent='Consulta incompleta.';}
+  finally{if(consulta===consultaCartera)actualizar.disabled=false;}
 }
 function filtrados(){const codigos=new Set(resumen.map(c=>c.cliente_codigo));return movimientos.filter(m=>codigos.has(m.tienda_codigo)&&m.fecha>=desde.value&&m.fecha<=hasta.value)}
 function origenInicial(c){return [c.inicialArrastrado?'Saldo anterior al '+desde.value:'',...c.cargasIniciales.map(m=>'Carga inicial · '+(m.fecha_corte?'corte '+m.fecha_corte:'corte no informado'))].filter(Boolean).join(' · ')}
@@ -147,7 +160,7 @@ async function save(){
   const params=abono?{p_id:request,p_cliente_codigo:fCliente.value,p_fecha:fFecha.value,p_monto:amount,p_destino:fDestino.value,p_proveedor_id:fDestino.value==='proveedor'?fProveedor.value:null,p_referencia_bancaria:fReferencia.value.trim(),p_soporte_path:path}:{p_cliente_codigo:fCliente.value,p_fecha:fFecha.value,p_efecto:'debito',p_monto:amount,p_concepto:fConcepto.value.trim(),p_soporte_path:path,p_request_id:request};
   const {error}=await sb.rpc(rpc,params);guardar.disabled=false;
   if(error){fErr.textContent='No se registró: '+error.message;return}
-  delete form.dataset.requestId;delete form.dataset.supportPath;form.classList.remove('show');fMonto.value='';fConcepto.value='';fReferencia.value='';fSoporte.value='';await load();
+  delete form.dataset.requestId;delete form.dataset.supportPath;form.classList.remove('show');fMonto.value='';fConcepto.value='';fReferencia.value='';fSoporte.value='';if(cargado)await load();
 }
 async function descargarCartera(format,soloDetalle=false){
   if(descargando)return;
@@ -166,5 +179,35 @@ async function descargarCartera(format,soloDetalle=false){
   }catch(error){popup?.close();status.textContent=error.message||'No fue posible generar el informe. Intenta de nuevo.';status.style.color='#b91c1c';}
   finally{descargando=false;[csv,pdf].forEach(b=>b.disabled=!cargado||!desde.value||!hasta.value||desde.value>hasta.value);[dExcel,dPdf].forEach(b=>b.disabled=false);}
 }
-[desde,hasta,cliente].forEach(x=>x.onchange=render);buscar.oninput=render;actualizar.onclick=load;nuevo.onclick=()=>{toggleDestino();form.classList.add('show')};fEfecto.onchange=toggleDestino;fDestino.onchange=toggleDestino;fSoporte.onchange=()=>{delete form.dataset.requestId;delete form.dataset.supportPath};guardar.onclick=save;csv.onclick=()=>descargarCartera('xlsx');pdf.onclick=()=>descargarCartera('pdf');dExcel.onclick=()=>descargarCartera('xlsx',true);dPdf.onclick=()=>descargarCartera('pdf',true);document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).classList.remove('show'));init();
+let opcionesClientes;
+async function prepararSelector(control){
+  if(control.options.length>1)return;
+  try{
+    opcionesClientes ||= D.leerTodas(()=>sb.from('origenes').select('codigo,nombre').in('tipo',['propia','cliente_b2b']).order('codigo'));
+    const origenes=await opcionesClientes;
+    const anterior=control.value;
+    control.innerHTML='<option value="">Todos</option>'+origenes.map(o=>`<option value="${esc(o.codigo)}">${esc(o.nombre)}</option>`).join('');
+    control.value=anterior;
+  }catch(error){opcionesClientes=null;(control===cliente?loadError:histEstado).textContent='No se pudieron consultar los nombres. '+error.message;}
+}
+async function abrirMovimiento(){
+  nuevo.disabled=true;
+  try{
+    const [b2b,proveedores]=await Promise.all([
+      D.leerTodas(()=>sb.from('v_cartera_clientes_b2b').select('cuenta_id,cliente_codigo,cliente').order('cuenta_id')),
+      D.leerTodas(()=>sb.from('proveedores').select('id,nombre').order('nombre')),
+    ]);
+    const anterior=fCliente.value,proveedorAnterior=fProveedor.value;
+    fCliente.innerHTML=b2b.map(c=>`<option value="${esc(c.cliente_codigo)}">${esc(c.cliente)}</option>`).join('');
+    if(b2b.some(c=>c.cliente_codigo===anterior))fCliente.value=anterior;
+    fProveedor.innerHTML='<option value="">Selecciona el proveedor</option>'+proveedores.map(p=>`<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('');
+    if(proveedores.some(p=>p.id===proveedorAnterior))fProveedor.value=proveedorAnterior;
+    toggleDestino();form.classList.add('show');
+  }catch(error){exportEstado.textContent='No se pudo abrir el registro de movimientos. '+error.message;}
+  finally{nuevo.disabled=false;}
+}
+[cliente,histCliente].forEach(el=>el.addEventListener('focus',()=>prepararSelector(el)));
+[desde,hasta].forEach(el=>el.addEventListener('input',invalidarCartera));
+[desde,hasta,cliente].forEach(el=>el.onchange=invalidarCartera);
+buscar.oninput=invalidarCartera;actualizar.onclick=load;nuevo.onclick=abrirMovimiento;fEfecto.onchange=toggleDestino;fDestino.onchange=toggleDestino;fSoporte.onchange=()=>{delete form.dataset.requestId;delete form.dataset.supportPath};guardar.onclick=save;csv.onclick=()=>descargarCartera('xlsx');pdf.onclick=()=>descargarCartera('pdf');dExcel.onclick=()=>descargarCartera('xlsx',true);dPdf.onclick=()=>descargarCartera('pdf',true);document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{document.getElementById(b.dataset.close).classList.remove('show');if(b.dataset.close==='historialAjustes')resetHistorial();});init();
 </script></body></html>

@@ -22,7 +22,7 @@
 <script id="koraReportExport" src="kora-report-export.js?v=1.5.2"></script>
 <script src="presupuestos-retail-cierre.js?v=1.2.2"></script>
 <script src="presupuestos-retail-cierre-descarga.js?v=1.0.3"></script>
-<script src="presupuestos-retail-cierre-ui.js?v=1.2.1"></script>
+<script src="presupuestos-retail-cierre-ui.js?v=1.3.0"></script>
 <script src="presupuestos-retail-planificacion.js?v=1.1.0"></script>
 <style>
 :root {
@@ -463,12 +463,12 @@ function initPagina() {
   document.getElementById('verMes').addEventListener('change', cargarPresupuesto);
   document.getElementById('genTienda').addEventListener('change', () => {
     document.getElementById('verMes').value = document.getElementById('genMes').value;
-    cargarPresupuesto();
+    document.getElementById('verMes').dispatchEvent(new Event('change'));
     document.getElementById('cartasPresupuesto').hidden = true;
   });
   document.getElementById('genMes').addEventListener('change', () => {
     document.getElementById('verMes').value = document.getElementById('genMes').value;
-    cargarPresupuesto();
+    document.getElementById('verMes').dispatchEvent(new Event('change'));
     document.getElementById('cartasPresupuesto').hidden = true;
   });
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => cambiarTab(b)));
@@ -533,7 +533,7 @@ function actualizarPropuestaVisible(propuesta) {
   propuestaActual = propuesta;
   if (propuesta && document.getElementById('verMes').value !== propuesta.mesStr) {
     document.getElementById('verMes').value = propuesta.mesStr;
-    cargarPresupuesto();
+    document.getElementById('verMes').dispatchEvent(new Event('change'));
   }
   document.getElementById('btnAprobarPropuesta').style.display = propuesta && currentPerfil.rol === 'gerencia' ? '' : 'none';
   document.getElementById('btnCancelarPropuesta').style.display = propuesta ? '' : 'none';

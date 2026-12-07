@@ -7,7 +7,7 @@ const html = await readFile(
   'utf8',
 );
 
-test('reportes conserva las tres comparaciones 2025 junto al caché KORA', () => {
+test('reportes conserva la referencia 2025 y compara Crecimiento con el año anterior al rango elegido', () => {
   assert.doesNotMatch(html, /^(?:<<<<<<<|=======|>>>>>>>)/m);
 
   assert.match(html, /<script src="reportes-query-cache\.js\?v=1\.\d+\.\d+"><\/script>/);
@@ -23,15 +23,16 @@ test('reportes conserva las tres comparaciones 2025 junto al caché KORA', () =>
   assert.match(html, /% vs 2025/);
   assert.match(html, />2025 real<\/th>/);
   assert.match(html, />vs 2025<\/th>/);
-  assert.match(html, />2025<\/th>[\s\S]*>2026<\/th>[\s\S]*2026 vs 2025/);
-  assert.match(html, /label:\s*'2025'/);
-  assert.match(html, /label:\s*'2026'/);
+  assert.match(html, /id="crecimiento-base"/);
+  assert.match(html, /id="crecimiento-actual"/);
+  assert.match(html, /label: tituloBase/);
+  assert.match(html, /label: tituloActual/);
   assert.match(html, /cargarCrecimiento\(\)/);
 });
 
 test('el KPI histórico reutiliza cartera del caché sin redeclararla', () => {
   const inicio = html.indexOf('async function cargarKPIs(cache)');
-  const fin = html.indexOf('async function cargarVentas(cache)', inicio);
+  const fin = html.indexOf('async function cargarVentas(cache,', inicio);
   const cargarKpis = html.slice(inicio, fin);
 
   assert.match(cargarKpis, /const \{ desde, hasta \} = getPeriodo\(\)/);
@@ -42,5 +43,5 @@ test('el KPI histórico reutiliza cartera del caché sin redeclararla', () => {
 test('las consultas históricas también participan en el manejo de errores', () => {
   assert.match(html, /exigirRespuestas\(histRes\)/);
   assert.match(html, /exigirRespuestas\(pRes, vRes, h2025Res\)/);
-  assert.match(html, /exigirRespuestas\(ventasRes, histRes\)/);
+  assert.match(html, /exigirRespuestas\(ventas, historico\)/);
 });

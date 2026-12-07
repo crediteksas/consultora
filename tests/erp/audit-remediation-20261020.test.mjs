@@ -22,7 +22,7 @@ function database(tables, {failPage = false} = {}) {
     let rows = [...(tables[table] || [])];
     const q = {
       select(){return q;}, order(key, {ascending=true}={}){rows.sort((a,b)=>(a[key]>b[key]?1:a[key]<b[key]?-1:0)*(ascending?1:-1));return q;},
-      gte(){return q;}, lte(){return q;}, neq(){return q;}, in(){return q;}, eq(){return q;},
+      gte(k,v){rows=rows.filter(r=>r[k]===undefined||r[k]>=v);return q;}, lte(k,v){rows=rows.filter(r=>r[k]===undefined||r[k]<=v);return q;}, neq(){return q;}, in(){return q;}, eq(){return q;},
       async range(from,to){calls.push({table,from,to});return failPage && from>0?{data:null,error:new Error('página no disponible')}:{data:rows.slice(from,to+1),error:null};},
       then(resolve,reject){return Promise.resolve({data:rows.slice(0,1000),error:null}).then(resolve,reject);},
     }; return q;
@@ -81,11 +81,15 @@ test('costo ausente no se convierte en utilidad; cero explícito sí es un costo
 
 test('Crecimiento usa todas las ventas operativas del año, incluso después de mil',async()=>{
   const sb=database({ventas:Array.from({length:1268},(_,i)=>({id:i+1,total:1,fecha:'2026-10-01',tienda_codigo:'A'}))});
-  let consumed=0;
-  const ctx=context({sb,document:elements(),aplicarFiltroTienda:q=>q,exigirRespuestas(){},esc:String,money:String,charts:{},Chart:class{},CreditekReportesHistorico:{serie2026(rows){consumed=rows.length;return Array.from({length:12},()=>({total:1,fuente:'operativa'}));}}});
+  const document=elements();
+  const ctx=context({sb,consultaManual:true,document,aplicarFiltroTienda:q=>q,exigirRespuestas(){},esc:String,money:String,charts:{},Chart:class{}});
+  vm.runInContext(read('reportes-historico.js'),ctx);
+  document.getElementById('mes-inicio-retail').value='2026-10';
+  document.getElementById('mes-final-retail').value='2026-10';
   vm.runInContext(section('reportes.html','async function cargarCrecimiento()','async function cargarTopProductos()'),ctx);
   await ctx.cargarCrecimiento();
-  assert.equal(consumed,1268);
+  assert.match(document.getElementById('tbody-crecimiento').innerHTML,/>1268<\/td>/);
+  assert.ok(sb.calls.some(c=>c.table==='ventas' && c.from===1000));
 });
 
 test('Tablero resta bajas no monetarias de la utilidad de cada tienda',async()=>{
@@ -118,6 +122,6 @@ test('caché de bajas de Reportes obtiene todas las páginas RPC con orden únic
   const values=Array.from({length:1268},(_,id)=>({id,valor:1})),ranges=[];
   const sb={rpc(name,args){assert.equal(name,'gastos_inventario_no_monetarios');assert.equal(args.p_tienda,'A');return {order(key){assert.equal(key,'id');return this;},range:async(a,b)=>{ranges.push(a);return {data:values.slice(a,b+1),error:null};}};}};
   const ctx=context({sb,tiendasFiltro:['A'],getPeriodo:()=>({desde:'2026-10-01',hasta:'2026-10-20'})});
-  vm.runInContext(section('reportes.html','function crearCacheRefresco()','// ============================================================================'),ctx);
+  vm.runInContext(section('reportes.html','function crearCacheRefresco(','// ============================================================================'),ctx);
   const result=await ctx.crearCacheRefresco().obtener('bajas');assert.equal(result.data.length,1268);assert.deepEqual(ranges,[0,500,1000]);
 });

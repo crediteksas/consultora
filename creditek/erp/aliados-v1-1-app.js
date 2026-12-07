@@ -34,6 +34,8 @@
   let db = {},
     sb,
     profile, expensePersonPicker=null, expenseSaving=false;
+  const reportPrefix = {dashboard:'dashboard',executives:'executive',platforms:'platform',bonuses:'bonus'}[view];
+  let reportRevision = 0, reportLoaded = false;
   const OPERATION_CUTOFF = "2026-09-01";
 
   function rows(items, columns, headers) {
@@ -277,7 +279,7 @@
       if (data.length < 1000) return result;
     }
   }
-  async function load() {
+  async function load(revision) {
     const financialPermission=['dashboard','executives'].includes(view)?sb.rpc('es_controlador_financiero').then(({data,error})=>{if(error)throw error;return data===true;}):Promise.resolve(false);
     const [
       allies,
@@ -304,9 +306,9 @@
     ] = await Promise.all([
       allRows("aliados", "*"),
       allRows("aliados_sedes", "*"),
-      allRows("aliados_plataformas", "*"),
-      allRows("aliados_documentos", "*"),
-      allRows("aliados_estado_historial", "*"),
+      reportPrefix ? [] : allRows("aliados_plataformas", "*"),
+      reportPrefix ? [] : allRows("aliados_documentos", "*"),
+      reportPrefix ? [] : allRows("aliados_estado_historial", "*"),
       allRows("ejecutivos", "*"),
       allRows("origenes", "codigo,nombre,tipo,ciudad,activo,ejecutivo_id", "codigo"),
       allRows("liquidation_platforms", "*"),
@@ -321,12 +323,13 @@
         "id,plataforma,codigo_credito,fecha_credito,monto_credito,establecimiento,vendedor,tipo_establecimiento,ejecutivo_historico_id,valor_comercial_historico,pagamos_historico,pago_neto_historico,bonos_historicos,utilidad_antes_bonos_historica,utilidad_neta_historica,gasto_financiero_historico,gasto_operativo_referencia_historico,provision_historica,utilidad_final_historica,resultado_cerrado_historico,cierre_utilidad_at,cierre_utilidad_motivo,calculo_historico_estado,historico_inicial,pagado_antes_inicio,requiere_soporte,fecha_inicio_operacion",
       ),
       allRows("aliados_gastos_operativos", "*"),
-      financialPermission.then(allowed=>allowed?allRows('financial_entries','id,entry_type,business_unit,store_code,scope,approved_at,amount,status,category,concept,beneficiary_document,due_date,paid_at','id',q=>q.eq('business_unit','aliados').eq('entry_type','gasto').eq('scope','business_general')):[]),
+      financialPermission.then(allowed=>allowed&&(!reportPrefix||revision===reportRevision)?allRows('financial_entries','id,entry_type,business_unit,store_code,scope,approved_at,amount,status,category,concept,beneficiary_document,due_date,paid_at','id',q=>q.eq('business_unit','aliados').eq('entry_type','gasto').eq('scope','business_general')):[]),
       financialPermission,
       ["dashboard","executives"].includes(view) ? sb.rpc('addi_liquidaciones_listar').then(({data,error}) => { if(error) throw error; if(!Array.isArray(data)) throw Error('Respuesta incompleta de Addi'); return data; }) : [],
       allRows("aliados_metas_plataforma", "*"),
       allRows("aliados_reversiones", "*"),
     ]);
+    if (reportPrefix && revision !== reportRevision) return;
     db = {
       allies,
       sites,
@@ -351,7 +354,9 @@
       addiLiquidations,
       platformGoals,
     };
+    if (reportPrefix) reportLoaded = true;
     if (view === "dashboard") populateDashboardFilters();
+    if (view === "bonuses") populateBonusFilters();
     if (view === "expenses") {populateExpenseForm();
       expensePersonPicker=window.KoraFinancialBeneficiary.mount($("#expensePersonPicker"),sb);
     }
@@ -619,8 +624,14 @@
       });
     }
   }
+  function restoreOption(select, oldValue, oldText) {
+    if (!oldValue) return;
+    if (![...select.options].some(item => item.value===oldValue)) select.add(new Option(oldText,oldValue));
+    select.value=oldValue;
+  }
   function populateDashboardFilters() {
-    setCurrentMonthDashboardRange();
+    const selects = ["dashboardPlatform","dashboardExecutive","dashboardEstablishment","dashboardCity"].map(id => $("#"+id));
+    const previous = selects.map(select => [select.value, select.selectedOptions[0]?.text]);
     const platforms = [
         ...new Set(
           [...db.operations, ...(db.historicalCredits || [])]
@@ -656,6 +667,7 @@
     $("#dashboardCity").innerHTML =
       option("", "Todas las ciudades") +
       cities.map((x) => option(x, x)).join("");
+    selects.forEach((select,i) => restoreOption(select,...previous[i]));
   }
   function renderAllies() {
     const { q } = filters(),
@@ -818,6 +830,7 @@
     const P=window.KoraExecutiveProfit;if(!P)return;
     let section=$('#executiveProfit');if(!section){section=document.createElement('section');section.id='executiveProfit';section.className='card executive-profit';$('#content').prepend(section);}
     const from=$('#executiveFrom').value,to=$('#executiveTo').value;
+    $('#profitExecutiveField').classList.toggle('hidden',db.financialExpensesReadable!==true);
     if(db.financialExpensesReadable!==true){executiveProfitModel=null;section.innerHTML='<h2>Rentabilidad por ejecutivo</h2><p role="alert">Necesitas permiso financiero para consultar nómina y gastos. Las ventas siguen disponibles; no se interpreta la falta de acceso como un costo de cero.</p>';return;}
     try{
       const ops=dashboardOperations().map(o=>({...o,day:operationSaleDay(o),reference:window.KoraSalesExplorer.reference(o),store:operationName(o)}));
@@ -826,9 +839,10 @@
       if(executiveProfitFilter&&!model.rows.some(g=>g.id===executiveProfitFilter))executiveProfitFilter='';
       const report=P.report(model,{executive:executiveProfitFilter,mode:executiveProfitMode}),summary=report.tables[0];
       const format=(value,type)=>value==null?'No disponible':type==='currency'?cop(value):String(value);
-      section.innerHTML=`<div class="head"><div><h2>Rentabilidad por ejecutivo</h2><p class="muted">${esc(from)} a ${esc(to)} · resultado de operaciones menos nómina y gastos identificados.</p></div></div><div class="toolbar executive-profit-tools"><label>Ejecutivo<select id="profitExecutive" class="control"><option value="">Todos · incluye gastos sin asignar</option>${model.rows.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label><label>Formato del informe<select id="profitMode" class="control"><option value="summary">Resumido</option><option value="detailed">Detallado</option></select></label><button type="button" class="btn primary" data-profit-export="xlsx">Descargar Excel</button><button type="button" class="btn secondary" data-profit-export="pdf">Generar PDF</button></div><p class="muted" data-kora-report-note>El margen ya descuenta los bonos de cada operación. Aquí se restan una sola vez las quincenas y otros gastos aprobados del ejecutivo. La fecha del costo es la autorización; la fecha bancaria se muestra aparte.</p><div data-kora-report-kind="summary">${table(summary.headers,rows([...summary.rows,...summary.totalRows],summary.headers.map((_,col)=>row=>esc(format(row[col],summary.columnTypes[col])))))}</div><p class="muted" data-kora-report-note>Los gastos sin identificación única quedan en «Sin ejecutivo» y no se reparten. El resultado individual no incluye esos gastos generales ni costos sin registrar.</p><div class="executive-profit-costs"><h3>Quincenas y otros gastos incluidos</h3>${table(['Ejecutivo','Fecha del costo','Concepto','Costo aprobado','Estado','Fecha de pago'],rows(model.details.filter(r=>r.kind!=='operation'&&(!executiveProfitFilter||r.executiveId===executiveProfitFilter)),[r=>esc(r.executive),r=>esc(r.day),r=>esc(r.concept),r=>r.amount==null?'No disponible':cop(-P.pesos(r.amount)),r=>esc(r.status),r=>esc(r.paidDay||'Pendiente')]))}</div>`;
+      section.innerHTML=`<div class="head"><div><h2>Rentabilidad por ejecutivo</h2><p class="muted">${esc(from)} a ${esc(to)} · resultado de operaciones menos nómina y gastos identificados.</p></div></div><div class="toolbar executive-profit-tools"><label>Formato del informe<select id="profitMode" class="control"><option value="summary">Resumido</option><option value="detailed">Detallado</option></select></label><button type="button" class="btn primary" data-profit-export="xlsx">Descargar Excel</button><button type="button" class="btn secondary" data-profit-export="pdf">Generar PDF</button></div><p class="muted" data-kora-report-note>El margen ya descuenta los bonos de cada operación. Aquí se restan una sola vez las quincenas y otros gastos aprobados del ejecutivo. La fecha del costo es la autorización; la fecha bancaria se muestra aparte.</p><div data-kora-report-kind="summary">${table(summary.headers,rows([...summary.rows,...summary.totalRows],summary.headers.map((_,col)=>row=>esc(format(row[col],summary.columnTypes[col])))))}</div><p class="muted" data-kora-report-note>Los gastos sin identificación única quedan en «Sin ejecutivo» y no se reparten. El resultado individual no incluye esos gastos generales ni costos sin registrar.</p><div class="executive-profit-costs"><h3>Quincenas y otros gastos incluidos</h3>${table(['Ejecutivo','Fecha del costo','Concepto','Costo aprobado','Estado','Fecha de pago'],rows(model.details.filter(r=>r.kind!=='operation'&&(!executiveProfitFilter||r.executiveId===executiveProfitFilter)),[r=>esc(r.executive),r=>esc(r.day),r=>esc(r.concept),r=>r.amount==null?'No disponible':cop(-P.pesos(r.amount)),r=>esc(r.status),r=>esc(r.paidDay||'Pendiente')]))}</div>`;
+      $('#profitExecutive').innerHTML='<option value="">Todos · incluye gastos sin asignar</option>'+model.rows.map(g=>option(g.id,g.name)).join('');
       $('#profitExecutive').value=executiveProfitFilter;$('#profitMode').value=executiveProfitMode;
-      $('#profitExecutive').onchange=event=>{executiveProfitFilter=event.target.value;renderExecutiveProfit();};$('#profitMode').onchange=event=>{executiveProfitMode=event.target.value;};
+      $('#profitMode').onchange=event=>{executiveProfitMode=event.target.value;};
       section.querySelectorAll('[data-profit-export]').forEach(button=>button.onclick=async()=>{
         const popup=button.dataset.profitExport==='pdf'?window.open('','_blank'):null;if(popup)popup.opener=null;
         button.disabled=true;try{if(!window.KoraReportExport)throw Error('Espera a que cargue el generador de informes y vuelve a intentar.');const data=P.report(executiveProfitModel,{executive:executiveProfitFilter,mode:executiveProfitMode});await window.KoraReportExport.exportData(data,{format:button.dataset.profitExport,profile,sb,popup});notice('Informe de rentabilidad generado.');}catch(error){popup?.close();notice(error.message||'No se pudo generar el informe.',true);}finally{button.disabled=false;}
@@ -843,21 +857,21 @@
       toolbar.id = "executiveToolbar";
       toolbar.className = "toolbar card";
       toolbar.innerHTML =
-        '<label>Fecha de venta desde<input id="executiveFrom" class="control" type="date"></label><label>Fecha de venta hasta<input id="executiveTo" class="control" type="date"></label><button id="executiveCurrentMonth" class="btn secondary" type="button">Mes vigente</button>';
+        '<label>Fecha de venta desde<input id="executiveFrom" class="control" type="date"></label><label>Fecha de venta hasta<input id="executiveTo" class="control" type="date"></label><label id="profitExecutiveField" class="hidden">Ejecutivo para rentabilidad<select id="profitExecutive" class="control"><option value="">Todos · incluye gastos sin asignar</option></select></label><button id="executiveCurrentMonth" class="btn secondary" type="button">Mes vigente</button>';
       $("#metrics").before(toolbar);
       const range = bogotaDateParts();
       $("#executiveFrom").value = range.monthStart;
       $("#executiveTo").value = range.today;
-      ["executiveFrom", "executiveTo"].forEach((id) =>
-        $("#" + id).addEventListener("change", renderExecutiveCards),
-      );
+
+      $("#profitExecutive").onchange=event=>{executiveProfitFilter=event.target.value;};
       $("#executiveCurrentMonth").onclick = () => {
         const current = bogotaDateParts();
         $("#executiveFrom").value = current.monthStart;
         $("#executiveTo").value = current.today;
-        renderExecutiveCards();
+        resetReport();
       };
     }
+    if (!reportLoaded) return;
     const from = $("#executiveFrom").value,
       to = $("#executiveTo").value,
       periodOps = db.operations.filter((o) => {
@@ -1048,16 +1062,15 @@
       const range = bogotaDateParts();
       $("#platformFrom").value = range.monthStart;
       $("#platformTo").value = range.today;
-      ["platformFrom", "platformTo", "platformBusiness"].forEach((id) =>
-        $("#" + id).addEventListener("change", renderPlatformCards),
-      );
+
       $("#platformCurrentMonth").onclick = () => {
         const current = bogotaDateParts();
         $("#platformFrom").value = current.monthStart;
         $("#platformTo").value = current.today;
-        renderPlatformCards();
+        resetReport();
       };
     }
+    if (!reportLoaded) return;
     const from = $("#platformFrom").value,
       to = $("#platformTo").value,
       business = $("#platformBusiness").value,
@@ -1453,37 +1466,34 @@
     notice(`${data} crédito(s) asociados y auditados.`);
     await load();
   }
+  function populateBonusFilters() {
+    const platform = $("#bonusPlatform"), executive = $("#bonusExecutive");
+    const oldPlatform = [platform.value,platform.selectedOptions[0]?.text], oldExecutive = [executive.value,executive.selectedOptions[0]?.text];
+    const platforms = [...new Set(db.liquidations.map(row => row.plataforma).filter(Boolean))].sort();
+    const executives = db.executives.filter(row => row.activo).sort((a,b) => a.nombre.localeCompare(b.nombre));
+    platform.innerHTML = option("", "Todas las plataformas") + platforms.map(id => option(id,platformName(id))).join("");
+    executive.innerHTML = option("", "Todos los ejecutivos") + executives.map(row => option(row.id,row.nombre)).join("");
+    restoreOption(platform,...oldPlatform); restoreOption(executive,...oldExecutive);
+  }
   function renderBonuses() {
     let toolbar = $("#bonusToolbar");
     if (!toolbar) {
       toolbar = document.createElement("section");
       toolbar.id = "bonusToolbar";
       toolbar.className = "toolbar card";
-      const platforms = [
-          ...new Set(db.liquidations.map((x) => x.plataforma).filter(Boolean)),
-        ].sort(),
-        executives = db.executives
-          .filter((x) => x.activo)
-          .sort((a, b) => a.nombre.localeCompare(b.nombre));
-      toolbar.innerHTML = `<label>Fecha de venta desde<input id="bonusFrom" class="control" type="date"></label><label>Fecha de venta hasta<input id="bonusTo" class="control" type="date"></label><label>Plataforma<select id="bonusPlatform" class="control">${option("", "Todas las plataformas")}${platforms.map((x) => option(x, platformName(x))).join("")}</select></label><label>Ejecutivo<select id="bonusExecutive" class="control">${option("", "Todos los ejecutivos")}${executives.map((x) => option(x.id, x.nombre)).join("")}</select></label><label>Estado<select id="bonusState" class="control"><option value="">Todos los estados</option><option value="aprobado">Aprobado</option><option value="pendiente">Pendiente</option><option value="pagada">Pagado</option></select></label><button id="bonusCurrentMonth" class="btn secondary" type="button">Mes vigente</button>`;
+      toolbar.innerHTML = `<label>Fecha de venta desde<input id="bonusFrom" class="control" type="date"></label><label>Fecha de venta hasta<input id="bonusTo" class="control" type="date"></label><label>Plataforma<select id="bonusPlatform" class="control">${option("", "Todas las plataformas")}</select></label><label>Ejecutivo<select id="bonusExecutive" class="control">${option("", "Todos los ejecutivos")}</select></label><label>Estado<select id="bonusState" class="control"><option value="">Todos los estados</option><option value="aprobado">Aprobado</option><option value="pendiente">Pendiente</option><option value="pagada">Pagado</option></select></label><button id="bonusCurrentMonth" class="btn secondary" type="button">Mes vigente</button>`;
       $("#metrics").before(toolbar);
       const range = bogotaDateParts();
       $("#bonusFrom").value = range.monthStart;
       $("#bonusTo").value = range.today;
-      [
-        "bonusFrom",
-        "bonusTo",
-        "bonusPlatform",
-        "bonusExecutive",
-        "bonusState",
-      ].forEach((id) => $("#" + id).addEventListener("change", renderBonuses));
       $("#bonusCurrentMonth").addEventListener("click", () => {
         const current = bogotaDateParts();
         $("#bonusFrom").value = current.monthStart;
         $("#bonusTo").value = current.today;
-        renderBonuses();
+        resetReport();
       });
     }
+    if (!reportLoaded) return;
     const from = $("#bonusFrom").value,
       to = $("#bonusTo").value,
       platform = $("#bonusPlatform").value,
@@ -1767,6 +1777,48 @@
     n.classList.remove("hidden");
     setTimeout(() => n.classList.add("hidden"), 5000);
   }
+  function resetReport() {
+    reportRevision++;
+    reportLoaded=false;
+    executiveProfitModel=null;
+    $("#metrics").replaceChildren();
+    $("#content").replaceChildren();
+    if ($("#dashboardFilterSummary")) $("#dashboardFilterSummary").textContent="";
+    if ($("#reportStatus")) $("#reportStatus").textContent="";
+    if ($("#consultAliados")) $("#consultAliados").disabled=false;
+    $("#modal")?.classList.remove("show");
+  }
+  async function consultReport() {
+    resetReport();
+    const revision=reportRevision, from=$("#"+reportPrefix+"From").value, to=$("#"+reportPrefix+"To").value;
+    if (!from || !to || from>to || $("#"+reportPrefix+"From").closest(".toolbar").querySelector('[aria-invalid="true"]')) {
+      $("#reportStatus").textContent="Selecciona un período válido.";
+      return;
+    }
+    $("#consultAliados").disabled=true;
+    $("#reportStatus").textContent="Consultando…";
+    try {
+      await load(revision);
+      if (revision===reportRevision) $("#reportStatus").textContent="";
+    } catch(error) {
+      if (revision!==reportRevision) return;
+      console.error("No se pudo consultar el informe",error);
+      resetReport();
+      $("#content").innerHTML='<section class="card" role="alert"><h2>Informe no disponible</h2><p>Vuelve a pulsar Consultar.</p></section>';
+    } finally {
+      if (revision===reportRevision) $("#consultAliados").disabled=false;
+    }
+  }
+  function prepareReport() {
+    if ($("#consultAliados")) return;
+    if (view==="dashboard") { setCurrentMonthDashboardRange(); globalThis.KoraDatePicker?.sync(); }
+    else render(); // Create the period controls; results wait for Consultar.
+    const toolbar=$("#"+reportPrefix+"From").closest(".toolbar");
+    toolbar.insertAdjacentHTML("beforeend",'<button type="button" id="consultAliados" class="btn primary">Consultar</button><span id="reportStatus" role="status"></span>');
+    toolbar.addEventListener("input",resetReport);
+    toolbar.addEventListener("change",resetReport);
+    $("#consultAliados").addEventListener("click",consultReport);
+  }
   async function init() {
     if (!window.creditekSidebar?.sb) return;
     sb = window.creditekSidebar.sb;
@@ -1789,7 +1841,8 @@
           return;
         }
       }
-      await load();
+      if (reportPrefix) prepareReport();
+      else await load();
     } catch (e) {
       console.error("Aliados V1.1 no pudo cargar", e);
       db = {loadError:true};
@@ -1810,15 +1863,6 @@
     $("#modal").classList.remove("show"),
   );
   $("#expenseForm")?.addEventListener("submit", saveExpense);
-  [
-    "dashboardFrom",
-    "dashboardTo",
-    "dashboardBusiness",
-    "dashboardPlatform",
-    "dashboardExecutive",
-    "dashboardEstablishment",
-    "dashboardCity",
-  ].forEach((id) => $("#" + id)?.addEventListener("change", renderDashboard));
   $("#dashboardClear")?.addEventListener("click", () => {
     [
       "dashboardFrom",
@@ -1831,6 +1875,7 @@
     ].forEach((id) => {
       $("#" + id).value = "";
     });
-    renderDashboard();
+    globalThis.KoraDatePicker?.sync();
+    resetReport();
   });
 })();

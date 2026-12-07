@@ -65,7 +65,7 @@ test('consulta sin escrituras, sin precios internos ni claves privilegiadas',asy
  assert.match(html,/<h2 class="kpi-label">Capital de trabajo B2B<\/h2><strong id="diferencia">/);
  assert.match(html,/Cartera menos deuda con proveedores/);assert.match(html,/No es utilidad ni efectivo disponible/);
  assert.match(html,/no incluye inventario, caja ni bancos/);assert.match(html,/Los inventarios de las tiendas se consultan por separado/);
- assert.match(html,/resumen-saldos-b2b-app\.js\?v=1\.1\.2/);
+ assert.match(html,/resumen-saldos-b2b-app\.js\?v=1\.1\.3/);
 });
 
 async function renderProveedor(datosPrueba){

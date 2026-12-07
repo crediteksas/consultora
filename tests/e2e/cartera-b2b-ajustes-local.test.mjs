@@ -34,6 +34,9 @@ async function start(browser,{allowed=true,failPending=false}={}){
   window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{user:{id}}}})},rpc:async(name,args)=>{window.calls.push({name,args});if(name==='kora_registrar_exportacion')return {};throw Error('Operación financiera inesperada: '+name)},from(table){let filters=[];return {select(){return this},eq(k,v){filters.push([k,v]);return this},in(){return this},order(){return this},single:async()=>({data:{id,activo:true,rol:allowed?'gerencia':'auditoria',nombre:'Gerente ficticio'}}),range:async(a,b)=>{const state=filters.find(([key])=>key==='estado')?.[1];if(table==='ajustes_auditoria_cartera_b2b'){window.auditReads.push({state,a,b});if((state==='pendiente'&&window.failPending)||(state==='aplicado'&&window.failHistory))return {error:{message:'Fallo simulado'}};}const rs=(data[table]||[]).filter(row=>filters.every(([key,val])=>row[key]===val));return {data:rs.slice(a,b+1)};}}}})};
  },{allowed,failPending});
  await page.goto('https://kora.test/creditek/erp/cartera-b2b.html');
+ await page.locator('#actualizar').waitFor();
+ assert.deepEqual(await page.evaluate(()=>window.auditReads),[]);
+ await page.locator('#actualizar').click();
  await page.locator('#rows').getByText('Cliente ficticio C').waitFor({timeout:10000});
  return {page,errors};
 }
@@ -63,7 +66,12 @@ test('pendientes y consulta histórica respetan periodo, cliente y saldos',async
   const text=JSON.stringify(Object.values(book.Sheets));assert.match(text,/HISTORICO-OCTUBRE|Motivo auditado ficticio|mov-history-one/);assert.doesNotMatch(text,/HISTORICO-OTRO|PENDIENTE-SEPT/);
   assert.ok(Object.keys(book.files).some(path=>path.startsWith('xl/media/')),'Logo incrustado');
   assert.deepEqual((await page.evaluate(()=>calls)).map(c=>c.name),['kora_registrar_exportacion']);
-  await page.locator('#histCliente').selectOption('D');assert.equal(await page.locator('#histExcel').isDisabled(),true);assert.equal(await page.locator('#histResultados article').count(),0);
+  const lecturasAntes = await page.evaluate(() => auditReads.length);
+  await page.locator('#histCliente').selectOption('D');
+  assert.equal(await page.locator('#histExcel').isDisabled(),true);
+  assert.equal(await page.locator('#histPdf').isDisabled(),true);
+  assert.equal(await page.locator('#histResultados article').count(),0);
+  assert.equal(await page.evaluate(() => auditReads.length),lecturasAntes);
   await page.locator('#histConsultar').click();await page.locator('#histResultados').getByText(/HISTORICO-OTRO/).waitFor();
   assert.doesNotMatch(await page.locator('#histResultados').innerText(),/HISTORICO-OCTUBRE/);
   await page.evaluate(()=>window.failHistory=true);await page.locator('#histConsultar').click();

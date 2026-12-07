@@ -10,7 +10,7 @@ test('el dashboard permite filtrar tiendas propias y aliados con catálogos real
   for (const id of ['dashboardFrom','dashboardTo','dashboardBusiness','dashboardPlatform','dashboardExecutive','dashboardEstablishment','dashboardCity','dashboardClear']) assert.match(html,new RegExp(`id="${id}"`));
   assert.match(html,/Propios y aliados/);
   assert.match(app,/function populateDashboardFilters\(\)/);
-  assert.match(app,/addEventListener\(["']change["'],\s*renderDashboard\)/);
+  assert.match(app,/addEventListener\(["']change["'],\s*resetReport\)/);
   assert.match(app,/allRows\(["']origenes["'],\s*["']codigo,nombre,tipo,ciudad,activo,ejecutivo_id["'],\s*["']codigo["']\)/);
 });
 

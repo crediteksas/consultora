@@ -25,7 +25,7 @@
   <script src="proveedores-domain.js?v=1.2.0"></script>
   <script src="vendor/fflate-0.8.3.js" defer></script>
   <script src="proveedores-impuestos.js?v=1.0.0" defer></script>
-  <script src="proveedores-retenciones-anuales.js?v=1.1.0" defer></script>
+  <script src="proveedores-retenciones-anuales.js?v=1.1.1" defer></script>
   <script id="koraReportExport" src="kora-report-export.js?v=1.5.0" defer></script>
   <script src="proveedores-saldo-inicial.js?v=1.1.1"></script>
   <script src="proveedores-certificado-retencion.js?v=1.0.1" defer></script>
@@ -38,6 +38,14 @@
     .semaforo-gris  { background-color: #9ca3af; }
     tbody tr:hover { background-color: #f9fafb; cursor: pointer; }
     tbody tr.seleccionado { background-color: #eff6ff; border-left: 3px solid #3b82f6; }
+    #app:not(.directorio-abierto) [data-directorio],
+    #app:not(.cartera-cargada) [data-directorio],
+    #app:not(.cartera-cargada) #filtros-directorio,
+    #app:not(.cartera-cargada) #panel-vencimientos,
+    #app:not(.directorio-abierto):not(.vencimientos-abiertos) #filtros-directorio,
+    #app:not(.directorio-abierto):not(.vencimientos-abiertos) #error-cartera,
+    #app.proveedor-factura-abierta #acciones-cartera,
+    #acciones-cartera[hidden] { display: none; }
     #modal-saldo-inicial { z-index: var(--ctk-z-modal, 700); }
     #modal-saldo-inicial > section { max-height: calc(100dvh - 2rem); min-width: 0; }
     #modal-saldo-inicial input, #modal-saldo-inicial textarea { min-width: 0; max-width: 100%; }
@@ -80,17 +88,21 @@
   <div id="toast" class="hidden fixed top-4 right-4 px-4 py-2 rounded shadow-lg text-white text-sm z-50 fade-in"></div>
 
   <section class="proveedores-heading page-head">
-    <div><h2>Proveedores y cartera</h2><p>Administra proveedores, consulta sus saldos y organiza las facturas pendientes por vencimiento.</p></div>
+    <div><h2>Proveedores y cartera</h2></div>
     <div class="proveedores-actions">
-      <a href="pedidos-b2b.html#listasPrecios" class="ctk-btn">Cargar lista de precios</a>
-      <button id="btn-actualizar" type="button">Actualizar</button>
-      <button id="btn-resumen-fiscal" type="button">IVA y retenciones del mes</button>
       <button id="btn-retenciones-anuales" type="button">Retenciones por año y meses</button>
+      <button id="btn-resumen-fiscal" type="button">IVA y retenciones del mes</button>
+      <button id="btn-directorio" type="button" aria-expanded="false" aria-controls="tabla-directorio resumen-cartera filtros-directorio">Ver proveedores y cartera</button>
       <button id="btn-vencimientos" type="button" aria-expanded="false" aria-controls="panel-vencimientos">Gestionar vencimientos</button>
-      <a href="ajustes-gerencia.html" class="ctk-btn">Ajustar saldo / descuento / garantía</a>
       <button id="btn-nuevo-proveedor" type="button">+ Nuevo proveedor</button>
+      <a href="pedidos-b2b.html#listasPrecios" class="ctk-btn">Cargar lista de precios</a>
+      <a href="ajustes-gerencia.html" class="ctk-btn">Ajustar saldo / descuento / garantía</a>
     </div>
   </section>
+  <div id="acciones-cartera" hidden class="proveedores-actions mb-4">
+    <button id="btn-actualizar" type="button">Actualizar</button>
+    <span role="status" id="estado-carga-cartera"></span>
+  </div>
   <p id="error-cartera" role="alert" class="hidden"></p>
   <dialog id="retenciones-anuales" aria-labelledby="retenciones-anuales-titulo" class="rounded-xl p-6 w-full max-w-6xl overflow-auto">
     <h2 id="retenciones-anuales-titulo" class="text-lg font-semibold">Retención en la fuente por proveedor</h2>
@@ -124,7 +136,7 @@
     <div id="resumen-fiscal-resultados"></div>
   </dialog>
 
-  <section aria-label="Resumen de cartera" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+  <section data-directorio id="resumen-cartera" aria-label="Resumen de cartera" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
     <article id="card-total-por-pagar" class="bg-white rounded-lg shadow-sm border-l-4 border-blue-600 p-4">
       <p class="text-sm font-medium text-gray-600">Total neto por pagar</p>
       <p data-valor class="mt-2 text-2xl font-bold text-gray-900">$ 0</p>
@@ -215,7 +227,7 @@
     <section class="proveedores-listado space-y-6">
 
       <!-- Filtros -->
-      <div class="proveedores-filtros bg-white rounded-lg shadow-sm border border-gray-200 p-4 flex flex-wrap items-center gap-3">
+      <div id="filtros-directorio" class="proveedores-filtros bg-white rounded-lg shadow-sm border border-gray-200 p-4 flex flex-wrap items-center gap-3">
         <input id="filtro-texto" type="text" placeholder="Buscar por nombre o NIT..."
                class="flex-1 min-w-[200px] border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         <select id="filtro-estado" class="border border-gray-300 rounded px-3 py-2 text-sm">
@@ -239,7 +251,7 @@
       </section>
 
       <!-- Tabla de proveedores -->
-      <div class="proveedores-table bg-white rounded-lg shadow-sm border border-gray-200">
+      <div data-directorio id="tabla-directorio" class="proveedores-table bg-white rounded-lg shadow-sm border border-gray-200">
         <table class="w-full text-sm">
           <thead class="bg-gray-100 text-gray-700 text-left">
             <tr>
@@ -257,7 +269,7 @@
       </div>
 
       <!-- Facturas del proveedor seleccionado -->
-      <div id="panel-facturas" class="hidden bg-white rounded-lg shadow-sm border border-gray-200 p-5 fade-in">
+      <div data-directorio id="panel-facturas" class="hidden bg-white rounded-lg shadow-sm border border-gray-200 p-5 fade-in">
         <h2 class="text-lg font-semibold text-gray-800 mb-1">
           Facturas de <span id="facturas-prov-nombre" class="text-blue-700"></span>
         </h2>
@@ -594,9 +606,24 @@ let overflowAntesSaldoInicial = '';
 // ============================================================
 // CARGA DE DATOS
 // ============================================================
+const appProveedores = document.getElementById('app');
+const botonDirectorio = document.getElementById('btn-directorio');
+let solicitudCartera = 0;
+
+function actualizarVistaCartera() {
+  const abierta = appProveedores.classList.contains('directorio-abierto') || appProveedores.classList.contains('vencimientos-abiertos');
+  document.getElementById('acciones-cartera').hidden = !abierta;
+  if (!abierta) return;
+  if (appProveedores.classList.contains('cartera-cargada')) render();
+  else if (!document.getElementById('btn-actualizar').disabled) void cargarProveedores();
+}
+
 async function cargarProveedores() {
+  const solicitud = ++solicitudCartera;
   const aviso = document.getElementById('error-cartera');
   const actualizar = document.getElementById('btn-actualizar');
+  const estado = document.getElementById('estado-carga-cartera');
+  estado.textContent = 'Cargando cartera…';
   actualizar.disabled = true;
   try {
   const data = await proveedoresDomain.leerTodas(() => SB
@@ -608,6 +635,7 @@ async function cargarProveedores() {
   const fact = await proveedoresDomain.leerTodas(() => SB
     .from('facturas_proveedor')
     .select('id, proveedor_id, numero, fecha, total, saldo, fecha_vencimiento, origen_registro').or('origen_registro.is.null,origen_registro.neq.remision_definitiva').order('id'));
+  if (solicitud !== solicitudCartera) return;
   proveedores = data || [];
   facturas = fact || [];
   saldoPorProveedor = {};
@@ -615,15 +643,22 @@ async function cargarProveedores() {
     saldoPorProveedor[f.proveedor_id] = (saldoPorProveedor[f.proveedor_id] || 0) + Number(f.saldo || 0);
   });
   aviso.classList.add('hidden');
+  appProveedores.classList.add('cartera-cargada');
   render();
   } catch (error) {
+    if (solicitud !== solicitudCartera) return;
     aviso.textContent = 'No se pudo actualizar la cartera. Los datos visibles pueden estar desactualizados: ' + error.message;
     aviso.classList.remove('hidden');
     if (!proveedores.length) {
       document.querySelectorAll('[data-valor]').forEach(e => { e.textContent = '—'; });
       document.getElementById('tbody-proveedores').innerHTML = '<tr><td colspan="5">No fue posible cargar los proveedores. Pulsa Actualizar para reintentar.</td></tr>';
     }
-  } finally { actualizar.disabled = false; }
+  } finally {
+    if (solicitud === solicitudCartera) {
+      actualizar.disabled = false;
+      estado.textContent = '';
+    }
+  }
 }
 
 function etiquetarTablas() {
@@ -655,8 +690,9 @@ function render() {
 
   document.getElementById('contador').textContent =
     filtrados.length + ' de ' + proveedores.length + ' proveedores';
+  if (appProveedores.classList.contains('vencimientos-abiertos')) renderVencimientos(filtrados);
+  if (!appProveedores.classList.contains('directorio-abierto')) return;
   renderResumen(filtrados);
-  renderVencimientos(filtrados);
 
   if (filtrados.length === 0) {
     tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400">Sin resultados</td></tr>';
@@ -705,8 +741,10 @@ function renderVencimientos(filtrados) {
 }
 
 function abrirVencimientos() {
+  appProveedores.classList.add('vencimientos-abiertos');
   document.getElementById('panel-vencimientos').classList.remove('hidden');
   document.getElementById('btn-vencimientos').setAttribute('aria-expanded', 'true');
+  actualizarVistaCartera();
   const panel = document.getElementById('panel-vencimientos');
   panel.focus({preventScroll:true});
   panel.scrollIntoView({behavior:'smooth', block:'start'});
@@ -782,10 +820,6 @@ const resumenFiscalResultados = document.getElementById('resumen-fiscal-resultad
 const origenFiscalCompras = 'origen_registro.is.null,origen_registro.not.in.(saldo_inicial,ajuste_gerencia,anticipo_proveedor,remision_definitiva)';
 const tieneAccesoFiscal = () => ['gerencia','auditoria'].includes(rolActual);
 const ivaCOP = new Intl.NumberFormat('es-CO', {style:'currency',currency:'COP',minimumFractionDigits:2});
-document.addEventListener('DOMContentLoaded', () => window.CreditekRetencionesAnuales.iniciar({
-  sb:SB, leerTodas:proveedoresDomain.leerTodas, origenCompras:origenFiscalCompras,
-  leerIdentidad:leerFacturaHistorica, tieneAcceso:tieneAccesoFiscal, money:ivaCOP.format,
-}));
 
 document.getElementById('btn-resumen-fiscal').addEventListener('click', () => {
   if (!tieneAccesoFiscal()) return;
@@ -793,9 +827,18 @@ document.getElementById('btn-resumen-fiscal').addEventListener('click', () => {
   resumenFiscalEstado.textContent = '';
   resumenFiscalResultados.replaceChildren();
   resumenFiscalDialogo.showModal();
-  resumenFiscalForm.requestSubmit();
 });
 document.getElementById('resumen-fiscal-cerrar').addEventListener('click', () => resumenFiscalDialogo.close());
+
+let consultaFiscal = 0;
+function limpiarConsultaFiscal() {
+  consultaFiscal++;
+  resumenFiscalEstado.textContent = '';
+  resumenFiscalResultados.replaceChildren();
+  resumenFiscalForm.querySelector('[type="submit"]').disabled = false;
+}
+resumenFiscalDialogo.addEventListener('close', limpiarConsultaFiscal);
+resumenFiscalForm.elements.mes.addEventListener('input', limpiarConsultaFiscal);
 
 resumenFiscalForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -806,40 +849,43 @@ resumenFiscalForm.addEventListener('submit', async event => {
   const inicio = mes + '-01';
   const fin = mes + '-' + new Date(Date.UTC(anio, numero, 0)).getUTCDate();
   const boton = resumenFiscalForm.querySelector('[type="submit"]');
+  const solicitud = ++consultaFiscal;
   boton.disabled = true;
   resumenFiscalResultados.replaceChildren();
   resumenFiscalEstado.textContent = 'Consultando el mes…';
   try {
     const [compras, retenciones] = await Promise.all([
       proveedoresDomain.leerTodas(() => SB.from('facturas_proveedor')
-        .select('id, proveedor_id, total, iva_facturado, retencion_automatica_snapshot')
+        .select('id, proveedor_id, proveedor:proveedores(nombre), total, iva_facturado, retencion_automatica_snapshot')
         .or(origenFiscalCompras)
         .gte('fecha',inicio).lte('fecha',fin).order('id')),
       proveedoresDomain.leerTodas(() => SB.from('retenciones_factura_proveedor')
-        .select('id, valor, descontada_al_registrar, factura:facturas_proveedor!inner(proveedor_id)')
+        .select('id, valor, descontada_al_registrar, factura:facturas_proveedor!inner(proveedor_id, proveedor:proveedores(nombre))')
         .or(origenFiscalCompras,{referencedTable:'factura'}).eq('tipo','ReteFuente').gte('fecha',inicio).lte('fecha',fin).order('id')),
     ]);
+    if (solicitud !== consultaFiscal) return;
     const porProveedor = new Map();
-    const fila = id => {
-      if (!porProveedor.has(id)) porProveedor.set(id,{iva:0,sinIVA:0,retenido:0,historico:0});
+    const fila = factura => {
+      const id = factura.proveedor_id;
+      if (!porProveedor.has(id)) porProveedor.set(id,{nombre:factura.proveedor?.nombre || 'Proveedor sin nombre',iva:0,sinIVA:0,retenido:0,historico:0});
       return porProveedor.get(id);
     };
     for (const factura of compras) {
-      const resumen = fila(factura.proveedor_id);
+      const resumen = fila(factura);
       const fiscal = ivaFacturadoProveedor(factura);
       if (fiscal) resumen.iva += Math.round(fiscal.iva * 100);
       else resumen.sinIVA++;
     }
     for (const retencion of retenciones) {
-      const resumen = fila(retencion.factura.proveedor_id);
+      const resumen = fila(retencion.factura);
       const columna = retencion.descontada_al_registrar ? 'retenido' : 'historico';
       resumen[columna] += Math.round(Number(retencion.valor) * 100);
     }
     const total = {iva:0,sinIVA:0,retenido:0,historico:0};
-    const filas = [...porProveedor].map(([id,datos]) => {
+    const filas = [...porProveedor.values()].sort((a,b) => a.nombre.localeCompare(b.nombre,'es'));
+    for (const datos of filas) {
       for (const campo of Object.keys(total)) total[campo] += datos[campo];
-      return {nombre:proveedores.find(p => p.id === id)?.nombre || 'Proveedor sin nombre', ...datos};
-    }).sort((a,b) => a.nombre.localeCompare(b.nombre,'es'));
+    }
     const celdas = datos => `<td>${ivaCOP.format(datos.iva/100)}</td><td>${datos.sinIVA}</td>
       <td>${ivaCOP.format(datos.retenido/100)}</td><td>${ivaCOP.format(datos.historico/100)}</td>`;
     resumenFiscalResultados.innerHTML = filas.length ? `<div class="overflow-auto"><table class="w-full text-sm">
@@ -850,9 +896,9 @@ resumenFiscalForm.addEventListener('submit', async event => {
       <p>Este resumen muestra importes registrados. El saldo por pagar a la DIAN requiere conciliar los pagos tributarios.</p>` : '';
     resumenFiscalEstado.textContent = filas.length ? `Período ${inicio} a ${fin}` : 'No hay registros para el mes seleccionado.';
   } catch (error) {
-    resumenFiscalEstado.textContent = 'No se pudo consultar el mes: '+error.message;
+    if (solicitud === consultaFiscal) resumenFiscalEstado.textContent = 'No se pudo consultar el mes: '+error.message;
   } finally {
-    boton.disabled = false;
+    if (solicitud === consultaFiscal) boton.disabled = false;
   }
 });
 
@@ -1786,7 +1832,7 @@ async function guardar(e) {
   }
   toast(id ? 'Proveedor actualizado' : 'Proveedor creado');
   cerrarFormularioProveedor();
-  await cargarProveedores();
+  if (appProveedores.classList.contains('cartera-cargada') || !document.getElementById('acciones-cartera').hidden) await cargarProveedores();
 }
 
 // ============================================================
@@ -1797,11 +1843,19 @@ document.getElementById('btn-cancelar').addEventListener('click', cerrarFormular
 document.getElementById('modal-proveedor').addEventListener('cancel', e => { e.preventDefault(); cerrarFormularioProveedor(); });
 document.getElementById('btn-nuevo-proveedor').addEventListener('click', () => { resetForm(); abrirFormularioProveedor(); });
 document.getElementById('btn-actualizar').addEventListener('click', cargarProveedores);
+botonDirectorio.addEventListener('click', () => {
+  const abierto = appProveedores.classList.toggle('directorio-abierto');
+  botonDirectorio.setAttribute('aria-expanded', String(abierto));
+  botonDirectorio.textContent = abierto ? 'Ocultar proveedores y cartera' : 'Ver proveedores y cartera';
+  actualizarVistaCartera();
+});
 document.getElementById('btn-vencimientos').addEventListener('click', abrirVencimientos);
 document.getElementById('btn-cerrar-vencimientos').addEventListener('click', () => {
+  appProveedores.classList.remove('vencimientos-abiertos');
   document.getElementById('panel-vencimientos').classList.add('hidden');
   document.getElementById('btn-vencimientos').setAttribute('aria-expanded', 'false');
   document.getElementById('btn-vencimientos').focus();
+  actualizarVistaCartera();
 });
 document.getElementById('filtro-vencimiento').addEventListener('change', render);
 document.getElementById('tbody-vencimientos').addEventListener('click', e => {
@@ -1871,14 +1925,18 @@ document.getElementById('tbody-proveedores').addEventListener('click', e => {
 // ============================================================
 // BOOT
 // ============================================================
-(async function () {
-  const ok = await verificarAuth();
-  if (!ok) return;
-  await cargarProveedores();
-
-  // SIDEBAR OPCIONAL — descomenta si tienes /js/sidebar.js:
-  // if (window.renderSidebar) window.renderSidebar('proveedores');
-})();
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!await verificarAuth()) return;
+  const abrirInforme = window.CreditekRetencionesAnuales.iniciar({
+    sb:SB, leerTodas:proveedoresDomain.leerTodas, origenCompras:origenFiscalCompras,
+    leerIdentidad:leerFacturaHistorica, tieneAcceso:tieneAccesoFiscal, money:ivaCOP.format,
+  });
+  const abrirInformeEnlazado = () => {
+    if (location.hash === '#retenciones') abrirInforme();
+  };
+  window.addEventListener('hashchange', abrirInformeEnlazado);
+  abrirInformeEnlazado();
+});
 </script>
 
 </body>

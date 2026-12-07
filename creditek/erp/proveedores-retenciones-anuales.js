@@ -387,13 +387,15 @@
         + ' · ' + n + ' folios · '+ total.at(-1) +' pendientes de valor o identidad.';
       boton('exportar').disabled = !n;
     }
-    document.getElementById('btn-retenciones-anuales').addEventListener('click', () => {
-      if (!opciones.tieneAcceso()) return;
+    function abrir() {
+      if (!opciones.tieneAcceso() || dialogo.open) return;
       limpiar();
       anio.value = new Intl.DateTimeFormat('es-CO',{year:'numeric',timeZone:'America/Bogota'}).format(new Date());
-      mesDesde.value = '01'; mesHasta.value = '12'; proveedor.value = '';
-      dialogo.showModal(); form.requestSubmit();
-    });
+      mesDesde.value = '01'; mesHasta.value = '12';
+      proveedor.replaceChildren(new Option('Todos los proveedores del grupo',''));
+      dialogo.showModal();
+    }
+    document.getElementById('btn-retenciones-anuales').addEventListener('click', abrir);
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (!opciones.tieneAcceso()) return;
@@ -434,6 +436,7 @@
       link.href = url; link.download = 'KORA-retenciones-'+ejercicio+sufijo+'.csv'; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
+    return abrir;
   }
 
   global.CreditekRetencionesAnuales = Object.freeze({cargar, resumir, reteXml, tablas, csv, iniciar});

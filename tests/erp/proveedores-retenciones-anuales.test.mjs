@@ -339,14 +339,30 @@ test('Chrome abre el informe y exporta el XML UBL envuelto con centavos, evidenc
           {proveedor_id:'d',folio:'SEGUNDO-11',fecha_emision:anio+'-11-01',total:210,retefuente_documental:'4.00'},
           {proveedor_id:'x',folio:'FUERA-11',fecha_emision:anio+'-11-01',total:500,retefuente_documental:'100'},
         ]};
-      window.CreditekRetencionesAnuales.iniciar({...window.fakeDb(filas,{'prueba.xml':attached}),origenCompras:'filtros',
-        leerIdentidad:window.leerFacturaHistorica,tieneAcceso:()=>true,money:ivaCOP.format});
+      const db = window.fakeDb(filas,{'prueba.xml':attached});
+      window.lecturas = db.llamadas;
+      window.accesoFiscal = false;
+      window.abrirInforme = window.CreditekRetencionesAnuales.iniciar({...db,origenCompras:'filtros',
+        leerIdentidad:window.leerFacturaHistorica,tieneAcceso:()=>window.accesoFiscal,money:ivaCOP.format});
     }, {proveedores,anio,cufe,attached});
+    await page.evaluate(() => window.abrirInforme());
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    await page.evaluate(() => { window.accesoFiscal = true; });
     await page.click('#btn-retenciones-anuales');
     const desde=page.locator('select[name=mesDesde]'),hasta=page.locator('select[name=mesHasta]');
     const proveedor=page.locator('select[name=proveedor]'),exportar=page.locator('[data-accion=exportar]');
     const consultar=page.getByRole('button',{name:'Consultar',exact:true});
     const estado=page.getByRole('status');
+    assert.equal(await page.locator('dialog[open]').count(),1);
+    assert.equal(await proveedor.isDisabled(),true);
+    assert.equal(await exportar.isDisabled(),true);
+    assert.equal(await page.locator('[data-resumen] table').count(),0);
+    await desde.selectOption('10');
+    await page.evaluate(() => window.abrirInforme());
+    assert.equal(await desde.inputValue(),'10');
+    assert.deepEqual(await page.evaluate(() => window.lecturas),[]);
+    await desde.selectOption('01');
+    await consultar.click();
     await page.waitForFunction(()=>!document.querySelector('[data-accion=exportar]').disabled);
     assert.equal(await desde.inputValue(),'01');
     assert.equal(await hasta.inputValue(),'12');
@@ -399,5 +415,13 @@ test('Chrome abre el informe y exporta el XML UBL envuelto con centavos, evidenc
     await page.waitForFunction(()=>!document.querySelector('[data-accion=exportar]').disabled);
     assert.equal(await proveedor.inputValue(),'u');
     assert.match(await estado.textContent(),/noviembre/i);
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+    const lecturas = await page.evaluate(() => window.lecturas.length);
+    await page.evaluate(() => window.abrirInforme());
+    assert.equal(await proveedor.locator('option').count(),1);
+    assert.equal(await proveedor.isDisabled(),true);
+    assert.equal(await exportar.isDisabled(),true);
+    assert.equal(await page.locator('[data-resumen] table').count(),0);
+    assert.equal(await page.evaluate(() => window.lecturas.length),lecturas);
   } finally { await browser.close(); }
 });

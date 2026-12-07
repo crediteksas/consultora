@@ -71,6 +71,7 @@ test('Saldo inicial: modal adaptable, errores visibles y reintento sin repetir s
       rejected.push({url:request.url(),method:request.method()});
       return route.abort();
     });
+    if(process.env.KORA_TEST_PUBLIC_ASSETS_HAR) await page.routeFromHAR(process.env.KORA_TEST_PUBLIC_ASSETS_HAR,{url:/^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//});
     await page.goto(origin + pagePath, {waitUntil:'networkidle'});
     assert.equal(tailwindLoaded, true, 'Tailwind real debe cargar: no se sustituye por estilos aproximados');
     await page.evaluate(() => {
@@ -84,9 +85,9 @@ test('Saldo inicial: modal adaptable, errores visibles y reintento sin repetir s
       window.SB = {
         auth: {getSession:() => {throw new Error('El QA local no debe autenticar');}},
         from(table) {
-          if (!['proveedores','facturas_proveedor'].includes(table)) throw new Error(`Tabla no permitida en QA: ${table}`);
-          const q = {select(){return q;},order(){return q;},eq(){return q;},range(){return q;},then(resolve,reject){
-            const data = table === 'proveedores' ? [provider] : window.qa.registered ? [{id:'qa-invoice',proveedor_id:provider.id,numero:'QA-SIN-DATOS-REALES',total:17,saldo:17,fecha:'2026-09-01',fecha_vencimiento:null,origen_registro:'saldo_inicial'}] : [];
+          if (!['proveedores','facturas_proveedor','facturas_recibidas_documentales'].includes(table)) throw new Error(`Tabla no permitida en QA: ${table}`);
+          const q = {select(){return q;},order(){return q;},eq(){return q;},range(){return q;},or(){return q;},limit(){return q;},then(resolve,reject){
+            const data = table === 'proveedores' ? [provider] : table === 'facturas_proveedor' && window.qa.registered ? [{id:'qa-invoice',proveedor_id:provider.id,numero:'QA-SIN-DATOS-REALES',total:17,saldo:17,fecha:'2026-09-01',fecha_vencimiento:null,origen_registro:'saldo_inicial'}] : [];
             return Promise.resolve({data,error:null}).then(resolve,reject);
           }};
           return q;
@@ -113,7 +114,6 @@ test('Saldo inicial: modal adaptable, errores visibles y reintento sin repetir s
       window.mountProveedoresQa = async () => {
         usuarioActual={id:'qa-user',email:'qa@example.invalid'};rolActual='auditoria';
         document.getElementById('app').classList.remove('hidden');
-        await cargarProveedores();
       };
       window.resetProveedoresQa = async (options) => {
         cerrarSaldoInicial();window.qa.reset(options);
@@ -122,7 +122,9 @@ test('Saldo inicial: modal adaptable, errores visibles y reintento sin repetir s
       };
     `});
     await page.evaluate(() => window.mountProveedoresQa());
-    await page.evaluate(() => document.fonts.ready);
+    await page.locator('#btn-directorio').click();
+    await expect(page.locator('[data-saldo-inicial="qa-provider"]')).toBeVisible();
+    await page.evaluate(() => document.fonts.load('400 14px Inter'));
     assert.equal(await page.evaluate(() => [...document.fonts].some(font => font.family.replaceAll('"','') === 'Inter' && font.status === 'loaded')),true,'la fuente Inter real carga, no sólo su nombre CSS');
     assert.equal(await page.evaluate(() => typeof window.supabase), 'undefined', 'no hay SDK real ni sesión productiva');
     await expect(page.locator('body')).toHaveClass(/kora-product-page/);

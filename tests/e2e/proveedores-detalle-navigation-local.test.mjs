@@ -21,6 +21,7 @@ test('proveedores: detalle independiente y regreso a facturas o vencimientos sin
    if(!file.startsWith(process.cwd()+'/'))return route.abort();
    try{await route.fulfill({contentType:({'.html':'text/html','.js':'text/javascript','.css':'text/css'})[extname(file)]||'application/octet-stream',body:await readFile(file)});}catch{await route.fulfill({status:404,body:''});}
   });
+  if(process.env.KORA_TEST_PUBLIC_ASSETS_HAR) await page.routeFromHAR(process.env.KORA_TEST_PUBLIC_ASSETS_HAR,{url:/^https:\/\/(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//});
   await page.addInitScript(()=>{
    window.qa={writes:[],reads:[],fail:false,saveError:false};
    const proveedores=[{id:'p1',nombre:'Proveedor sintético uno',nit:'QA-1',contacto:'Contacto prueba',telefono:'000000',activo:true},{id:'p2',nombre:'Proveedor dos',nit:'QA-2',activo:true}];
@@ -36,6 +37,9 @@ test('proveedores: detalle independiente y regreso a facturas o vencimientos sin
     from(table){
      let selected=table==='proveedores'?proveedores:table==='facturas_proveedor'?facturas:[],write=null;
      const q={select(){return q;},order(){return q;},eq(k,v){selected=selected.filter(r=>r[k]===v);return q;},range(a,b){selected=selected.slice(a,b+1);return q;},
+      or(filter){if(filter!=='origen_registro.is.null,origen_registro.neq.remision_definitiva')throw new Error('Filtro de prueba inesperado: '+filter);selected=selected.filter(r=>r.origen_registro!=='remision_definitiva');return q;},
+      limit(n){selected=selected.slice(0,n);return q;},
+      async single(){return {data:selected[0]||null};},async maybeSingle(){return {data:selected[0]||null};},
       insert(payload){write={kind:'insert',payload};return q;},update(payload){write={kind:'update',payload};return q;},
       then(resolve,reject){
        if(write)window.qa.writes.push({table,...write});else window.qa.reads.push(table);
@@ -52,6 +56,9 @@ test('proveedores: detalle independiente y regreso a facturas o vencimientos sin
    };
   });
   await page.goto('https://kora.test/creditek/erp/proveedores.html',{waitUntil:'networkidle'});
+  await expect(page.locator('#btn-directorio')).toBeVisible();
+  assert.deepEqual(await page.evaluate(()=>window.qa.reads),['rol_actual']);
+  await page.locator('#btn-directorio').click();
   await expect(page.locator('#contador')).toHaveText('2 de 2 proveedores');
   await expect(page.locator('#modal-proveedor')).toBeHidden();
   await expect(page.locator('#card-total-por-pagar [data-valor]')).toContainText('1.000');

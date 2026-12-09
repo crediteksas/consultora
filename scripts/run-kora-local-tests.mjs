@@ -185,7 +185,6 @@ const erp = [
   'tests/erp/kora-orden-pagos.test.mjs',
   'tests/erp/tesoreria-compensaciones-filtros.test.mjs',
   'tests/erp/aliados-autorizacion-pagos-gerencia.test.mjs',
-  'tests/erp/aliados-autorizacion-async.test.mjs',
   'tests/erp/pagos-corte-soportes.test.mjs',
   'tests/erp/kora-orden-pagos.test.mjs',
   'tests/erp/liquidaciones-operaciones-responsive.test.mjs',

@@ -67,8 +67,54 @@
     clients,
     expenses;
   const PAYMENT_COLUMNS = "*,liquidation_beneficiaries(id,nombre,identificacion,tipo,origen_codigo),beneficiary_bank_accounts(id,banco,tipo_cuenta,numero_cuenta,validada),liquidations(id,plataforma,fecha_corte,estado,frozen_at,approved_at,approved_by),payment_items(operation_id,concepto,valor,liquidation_operations(ejecutivo_id,ejecutivos(nombre)))";
+  const PAYMENT_AUTH_STORAGE = 'kora-payment-authorization-pending-v1';
+  const paymentAuthorizationStates = new Map();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PAYMENT_AUTH_STORAGE) || '{}');
+    for (const [id, baseline] of Object.entries(saved)) {
+      if (/^[0-9a-f-]{36}$/i.test(id) && baseline && typeof baseline === 'object')
+        paymentAuthorizationStates.set(id, { phase: 'uncertain', beneficiaryId: baseline.beneficiary_id, baseline });
+    }
+  } catch { /* La autorización sigue bloqueada en esta página aunque el navegador no permita guardar sesión. */ }
+  function persistPaymentAuthorizationStates() {
+    try {
+      const pending = {};
+      for (const [id, state] of paymentAuthorizationStates) if (state.baseline) pending[id] = state.baseline;
+      const value = JSON.stringify(pending);
+      sessionStorage.setItem(PAYMENT_AUTH_STORAGE, value);
+      return sessionStorage.getItem(PAYMENT_AUTH_STORAGE) === value;
+    } catch { return false; }
+  }
+  function hasOtherAuthorizationForBeneficiary(p) {
+    return Boolean(p?.beneficiary_id && [...paymentAuthorizationStates.entries()].some(
+      ([id, state]) => id !== p.id && state.beneficiaryId === p.beneficiary_id,
+    ));
+  }
+  function paymentReady(p) {
+    return paymentAuthorizationStates.has(p.id) || hasOtherAuthorizationForBeneficiary(p)
+      ? { ready: false, reason: 'Verifica el resultado de la autorización' }
+      : window.CreditekTesoreriaTercerizacion.paymentReadiness(p);
+  }
   let historyData = {}, historyRevision = 0;
   let historySelection = null, historyPage = 1, historyLoadedAt = null;
+  let treasuryLoadRevision = 0, treasuryLoadActive = 0;
+  const treasuryLoadWaiters = [];
+  function runTreasuryLoadTask(task) {
+    return new Promise((resolve, reject) => {
+      const start = () => {
+        treasuryLoadActive++;
+        Promise.resolve().then(task).then(resolve, reject).finally(() => {
+          treasuryLoadActive--;
+          treasuryLoadWaiters.shift()?.();
+        });
+      };
+      if (treasuryLoadActive < 4) start();
+      else treasuryLoadWaiters.push(start);
+    });
+  }
+  function runTreasuryLoadTasks(tasks, current = () => true) {
+    return Promise.all(tasks.map(task => runTreasuryLoadTask(() => current() ? task() : undefined)));
+  }
   const canAuthorize = () =>
     profile?.rol === "gerencia" && profile?.activo !== false;
   const canViewOutgoing = () =>
@@ -272,6 +318,7 @@
     }
   }
   async function load() {
+    const revision = ++treasuryLoadRevision, view = treasuryView;
     if (treasuryView === "history") { resetHistory(); return; }
     if (preparation && treasuryView === "operational") await preparation.mount($("#paymentDataPending"));
     const [
@@ -297,43 +344,47 @@
       dispatches,
       supplierBankPayments,
       liquidations,
-    ] = await Promise.all([
-      safe(sb.from("treasury_unit_balances").select("*"), true),
-      safe(sb.from("liquidation_treasury_destinations").select("*")),
-      loadCompensations("payment_orders",
+    ] = await runTreasuryLoadTasks([
+      () => safe(sb.from("treasury_unit_balances").select("*"), true),
+      () => safe(sb.from("liquidation_treasury_destinations").select("*")),
+      () => loadCompensations("payment_orders",
             PAYMENT_COLUMNS,
       ),
-      safe(
+      () => safe(
         sb
           .from("liquidation_beneficiaries")
           .select("id,nombre,identificacion,tipo"),
       ),
-      loadCompensations(),
-      loadOwnStoreOperations(),
-      loadCompensations("treasury_movements", "*,aliados_gastos_operativos!treasury_movements_aliados_gasto_id_fkey(plataforma)"),
-      safe(sb.from("proveedores").select("id,nombre").eq("activo", true)),
-      safe(
+      () => loadCompensations(),
+      () => loadOwnStoreOperations(),
+      () => loadCompensations("treasury_movements", "*,aliados_gastos_operativos!treasury_movements_aliados_gasto_id_fkey(plataforma)"),
+      () => safe(sb.from("proveedores").select("id,nombre").eq("activo", true)),
+      () => safe(
         sb
           .from("facturas_proveedor")
           .select("id,proveedor_id,numero,saldo")
           .gt("saldo", 0),
       ),
-      safe(sb.from("perfiles").select("id,nombre")),
-      safe(sb.from("origenes").select("codigo,nombre").eq("activo", true)),
-      safe(sb.from("liquidation_adjustments").select("id,liquidation_id,new_value,estado").eq("field_name", "krediya_bonos_rectificados")),
-      loadRecoveryRows('aliados_recuperaciones'),
-      loadRecoveryRows('aliados_cruces_recuperacion'),
-      loadRecoveryRows('aliados_reversiones'),
-      loadCurrentStoreBalances(),
-      financialRecorder ? loadCompensations('financial_entries') : Promise.resolve([]),
-      ['gerencia', 'auditoria'].includes(profile?.rol)
+      () => safe(sb.from("perfiles").select("id,nombre")),
+      () => safe(sb.from("origenes").select("codigo,nombre").eq("activo", true)),
+      () => safe(sb.from("liquidation_adjustments").select("id,liquidation_id,new_value,estado").eq("field_name", "krediya_bonos_rectificados")),
+      () => loadRecoveryRows('aliados_recuperaciones'),
+      () => loadRecoveryRows('aliados_cruces_recuperacion'),
+      () => loadRecoveryRows('aliados_reversiones'),
+      () => loadCurrentStoreBalances(),
+      () => financialRecorder ? loadCompensations('financial_entries') : Promise.resolve([]),
+      () => ['gerencia', 'auditoria'].includes(profile?.rol)
         ? safe(sb.rpc('addi_tesoreria_listar'))
         : Promise.resolve([]),
-      loadRecoveryRows('payment_destination_corrections'),
-      loadCompensations('payment_dispatches','*,payment_dispatch_items(*)'),
-      financialRecorder ? loadCompensations('banco_creditek_pagos_proveedor','*,proveedores(id,nombre,nit)','solicitado_at') : Promise.resolve([]),
-      loadCompensations('liquidations', 'id,plataforma,fecha_corte', 'fecha_corte'),
-    ]);
+      () => loadRecoveryRows('payment_destination_corrections'),
+      () => loadCompensations('payment_dispatches','*,payment_dispatch_items(*)'),
+      () => financialRecorder ? loadCompensations('banco_creditek_pagos_proveedor','*,proveedores(id,nombre,nit)','solicitado_at') : Promise.resolve([]),
+      () => loadCompensations('liquidations', 'id,plataforma,fecha_corte', 'fecha_corte'),
+    ], () => revision === treasuryLoadRevision && view === treasuryView).catch(error => {
+      if (revision !== treasuryLoadRevision || view !== treasuryView) return [];
+      throw error;
+    });
+    if (revision !== treasuryLoadRevision || view !== treasuryView) return;
     data = {
       balances,
       destinations,
@@ -418,6 +469,15 @@
     });
   }
   function paymentAction(p, missing) {
+    const authorization = paymentAuthorizationStates.get(p.id);
+    if (authorization?.phase === 'working')
+      return '<span role="status" aria-live="polite">Autorizando…</span><button class="btn primary" disabled aria-busy="true">Autorizando…</button>';
+    if (authorization?.phase === 'checking')
+      return '<span role="status" aria-live="polite">Comprobando estado…</span><button class="btn primary" disabled aria-busy="true">Comprobando…</button>';
+    if (authorization?.phase === 'uncertain')
+      return `<span class="approval-pending" role="status">Resultado por confirmar. No vuelvas a autorizar.</span><button class="btn secondary" data-check-payment-authorization="${esc(p.id)}">Comprobar estado</button>`;
+    if (hasOtherAuthorizationForBeneficiary(p))
+      return '<span class="approval-pending" role="status">Otra autorización de este beneficiario está en proceso o por confirmar.</span>';
     if (p.historico_inicial) return "";
     if (p.estado === 'pagado' && !p.soporte_path)
       return `<button class="btn primary" data-payment="${p.id}" data-next="pagado">Adjuntar soporte pendiente</button>`;
@@ -615,9 +675,10 @@
     URL.revokeObjectURL(url);
   }
   function paymentsForCurrentView() {
-    const payments = data.payments.filter((p) =>
-      treasuryView === "history" ? isClosedPayment(p) : !isClosedPayment(p),
-    );
+    const payments = data.payments.filter((p) => {
+      const usual = treasuryView === "history" ? isClosedPayment(p) : !isClosedPayment(p);
+      return paymentAuthorizationStates.has(p.id) ? treasuryView !== 'history' : usual;
+    });
     const range = paymentHistoryRange();
     if (treasuryView !== "history" || (!range.from && !range.to)) return payments;
     return window.CreditekTesoreriaTercerizacion
@@ -630,10 +691,10 @@
   }
   function paymentGroups(kind, queue = "authorization") {
     const groups = new Map();
-    const source = paymentsForCurrentView().filter((x) => x.payment_kind === kind && (treasuryView === "history" || window.CreditekTesoreriaTercerizacion.paymentQueue(x) === queue));
+    const source = paymentsForCurrentView().filter((x) => x.payment_kind === kind && (treasuryView === "history" || (paymentAuthorizationStates.has(x.id) ? queue === 'authorization' : window.CreditekTesoreriaTercerizacion.paymentQueue(x) === queue)));
     const visible = treasuryView === "history" ? filtered(source) : source;
     for (const payment of visible) {
-      const key = window.CreditekTesoreriaTercerizacion.paymentGroupKey(payment);
+      const key = paymentAuthorizationStates.has(payment.id) ? payment.id : window.CreditekTesoreriaTercerizacion.paymentGroupKey(payment);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(payment);
     }
@@ -648,7 +709,7 @@
         const p = group[0],
           ids = group.map((x) => x.id).join(","),
           missing = [...new Set(group.flatMap(missingPaymentData))],
-          authorized = group.every((x) => window.CreditekTesoreriaTercerizacion.pagoAutorizado(x)),
+          authorized = group.every((x) => !paymentAuthorizationStates.has(x.id) && window.CreditekTesoreriaTercerizacion.pagoAutorizado(x)),
           total = group.reduce((n, x) => n + Number(x.valor), 0),
           operations = group.reduce(
             (n, x) => n + Number(x.operations_count),
@@ -662,7 +723,7 @@
           issued = group.map(x=>dispatchItem(`PO-${x.id}`)).filter(Boolean),
           reported = issued.filter(x=>x.reported_paid),
           action =
-            group.length > 1 && group.every(x => window.CreditekTesoreriaTercerizacion.paymentReadiness(x).ready)
+            group.length > 1 && group.every(x => paymentReady(x).ready)
               ? `<button class="btn primary" data-payment-group="${ids}">Adjuntar soporte y registrar</button>`
               : paymentAction(p, missing);
         return `<article class="payment-card">
@@ -673,7 +734,7 @@
   ${issued.length ? `<p class="approval-pending">${issued.length} de ${group.length} pagos ya incluidos en una orden. Consulta la misma orden antes de girar.${reported.length ? ` ${reported.length} ${reported.length === 1 ? "pago informado como girado" : "pagos informados como girados"}: verifica el soporte y no repitas esas transferencias.` : ''}</p>` : ''}
   ${group.length > 1 ? `<div class="payment-card__orders">${group.map((x) => `<span>PO-${shortId(x.id)} · ${date(x.cutoff_snapshot)} · ${cop(x.valor)}</span>`).join("")}</div>` : ""}
   ${(data.recoveryApplications||[]).some(a=>group.some(x=>x.id===a.payment_order_id))?`<p>Descuentos por anulaciones: ${cop((data.recoveryApplications||[]).filter(a=>group.some(x=>x.id===a.payment_order_id)).reduce((n,a)=>n+Number(a.importe),0))}. ${total===0?'Sin giro bancario.':'El valor a girar ya incluye estos descuentos.'}</p>`:''}
-<div class="payment-card__actions"><div class="${p.historico_inicial || authorized ? "approval-ok" : "approval-pending"}">${p.historico_inicial ? "Cerrado antes del inicio operativo · no requiere soporte" : authorized ? `Pago autorizado por Gerencia · ${esc(bogotaDateTime(p.authorized_at))}` : "Sin autorización de Gerencia"}</div><div class="payment-actions"><button class="btn secondary" data-payment-detail="${p.id}">Ver detalle completo</button>${action}</div></div>
+<div class="payment-card__actions"><div class="${p.historico_inicial || authorized ? "approval-ok" : "approval-pending"}">${paymentAuthorizationStates.has(p.id) ? "Autorización en proceso o por confirmar" : p.historico_inicial ? "Cerrado antes del inicio operativo · no requiere soporte" : authorized ? `Pago autorizado por Gerencia · ${esc(bogotaDateTime(p.authorized_at))}` : "Sin autorización de Gerencia"}</div><div class="payment-actions"><button class="btn secondary" data-payment-detail="${p.id}">Ver detalle completo</button>${action}</div></div>
  </article>`;
       })
       .join("")}</div>`;
@@ -1059,6 +1120,9 @@
       .forEach(
         (b) => (b.onclick = () => authorizePayment(b.dataset.authorizePayment)),
       );
+    document.querySelectorAll('[data-check-payment-authorization]').forEach(
+      b => b.onclick = () => checkPaymentAuthorization(b.dataset.checkPaymentAuthorization),
+    );
     document
       .querySelectorAll("[data-payment-detail]")
       .forEach(
@@ -1089,19 +1153,194 @@
         }),
     );
   }
+  async function paymentRequestWithTimeout(request, milliseconds) {
+    let timer;
+    try {
+      return await Promise.race([
+        request,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('La respuesta tardó demasiado.'), { code: 'KORA_UI_TIMEOUT' })), milliseconds); }),
+      ]);
+    } finally { clearTimeout(timer); }
+  }
+  async function loadPaymentRelated(table, column, id) {
+    const rows = [];
+    for (;;) {
+      const result = await sb.from(table).select('*').eq(column, id).order('id').range(rows.length, rows.length + 499);
+      if (result.error || !Array.isArray(result.data)) throw result.error || new Error('Consulta incompleta');
+      rows.push(...result.data);
+      if (result.data.length < 500) return rows;
+    }
+  }
+  function paymentCents(value) {
+    const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(value ?? '').trim());
+    return match ? BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2, '0') || '0') : null;
+  }
+  function snapshotPaymentCrosses(rows) {
+    const ids = new Set();
+    return rows.map(row => {
+      const amount = paymentCents(row.importe);
+      if (!row.id || ids.has(row.id) || typeof row.tipo !== 'string' || amount === null || amount <= 0n)
+        throw new Error('No se pudo verificar el historial de cruces de la orden.');
+      ids.add(row.id);
+      return { id: row.id, tipo: row.tipo, importe: String(row.importe) };
+    });
+  }
+  function confirmsNewZeroCross(baseline, applications) {
+    if (!Array.isArray(baseline.cruces_previos)) return false;
+    const expected = paymentCents(baseline.recuperacion);
+    if (expected === null || expected <= 0n) return false;
+    let current;
+    try { current = snapshotPaymentCrosses(applications); } catch { return false; }
+    const before = new Map();
+    for (const row of baseline.cruces_previos) {
+      const amount = paymentCents(row.importe);
+      if (!row.id || before.has(row.id) || typeof row.tipo !== 'string' || amount === null || amount <= 0n) return false;
+      before.set(row.id, { tipo: row.tipo, amount });
+    }
+    for (const [id, prior] of before) {
+      const row = current.find(item => item.id === id);
+      if (!row || row.tipo !== prior.tipo || paymentCents(row.importe) !== prior.amount) return false;
+    }
+    const added = current.filter(row => !before.has(row.id));
+    if (!added.length || added.some(row => row.tipo !== 'cruce_pago_futuro')) return false;
+    return added.reduce((sum, row) => sum + paymentCents(row.importe), 0n) === expected;
+  }
+  async function confirmPaymentState(id) {
+    const state = paymentAuthorizationStates.get(id);
+    if (!state?.baseline) return false;
+    const result = await paymentRequestWithTimeout(sb.from('payment_orders').select(PAYMENT_COLUMNS).eq('id', id).maybeSingle(), 8000);
+    if (result.error || !result.data) throw result.error || new Error('No se encontró la orden');
+    const row = result.data;
+    const expected = Number(state.baseline.neto);
+    const samePriorAuthorization = Boolean(state.baseline.authorized_by && state.baseline.authorized_at &&
+      row.authorized_at === state.baseline.authorized_at &&
+      row.authorized_by === state.baseline.authorized_by);
+    const authorized = window.CreditekTesoreriaTercerizacion.pagoAutorizado(row) &&
+      !samePriorAuthorization && ['programado', 'pagado', 'conciliado'].includes(row.estado) && Number(row.valor) === expected;
+    const zero = expected === 0 && state.baseline.estado !== 'anulado' && row.estado === 'anulado' && Number(row.valor) === 0;
+    if (!authorized && !zero) return false;
+    const [recoveries, applications] = await paymentRequestWithTimeout(Promise.all([
+      loadPaymentRelated('aliados_recuperaciones', 'beneficiary_id', row.beneficiary_id),
+      loadPaymentRelated('aliados_cruces_recuperacion', 'payment_order_id', id),
+    ]), 10000);
+    if (zero && !confirmsNewZeroCross(state.baseline, applications)) return false;
+    const index = data.payments.findIndex(payment => payment.id === id);
+    if (index < 0) throw new Error('La orden no está en la lista actual');
+    ++treasuryLoadRevision;
+    data.recoveries = (data.recoveries || []).filter(item => item.beneficiary_id !== row.beneficiary_id).concat(recoveries);
+    data.recoveryApplications = (data.recoveryApplications || []).filter(item => item.payment_order_id !== id).concat(applications);
+    data.payments[index] = normalizePayment(row);
+    paymentAuthorizationStates.delete(id);
+    persistPaymentAuthorizationStates();
+    render();
+    notice(zero ? 'Cruce confirmado. No hay giro bancario.' : 'Pago autorizado por Gerencia. Ya puedes continuar con los demás pagos.');
+    return true;
+  }
+  function paymentAuthorizationRejected(error) {
+    return error?.code === 'PGRST003' || /^(P0001|42501|23514)$/.test(String(error?.code || ''));
+  }
+  function observeLatePaymentAuthorization(id, state, result) {
+    if (paymentAuthorizationStates.get(id) !== state) return;
+    if (state.phase !== 'uncertain') {
+      if (state.waitingForLate) state.lateResponse = result;
+      return;
+    }
+    if (result?.error && paymentAuthorizationRejected(result.error)) {
+      paymentAuthorizationStates.delete(id);
+      persistPaymentAuthorizationStates();
+      render();
+      notice(result.error.code === 'PGRST003'
+        ? 'El servidor confirmó que no inició la autorización por alta carga. Puedes volver a intentarlo.'
+        : (result.error.message || 'El servidor rechazó la autorización. Puedes revisar los datos.'), true);
+    } else if (result && !result.error) {
+      void checkPaymentAuthorization(id);
+    }
+  }
+  async function checkPaymentAuthorization(id) {
+    const state = paymentAuthorizationStates.get(id);
+    if (!state || state.phase !== 'uncertain') return;
+    state.phase = 'checking';
+    render();
+    try {
+      if (await confirmPaymentState(id)) return;
+    } catch { /* La lectura no prueba que la solicitud anterior haya terminado. */ }
+    state.phase = 'uncertain';
+    render();
+    notice('Aún no se puede confirmar la autorización. Espera y vuelve a comprobar el estado; no vuelvas a autorizar.', true);
+    const late = state.lateResponse;
+    state.lateResponse = null;
+    if (late) observeLatePaymentAuthorization(id, state, late);
+  }
   async function authorizePayment(id) {
-    const preview=await sb.rpc('aliados_previsualizar_cruce',{p_id:id});
-    if(preview.error) return notice(preview.error.message,true);
-    const v=preview.data;
-    if(Number(v.recuperacion)>0&&!confirm(`Pago antes del cruce: ${cop(v.pago)}\nDescuento por anulación: ${cop(v.recuperacion)}\nValor a girar: ${cop(v.neto)}\nSaldo aún por cobrar: ${cop(v.saldo_por_cobrar)}\n\n¿Confirmas este cruce y autorizas únicamente el valor neto?`))return;
-    const { error } = await sb.rpc("aliados_autorizar_pago_con_cruce", { p_id: id,p_neto_esperado:Number(v.neto) });
-    if (error)
-      return notice(
-        error.message || "Solo Gerencia puede autorizar este pago.",
-        true,
-      );
-    notice(Number(v.neto)===0?'Cruce registrado. No hay giro ni se requiere un comprobante bancario ficticio.':"Pago neto autorizado por Gerencia. Maite ya puede adjuntar el soporte.");
-    await load();
+    if (paymentAuthorizationStates.has(id)) return;
+    const original = data.payments.find(payment => payment.id === id);
+    if (!original || !canAuthorize() || hasOtherAuthorizationForBeneficiary(original) || window.CreditekTesoreriaTercerizacion.pagoAutorizado(original)) return;
+    ++treasuryLoadRevision;
+    const state = { phase: 'working', beneficiaryId: original.beneficiary_id };
+    paymentAuthorizationStates.set(id, state);
+    render();
+    let dispatched = false;
+    try {
+      const preview = await paymentRequestWithTimeout(sb.rpc('aliados_previsualizar_cruce', { p_id: id }), 12000);
+      if (preview.error) throw preview.error;
+      const v = preview.data;
+      if (!v || ![v.pago, v.recuperacion, v.neto, v.saldo_por_cobrar].every(
+        value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0,
+      )) throw new Error('No se pudo verificar el valor a autorizar.');
+      if (Number(v.recuperacion) > 0 && !confirm(`Pago antes del cruce: ${cop(v.pago)}\nDescuento por anulación: ${cop(v.recuperacion)}\nValor a girar: ${cop(v.neto)}\nSaldo aún por cobrar: ${cop(v.saldo_por_cobrar)}\n\n¿Confirmas este cruce y autorizas únicamente el valor neto?`)) return;
+      const previousCrosses = Number(v.neto) === 0
+        ? snapshotPaymentCrosses(await paymentRequestWithTimeout(
+            loadPaymentRelated('aliados_cruces_recuperacion', 'payment_order_id', id), 10000,
+          ))
+        : [];
+      if (paymentCents(v.recuperacion) === null) throw new Error('No se pudo verificar el descuento a aplicar.');
+      state.baseline = { neto: Number(v.neto), recuperacion: String(v.recuperacion), cruces_previos: previousCrosses,
+        beneficiary_id: original.beneficiary_id, estado: original.estado, authorized_by: original.authorized_by || null,
+        authorized_at: original.authorized_at || null, recovery_review_required: Boolean(original.recovery_review_required) };
+      if (!persistPaymentAuthorizationStates()) {
+        state.baseline = null;
+        throw new Error('No se pudo guardar el estado de seguridad en esta sesión. No se inició la autorización.');
+      }
+      dispatched = true;
+      const request = Promise.resolve(sb.rpc('aliados_autorizar_pago_con_cruce', { p_id: id, p_neto_esperado: Number(v.neto) }));
+      request.then(result => { state.responseArrived = true; observeLatePaymentAuthorization(id, state, result); }, () => { state.responseArrived = true; });
+      const result = await paymentRequestWithTimeout(request, 15000);
+      if (result.error) {
+        if (result.error.code === 'PGRST003') {
+          dispatched = false;
+          throw new Error('El servidor no pudo iniciar la autorización por alta carga. Espera un momento y vuelve a intentarlo.');
+        }
+        // Una excepción SQL explícita confirma el rechazo; una caída de red o 504 no lo hace.
+        if (paymentAuthorizationRejected(result.error)) {
+          dispatched = false;
+          throw result.error;
+        }
+        throw result.error;
+      }
+      if (await confirmPaymentState(id)) return;
+    } catch (error) {
+      if (!dispatched) {
+        paymentAuthorizationStates.delete(id);
+        persistPaymentAuthorizationStates();
+        render();
+        return notice(error.message || 'No fue posible iniciar la autorización.', true);
+      }
+      if (error?.code === 'KORA_UI_TIMEOUT' && !state.responseArrived) state.waitingForLate = true;
+      try { if (await confirmPaymentState(id)) return; } catch { /* Estado incierto: no repetir la autorización. */ }
+    } finally {
+      if (!dispatched && paymentAuthorizationStates.get(id) === state) {
+        paymentAuthorizationStates.delete(id);
+        persistPaymentAuthorizationStates();
+        render();
+      }
+    }
+    state.phase = 'uncertain';
+    persistPaymentAuthorizationStates();
+    render();
+    notice('La autorización sigue por confirmar. Usa Comprobar estado; no vuelvas a autorizar.', true);
+    const late = state.lateResponse;
+    state.lateResponse = null;
+    if (late) observeLatePaymentAuthorization(id, state, late);
   }
   function syncPaymentModalState() {
     const open = Boolean(document.querySelector("body > .modal.show"));
@@ -1198,7 +1437,7 @@
       .map((id) => data.payments.find((x) => x.id === id))
       .filter(Boolean);
     if (!payments.length) return;
-    const blocked = payments.map(p => ({p,check:window.CreditekTesoreriaTercerizacion.paymentReadiness(p)})).filter(x=>!x.check.ready);
+    const blocked = payments.map(p => ({p,check:paymentReady(p)})).filter(x=>!x.check.ready);
     if (blocked.length) return notice(blocked.map(x=>x.check.reason).join('. '),true);
     const total = payments.reduce((n, p) => n + Number(p.valor), 0);
     $("#paymentSupportSummary").textContent =
@@ -1250,7 +1489,7 @@
       return;
     }
     if (!payments.length) return closePaymentSupport();
-    const blocked = payments.map(p=>window.CreditekTesoreriaTercerizacion.paymentReadiness(p)).find(x=>!x.ready);
+    const blocked = payments.map(p=>paymentReady(p)).find(x=>!x.ready);
     if (blocked) {
       errorBox.textContent = blocked.reason;
       errorBox.classList.remove("hidden");
@@ -1389,7 +1628,7 @@
   function authorizedReportRows() {
     return window.CreditekPagosUnificados.reportRows(
       data.payments || [], data.financialEntries || [], data.movements || [],
-      window.CreditekTesoreriaTercerizacion.paymentReadiness,
+      paymentReady,
       new Set((data.dispatches||[]).flatMap(d=>(d.payment_dispatch_items||[]).map(i=>i.report_ref))),
       data.supplierBankPayments || [],
     );

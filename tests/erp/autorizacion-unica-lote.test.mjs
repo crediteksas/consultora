@@ -6,7 +6,7 @@ import domain from '../../creditek/erp/aliados-tesoreria-domain.js';
 const actor='00000000-0000-4000-8000-000000000001';
 const bank={bank:'Banco',account_type:'Ahorros',account_number:'123',holder:'Titular',holder_identification:'456'};
 test('interfaz: aprobación del lote no reemplaza autorización individual del pago',async()=>{
- const p={estado:'pendiente',valor:100,bank_snapshot:bank,liquidations:{estado:'aprobada',frozen_at:'2026-09-07',approved_at:'2026-09-07'}};
+ const p={id:'orden-ficticia',estado:'pendiente',valor:100,bank_snapshot:bank,liquidations:{estado:'aprobada',frozen_at:'2026-09-07',approved_at:'2026-09-07'}};
  assert.equal(domain.paymentReadiness(p).ready,false);
  assert.equal(domain.paymentReadiness({...p,bank_snapshot:{}}).ready,false);
  assert.equal(domain.paymentReadiness({...p,liquidations:{estado:'revisada'}}).ready,false);
@@ -14,7 +14,8 @@ test('interfaz: aprobación del lote no reemplaza autorización individual del p
  assert.equal(domain.paymentReadiness({...p,estado:'programado',liquidations:{estado:'programada'}}).ready,false);
  const app=await readFile(new URL('../../creditek/erp/aliados-tesoreria-app.js',import.meta.url),'utf8');
  const source=app.slice(app.indexOf('  function paymentAction('),app.indexOf('  function isClosedPayment('));
- const render=new Function('window','esc','canAuthorize',source+';return paymentAction;')({CreditekTesoreriaTercerizacion:domain},String,()=>true);
+ const authorizationStates=new Map();
+ const render=new Function('window','esc','canAuthorize','paymentAuthorizationStates','hasOtherAuthorizationForBeneficiary',source+';return paymentAction;')({CreditekTesoreriaTercerizacion:domain},String,()=>true,authorizationStates,()=>false);
  assert.match(render(p,[]),/Autorizar pago/);
  assert.doesNotMatch(render(p,[]),/Adjuntar soporte y registrar/);
  for(const payment of [{...p,estado:'programado',authorized_by:actor,authorized_at:'2026-09-03',liquidations:{estado:'programada'}}]){
@@ -22,6 +23,13 @@ test('interfaz: aprobación del lote no reemplaza autorización individual del p
   assert.doesNotMatch(render(payment,[]),/Autorizar pago|Falta aprobar/);
  }
  assert.match(render(p,['cuenta']),/Completar datos/);
+ authorizationStates.set(p.id,{phase:'working'});
+ assert.match(render(p,[]),/Autorizando/);
+ assert.match(render(p,[]),/disabled/);
+ assert.doesNotMatch(render(p,[]),/data-authorize-payment/);
+ authorizationStates.set(p.id,{phase:'uncertain'});
+ assert.match(render(p,[]),/Comprobar estado/);
+ assert.doesNotMatch(render(p,[]),/data-authorize-payment|Adjuntar soporte y registrar/);
 });
 test('SQL: exige autorización individual sin heredarla; conserva legado e idempotencia',async()=>{
  const db=await PGlite.create();

@@ -31,7 +31,40 @@ function sourceHistoricalParty(h){
  const unique=new Map(candidates.map(p=>[JSON.stringify([nameKey(p.Tercero),p.Identificación,p.Cuenta]),p]));
  return unique.size===1?[...unique.values()][0]:null;
 }
-function build(d,from,to){
+// Historical credit dates are interpreted in Colombia. Calendar arithmetic uses UTC
+// on the local day to avoid using the browser's local time zone.
+function calendarDay(value){
+ const s=String(value??'').trim(),match=/^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(s);
+ if(!match)return '';
+ const d=new Date(match[1]+'T00:00:00Z');
+ if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==match[1])return '';
+ if(s===match[1])return s;
+ return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)&&Number.isFinite(Date.parse(s))?date(s):'';
+}
+function historicalPaymentDates(h,isAlly){
+ const sale=calendarDay(h.fecha_credito);
+ const supplied=[h.datos_origen?.fecha_real_pago,h.politica_historica_snapshot?.fecha_pago_bancario]
+  .filter(v=>v!==undefined&&v!==null&&String(v).trim()!=='');
+ const bankDays=[...new Set(supplied.map(calendarDay).filter(Boolean))];
+ const bank=bankDays.length===1?bankDays[0]:'';
+ const problem=bankDays.length>1?'Fechas bancarias contradictorias':!bank&&supplied.length?'Fecha bancaria informada ilegible':
+  !bank&&!sale?'Fecha del crédito ausente o ilegible':'';
+ let estimated='',basis='Sin regla de calendario';
+ if(bank)basis='Fecha real de pago registrada';
+ else if(problem)basis=problem;
+ else if(!isAlly)basis='Tipo de establecimiento por confirmar';
+ else{
+  const d=new Date(sale+'T00:00:00Z'),p=nameKey(h.plataforma);
+  const weekly=['alo','alocredit','krediya'].includes(p),offset=p==='payjoy'?1:weekly?(7-d.getUTCDay())%7+4:0;
+  if(offset){
+   d.setUTCDate(d.getUTCDate()+offset);estimated=d.toISOString().slice(0,10);
+   basis=p==='payjoy'?'Estimada: día calendario siguiente':'Estimada: jueves posterior al corte del domingo';
+  }
+ }
+ return {problem,fields:{'Fecha del crédito':sale,'Fecha real pago':bank||(supplied.length?'Por validar':'No informada'),
+  'Fecha estimada de pago':estimated||null,'Criterio fecha':basis,'Fecha para el informe':bank||estimated||null}};
+}
+function build(d,from,to,{calendarioHistorico=false}={}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)throw Error('Revisa el período');
  const P=index(d,'payment_orders'),B=index(d,'liquidation_beneficiaries'),V=index(d,'proveedores'),F=index(d,'financial_entries'),T=index(d,'treasury_movements'),A=index(d,'banco_creditek_cuentas'),D=index(d,'cobros_deposits'),S=index(d,'banco_creditek_pagos_proveedor'),O=index(d,'liquidation_operations'),L=index(d,'liquidations'),AB=index(d,'abonos_clientes_b2b_destino'),M=index(d,'banco_creditek_movimientos');
  const dispatch=index(d,'payment_dispatches');
@@ -66,7 +99,6 @@ function build(d,from,to){
  if(t.payment_order_id||t.compensation_id||t.type!=='gasto_administrativo'){excluded.push(base('treasury_movements',t.id,t.movement_date,{Tercero:t.beneficiary,Identificación:t.beneficiary_document},t.amount,'Registro de tesorería no sumado',{Motivo:t.payment_order_id?'Representado por orden de pago '+t.payment_order_id:t.compensation_id?'Compensación interna '+t.compensation_id:'Tipo '+t.type+'; revisar origen, no presumir giro externo'}));continue;}const r=base('treasury_movements',t.id,t.movement_date,{Tercero:t.beneficiary,Identificación:t.beneficiary_document,Cuenta:t.destination_account},t.amount,t.support_path?'Gasto registrado con soporte':'Gasto sin soporte',{Concepto:t.concept,Soporte:t.support_path});if(isInternal(t.destination_account))excluded.push({...r,Motivo:'Cuenta interna; no giro externo'});else (r.Identificación&&t.movement_date?details:pending).push(r);}
  const origins=rows(d,'origenes');
  for(const h of rows(d,'creditos_historicos_plataforma')){
-  if(h.fecha_credito&&!inRange(h.fecha_credito,from,to))continue;
   const snap=h.politica_historica_snapshot||{},raw=h.datos_origen||{};
   const code=snap.origen_codigo||raw.origen_codigo||(typeof snap.origen_asociado==='string'?snap.origen_asociado:'');
   const matches=origins.filter(o=>code?o.codigo===code:!!nameKey(h.establecimiento)&&[o.nombre,...(Array.isArray(o.aliases)?o.aliases.filter(a=>typeof a==='string'):[])].some(n=>nameKey(n)===nameKey(h.establecimiento)));
@@ -76,13 +108,28 @@ function build(d,from,to){
   const identity=!b.id?sourceHistoricalParty(h):null;
   const r=base('creditos_historicos_plataforma',h.id,h.fecha_credito,{Tercero:b.nombre||'Tercero por identificar',Identificación:b.identificacion||'',Comercio:h.establecimiento,'Fuente identidad':b.id?'Ficha actual asociada; validar titular histórico':'Sin asociación inequívoca',...(identity||{})},h.pago_neto_historico,'Histórico declarado por Gerencia; sin comprobante bancario',{'Crédito':h.codigo_credito,Plataforma:h.plataforma,'Fecha real pago':raw.fecha_real_pago||snap.fecha_pago_bancario||'No informada','Criterio fecha':'Fecha del crédito; no acredita fecha de giro',Archivo:h.archivo_origen,'Correo fuente':raw.gmail_message_id||'',Estado:h.estado,'Estado cálculo':h.calculo_historico_estado,'Liquidación fuente':raw.liquidacion_origen_id||''});
   let reason='';if(covered.has(key(h.plataforma,h.codigo_credito)))reason='Crédito ya vinculado a orden pagada; no duplicar';else if((h.tipo_establecimiento||origin?.tipo)==='propia')reason='Tienda propia; no presumir pago a tercero';else if(['anulado','cancelado','consulta'].includes(h.estado))reason='Estado requiere revisión; no presumir giro vigente';else if(!h.pagado_antes_inicio)reason='No está marcado pagado antes del inicio';
+  if(reason||!calendarioHistorico){
+   if(h.fecha_credito&&!inRange(h.fecha_credito,from,to))continue;
+  }else{
+   const {fields:dates,problem}=historicalPaymentDates(h,(h.tipo_establecimiento||origin?.tipo)==='aliado');
+   // Unresolved dates remain discoverable once, using the sale as a reference.
+   const reference=dates['Fecha para el informe']||dates['Fecha del crédito'];
+   if(reference&&!inRange(reference,from,to))continue;
+   Object.assign(r,dates,{Fecha:reference});
+   if(problem){
+    // No eligible date: display the issue without assigning its value to every query.
+    if(!reference)r.Valor=null;
+    r.Evidencia='Por validar: '+problem+(reference?' · visible por fecha del crédito, sin sumar':' · sin período asignable ni importe imputado');
+    pending.push(r);continue;
+   }
+  }
   if(reason)excluded.push({...r,Motivo:reason});else pending.push(r);
  }
  const group=new Map(); for(const r of details){const k=String(r.Identificación);let g=group.get(k);if(!g){g={Identificación:k,Tercero:r.Tercero,'Pagos registrados':0,'Con soporte':0,'Sin soporte':0,Registros:0};group.set(k,g);}g['Pagos registrados']=(cents(g['Pagos registrados'])+(cents(r.Valor)||0))/100;const col=r.Soporte?'Con soporte':'Sin soporte';g[col]=(cents(g[col])+(cents(r.Valor)||0))/100;g.Registros++;}
- const historical=new Map();for(const r of pending.filter(x=>x.Evidencia.startsWith('Histórico'))){const k=r.Identificación||norm(r.Comercio)||r.ID;const g=historical.get(k)||{Identificación:r.Identificación,Tercero:r.Tercero,Comercio:r.Comercio,'Histórico reconstruido':0,'Sin importe':0,'Sin fecha crédito':0,Registros:0};if(r.Fecha)g['Histórico reconstruido']=(cents(g['Histórico reconstruido'])+(cents(r.Valor)||0))/100;if(r.Valor===null)g['Sin importe']++;if(!r.Fecha)g['Sin fecha crédito']++;g.Registros++;historical.set(k,g);}
+ const historical=new Map();for(const r of pending.filter(x=>x.Evidencia.startsWith('Histórico'))){const k=r.Identificación||norm(r.Comercio)||r.ID;const g=historical.get(k)||{Identificación:r.Identificación,Tercero:r.Tercero,Comercio:r.Comercio,'Histórico reconstruido':0,'Sin importe':0,'Sin fecha crédito':0,Registros:0};if(r.Fecha)g['Histórico reconstruido']=(cents(g['Histórico reconstruido'])+(cents(r.Valor)||0))/100;if(r.Valor===null)g['Sin importe']++;if(!(r['Fecha del crédito']??r.Fecha))g['Sin fecha crédito']++;g.Registros++;historical.set(k,g);}
  const reconciliationSummary=[...new Set(reconc.map(r=>r.Plataforma))].map(p=>{const rs=reconc.filter(r=>r.Plataforma===p&&r.Esperado!==null);return {Plataforma:p,Esperado:sum(rs,'Esperado'),'Confirmado aplicado':sum(rs,'Confirmado aplicado'),'Diferencia esperado menos aplicado':sum(rs,'Diferencia esperado menos aplicado'),'Filas estimadas o anuladas separadas':reconc.filter(r=>r.Plataforma===p&&r.Esperado===null).length}});
  const sources=Object.entries(d).map(([table,rs])=>({Fuente:table,Registros:rs.length,'Cobertura':'Consulta completa paginada; fechas filtradas en informes'}));
- return {historicalDetails:pending.filter(r=>r.Evidencia.startsWith('Histórico')),incomplete:pending.filter(r=>!r.Evidencia.startsWith('Histórico')),ledger,reconciliationSummary,reconc,deposits,details,pending,excluded,summary:[...group.values()],historical:[...historical.values()],sources,bankSummary:[{Desde:from,Hasta:to,Movimientos:ledger.length,'Movimientos sin saldos':ledger.filter(r=>r['Variación registrada']===null).length,Entradas:sum(ledger,'Entrada'),Salidas:sum(ledger,'Salida'),'Variación neta':sum(ledger,'Variación registrada'),'Nota':'Incluye aperturas y ajustes identificados por tipo. Orden de registro; fechas efectivas pueden ser retroactivas. No equivale a extracto conciliado.'}]};
+ return {calendarioHistorico,historicalDetails:pending.filter(r=>r.Evidencia.startsWith('Histórico')),incomplete:pending.filter(r=>!r.Evidencia.startsWith('Histórico')),ledger,reconciliationSummary,reconc,deposits,details,pending,excluded,summary:[...group.values()],historical:[...historical.values()],sources,bankSummary:[{Desde:from,Hasta:to,Movimientos:ledger.length,'Movimientos sin saldos':ledger.filter(r=>r['Variación registrada']===null).length,Entradas:sum(ledger,'Entrada'),Salidas:sum(ledger,'Salida'),'Variación neta':sum(ledger,'Variación registrada'),'Nota':'Incluye aperturas y ajustes identificados por tipo. Orden de registro; fechas efectivas pueden ser retroactivas. No equivale a extracto conciliado.'}]};
 }
 const api={build,cents,date,inRange};if(typeof module!=='undefined')module.exports=api;else root.KoraFinancialReports=api;
 })(typeof window!=='undefined'?window:globalThis);

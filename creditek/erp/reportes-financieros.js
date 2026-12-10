@@ -64,7 +64,7 @@ async function load(event){
     }
     if(kind!==$('kind').value||f!==$('from').value||t!==$('to').value) throw Error('Los filtros cambiaron. Vuelve a consultar.');
     raw=data;
-    report=KoraFinancialReports.build(data,f,t);
+    report=KoraFinancialReports.build(data,f,t,{calendarioHistorico:kind==='annual'});
     stamp=new Date().toISOString();
     report.period={from:f,to:t}; report.consultedAt=stamp;
     if(['annual','commission','giros'].includes(kind))report.allyTransfers=KoraGirosAliados.build(data,f,t);
@@ -79,7 +79,7 @@ async function load(event){
     };
     $('preview').innerHTML='<h2>'+esc(title)+'</h2>'+previews[kind]();
     $('coverage').innerHTML=showTable('Cobertura de fuentes',report.sources);
-    if(kind==='annual') $('coverage').insertAdjacentHTML('afterbegin','<p>Las hojas Giros resumen solo pagos externos de aliados por fecha de pago. Totales por persona incluye otras fuentes e históricos y no equivale a ese subtotal; no sumar ambas vistas. Base de revisión anual. Los históricos sin fecha de giro se ubican por fecha del crédito. Verifica pendientes y exclusiones antes de presentar.</p>');
+    if(kind==='annual') $('coverage').insertAdjacentHTML('afterbegin','<p>Las hojas Giros resumen solo pagos externos de aliados por fecha de pago. Totales por persona incluye otras fuentes e históricos y no equivale a ese subtotal; no sumar ambas vistas. Base de revisión anual. En los créditos históricos se usa primero la fecha real de pago y después la estimada por plataforma. PayJoy se estima al día siguiente. En Aló Credit y KrediYA la semana cierra el domingo y se paga el jueves posterior. Las fechas ilegibles o contradictorias quedan por validar sin sumar. Para plataformas sin regla se usa el período de la venta como referencia. Verifica pendientes y exclusiones antes de presentar.</p>');
     if(kind==='review') window.KoraBankReview.mount({report,raw,stamp,appendSheet:sheet});
     $('status').textContent='Período consultado: '+f+' a '+t+'.';
     $('results').hidden=false;

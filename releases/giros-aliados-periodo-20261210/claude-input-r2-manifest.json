@@ -1,0 +1,62 @@
+{
+  "scope": "R2 code + fictional tests only; existing allowlist UUID substitution",
+  "files": {
+    "creditek/erp/giros-aliados-periodo.js": {
+      "source_sha256": "0e0444bd9bdf6907c2343f39577b59941651d2a922bf63b7b9fa97b24c73ab72",
+      "review_sha256": "0e0444bd9bdf6907c2343f39577b59941651d2a922bf63b7b9fa97b24c73ab72",
+      "changed": true
+    },
+    "creditek/erp/comision-aliados-informe.js": {
+      "source_sha256": "041c62129ec694995ba19a329b5b0e3ae8f88686d91586ec13a667ff4630333c",
+      "review_sha256": "041c62129ec694995ba19a329b5b0e3ae8f88686d91586ec13a667ff4630333c",
+      "changed": true
+    },
+    "creditek/erp/exogena-workbook.js": {
+      "source_sha256": "c0855dea1b933473d3976dcd4117c663629a3c9cf4ff987a18d97e853be98fb3",
+      "review_sha256": "c0855dea1b933473d3976dcd4117c663629a3c9cf4ff987a18d97e853be98fb3",
+      "changed": true
+    },
+    "creditek/erp/exogena.html": {
+      "source_sha256": "4c0987c8ef9eba6befc14cde76bffc6941c22419930a15155e7417d5312dadca",
+      "review_sha256": "4c0987c8ef9eba6befc14cde76bffc6941c22419930a15155e7417d5312dadca",
+      "changed": true
+    },
+    "creditek/erp/reportes-financieros.js": {
+      "source_sha256": "ab30f22935de74e0783f7e481add241dd1b3c35f7bae38e9a00a3b4ad35a2773",
+      "review_sha256": "692810918c7bc14f7884461b6a365ef85a16c66b828ce83af3a92bbbb705571c",
+      "changed": true
+    },
+    "tests/erp/giros-aliados-periodo.test.mjs": {
+      "source_sha256": "70f6d79f13ed3e853d24ecf11f49aedeefa7856d1a24712855ab85a79c65da18",
+      "review_sha256": "70f6d79f13ed3e853d24ecf11f49aedeefa7856d1a24712855ab85a79c65da18",
+      "changed": true
+    },
+    "tests/erp/comision-aliados-informe.test.mjs": {
+      "source_sha256": "75f69a070110ebb49a1aa21e653949d3cacd632bb97041dc3c73bced879b78e8",
+      "review_sha256": "75f69a070110ebb49a1aa21e653949d3cacd632bb97041dc3c73bced879b78e8",
+      "changed": true
+    },
+    "tests/e2e/giros-aliados-periodo-local.test.mjs": {
+      "source_sha256": "1af04201ac93910b756f8bfc7f0406070a92e75c414d6bed28b79c83863790b0",
+      "review_sha256": "7b65e9e3a4ceb3b87fbaed346c176d84d63b1160d6dc4ed25386b4d7295e444a",
+      "changed": true
+    },
+    "tests/e2e/comision-aliados-local.test.mjs": {
+      "source_sha256": "c701df5475d50c81aaf55164afcd95af32b0cd9ccca9d11f1d40ace67f7791ba",
+      "review_sha256": "7fe9e66f3df9c6e0fb6d567dff6b78974ad359bd7b7bca30df53409ceb99193d",
+      "changed": true
+    },
+    "creditek/erp/reportes-financieros-domain.js": {
+      "source_sha256": "64ede511ceec40fe1b5d92cfcc386237f909dc03001fd1128549bcf2d3a42ff8",
+      "review_sha256": "64ede511ceec40fe1b5d92cfcc386237f909dc03001fd1128549bcf2d3a42ff8",
+      "changed": false
+    }
+  },
+  "review_url": "https://claude.ai/chat/7c0a46fd-d2ef-491d-9cdb-ed2cb1c59200",
+  "bundle_sha256": "53f2a5ae22feb7ba7d854c356525b1bae48b2d60909f8e1d7e6b1b846b93958f",
+  "verdict": "APPROVED BOUNDED",
+  "sent_via": "Claude web",
+  "review_complete": true,
+  "test_claim": "104 fictional directed tests independently run locally; Claude reviewed code, did not execute tests",
+  "production_applied": false
+}

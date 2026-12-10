@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "file": "creditek/erp/giros-aliados-periodo.js",
+      "sha256": "9c547d2a7e52208fd418e0219259b80fa7f239f3b8bbb7092ba0653f12068bb1"
+    },
+    {
+      "file": "tests/erp/giros-aliados-periodo.test.mjs",
+      "sha256": "34b45e1b5fd424621f18d5e5c2262ae8435709cc599972a554e4f7ee1c84b182"
+    },
+    {
+      "file": "tests/e2e/giros-aliados-periodo-local.test.mjs",
+      "sha256": "62f9653e4f30531c1d6ba0f89ecdaff3d8f39925c7886caa6145a96931cf5d21"
+    }
+  ],
+  "review": "R3 plus R3b note clarification",
+  "fictional_tests": 53,
+  "official_tests": 1912,
+  "database_mutations": false
+}

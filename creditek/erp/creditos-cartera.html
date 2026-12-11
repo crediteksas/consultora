@@ -45,6 +45,16 @@
       <button type="button" data-tab="quality">Calidad KrediYA</button>
       <button type="button" data-tab="performance">Desempeño de crédito</button>
     </nav>
+    <details id="canalesCredito" class="card" hidden>
+      <summary>Permiso de cobranza por crédito</summary>
+      <form id="canalesConsulta" class="toolbar">
+        <label>Financiera<input id="canalesFinanciera" list="canalesFinancieras" required maxlength="80"></label>
+        <datalist id="canalesFinancieras"><option>KrediYA</option><option>PayJoy</option><option>Aló</option></datalist>
+        <label>Número de crédito del archivo<input id="canalesContrato" required maxlength="150"></label>
+        <button class="btn" type="submit">Consultar permiso</button>
+      </form>
+      <p id="canalesResultado" role="status" aria-live="polite"></p>
+    </details>
     <section class="metrics" id="metrics"></section>
     <p id="collectionCoverage" class="notice card" role="status"></p>
     <section class="toolbar card" id="portfolioFilters">
@@ -83,7 +93,7 @@
 <script src="/creditek/erp/cobra-krediya-domain.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-persistence.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-connection.js?v=1.5.0"></script>
-<script src="creditos-cartera-app.js?v=1.4.0"></script>
+<script src="creditos-cartera-app.js?v=1.4.1"></script>
 <script src="/creditek/erp/krediya-independent-review.js?v=1.0.0"></script>
 <script src="/creditek/erp/krediya-xlsx-bound.js?v=1.1.0"></script>
 <script src="/creditek/erp/krediya-independent-file.js?v=1.0.0"></script>
@@ -91,7 +101,7 @@
 <script src="/creditek/erp/krediya-independent-ranking.js?v=1.0.1"></script>
 <script src="/creditek/erp/krediya-ranking-source.js?v=1.0.0"></script>
 <script src="/creditek/erp/cartera-ranking-ejecutivo.js?v=1.0.1"></script>
-<script src="/creditek/erp/krediya-independent-management.js?v=1.0.0"></script>
+<script src="/creditek/erp/krediya-independent-management.js?v=1.0.1"></script>
 <script src="/creditek/erp/cobra-evolution-domain.js?v=1.3.0"></script>
 <script src="/creditek/erp/payjoy-cut-ui.js?v=1"></script>
 <script src="/creditek/erp/cobra-evolution-ui.js?v=1.5.1"></script>

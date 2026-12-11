@@ -1,0 +1,12 @@
+{
+  "live-capture": {
+    "creditek-nova/candidate.mjs": "e4376aa1e99b39b6f73c0e06e746ed8ffa4d6828831c4746b5a32116dfa86989",
+    "creditek-clientes/form.html": "dce679d17b131017345c022669501cd4b3a1d980f3293fdb85eb16eb17181a02",
+    "creditek-clientes/index.mjs": "cdded90ec5465c251d7c2d01d002ec70dfee6bd75481aceca35e46254f702630"
+  },
+  "workers": {
+    "creditek-nova/candidate.mjs": "b1b33feeb1a39a66b223844d193346d2b78328be21fb3685c347b61ef795bb06",
+    "creditek-clientes/form.html": "77b5c16bd94788a9f4e1f68ede99ce69d340bb8bf25dd999607c12829c5770f1",
+    "creditek-clientes/index.mjs": "4a989d3c560c025b4c00e14638b959e43ee540ecbb1bbc96cd3f25f1feb9c4bb"
+  }
+}

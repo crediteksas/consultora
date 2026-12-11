@@ -32,6 +32,12 @@ function open({host,connection,customer}){
  const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};let busy=false,historyReady=false;const previousFocus=document.activeElement;
  const dialog=make('dialog','exec-dialog exec-management'),header=make('div','exec-dialog-head'),title=make('div');title.append(make('p','exec-eyebrow','GESTIÓN DE CARTERA'));const h=make('h3','',customer.customer||'Cliente por identificar');h.id='independent-management-title';title.append(h,make('p','exec-subtitle',`${customer.reportedStore} · crédito ${customer.credit}`));dialog.setAttribute('aria-labelledby',h.id);
  const close=make('button','exec-close','Cerrar');close.type='button';close.onclick=()=>{if(!busy)dialog.close();};header.append(title,close);dialog.append(header);
+ if (typeof window.consultarPermisoCredito === 'function') {
+   const estado=make('p','exec-subtitle','Consultando permiso de cobranza…');
+   estado.setAttribute('role','status');
+   dialog.append(estado);
+   window.consultarPermisoCredito('krediya',customer.credit).then(texto=>{estado.textContent=texto;});
+ }
  const info=make('p','exec-subtitle','La agenda de cobranza es para el titular. Para las referencias registra únicamente información previa de verificación y su fuente.');dialog.append(info,make('h4','','Historial de gestión'));const history=make('div','exec-management-history','Consultando historial…');dialog.append(history);
  const form=make('form','exec-management-form'),field=(text,control)=>{const label=make('label','',text);label.append(control);return label;};
  const type=make('select');for(const [value,text] of Object.entries(labels)){if(value==='payment_verified')continue;if((['promise_kept','promise_broken'].includes(value)||Object.hasOwn(contactLabels,value))&&!connection.payjoyAvailable)continue;const o=make('option','',text);o.value=value;type.append(o);}const channel=make('select');for(const [value,text] of Object.entries(channels)){const o=make('option','',text);o.value=value;channel.append(o);}const note=make('textarea');note.maxLength=600;note.rows=3;note.required=true;

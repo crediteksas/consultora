@@ -27,6 +27,11 @@ const cutRolePrivileges = new Map([
     .map(name=>[name,['EXECUTE']])
 ]);
 function validGrant(project, object, grant) {
+  if (grant.grantee === 'nova_collection_evidence_writer') {
+    if (project !== 'kora' || object.schema !== 'kora_private' || grant.grantable || object.kind !== 'r') return false;
+    if (object.name === 'nova_collection_prelaunch_sources') return grant.privilege === 'SELECT';
+    return object.name === 'nova_collection_evidence' && ['INSERT','SELECT'].includes(grant.privilege);
+  }
   if (grant.grantee !== 'kora_cortes_importador') return apiRoles.has(grant.grantee);
   return project==='kora' && object.schema==='kora_private' && !grant.grantable &&
     cutRolePrivileges.get(object.name)?.includes(grant.privilege)===true;

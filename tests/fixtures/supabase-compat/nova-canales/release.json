@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Permisos de cobranza por contrato. Entrega simulada y cortes ficticios. GoTrue y PostgREST locales con usuarios ficticios.",
+  "prior_combined": {
+    "path": "tests/fixtures/supabase-compat/cartera-gestion-ordinaria/release.json",
+    "sha256": "ef1781dd3f1b1bda6ebcf4c76bae1aa4c96e575bc7b48b8536a4d0f497686139"
+  },
+  "supersedes": [
+    {
+      "path": "tests/fixtures/supabase-compat/cobra-krediya/release.json",
+      "sha256": "34d4dffa894d68abbb09f8f6e39e366195e223b70055128ade2bfb7cd94771ab"
+    }
+  ],
+  "migration_sha256": {
+    "supabase/migrations/20261126012515_cobra_krediya_cut_history.sql": "33e8674a20415126c38431937b31317ad0b2a73c58449b1dc20419e53f5d813b",
+    "supabase/migrations/20261126013403_cobra_krediya_collection_operation_link.sql": "6f69b6a7f5e7f1026230267c7093563e79c3df259b39576d53e487932fc6d021",
+    "supabase/migrations/20261127020616_cobra_krediya_evolution_provision_review.sql": "73ec338000c5163a09a167552e4b359e7a69b17841d25c9d066bc47c9a6905c2",
+    "supabase/migrations/20261127025816_cartera_dedicated_session_access.sql": "71ca8e5b9b59910168dddf749ac5a7340ee09362277d90014db5475ec99ecd57",
+    "supabase/migrations/20261127195036_cartera_independiente_confirmacion_tienda.sql": "c7a8261c4b93e6f5bae74220f6b2921bb53ddd229af2c755135430a41b5e5d0b",
+    "supabase/migrations/20261127203343_cobra_corte_tienda_fuente.sql": "f1fa932667291ee30213938351e2871a5b5fe6d3f8d6cb008644034f90366b7b",
+    "supabase/migrations/20261127222343_cobra_costos_historicos.sql": "0073c11c50a6ad995c4621bff8508ae83f17f2ee8939e31230db8d94577d7230",
+    "supabase/migrations/20261130013455_cartera_krediya_operaciones_dedicadas.sql": "d02f49598a275a63201d921b08bb4a0cd401e0851a08bb1de66e79e8ca0ba974",
+    "supabase/migrations/20261203163000_cartera_cortes_ordinarios.sql": "e4fb9111f0b439677ae11aa29ae70dda0c93870e2a4bbdb61d395aa3b4b61d2f",
+    "supabase/migrations/20261204212000_cartera_gestion_ordinaria.sql": "11da0e649141936c35f7cfc2c9801b260b46eb467d6c72244cc4017f8df29469",
+    "supabase/migrations/20261211141500_nova_canales_cobranza.sql": "06672440835487fc6fcd53252a213dca36589e6d452dff1503176571c52428e1"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-cartera-access.test.mjs",
+      "sha256": "0b9b5f2e1149c6c07b0fa52d8980deedacb816939e4d14e34d137fb2b35eae8c"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-cartera-independiente.test.mjs",
+      "sha256": "b0f6307dfbfd7cc187c2dfd5565c750e4c29f2c437b1d3ec5bbb84fe3d3db546"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-krediya-tienda-fuente.test.mjs",
+      "sha256": "c0c6a6bfd34c0a7ef717f511d52017f7ffd8f61c312b66db735bbb60c2f183d0"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-cobra-cobertura.test.mjs",
+      "sha256": "57cbccc3dfb49501f7157983ee021fff9088eb60da169f7104b78e22e99b2beb"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-cartera-catalog-transition.test.mjs",
+      "sha256": "12e4eed25cd2e751d3a2b3af24765d16d5ed7defd985e3d6b5052207d8578745"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-cartera-cortes-ordinarios.test.mjs",
+      "sha256": "20629e6d8868cc255beba2b513736f841b1a46d78cb59889cdb25c92ee642162"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-cartera-gestion-ordinaria.test.mjs",
+      "sha256": "8eb297452fd8de4a599938d628c010996043ec9a51477523e991cd59e3425c48"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-nova-canales.test.mjs",
+      "sha256": "a21efcb8bc0f2766fa19c92fb9a10dbcf3d4c37e211c574a5a51838ea2129e5a"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "runner_sha256": "4d03756f31c6533c6f5cd5158f41c72f751ed1279542ce6fa784cdcd32ccd3df",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/upgrade-before.json",
+      "sha256": "cb0cca682cb99f9a59dd6e945819e6bfaaeee78c01adeb8e1dc8b687a24dc13a"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/upgrade-after.json",
+      "sha256": "33e6b84541c3d3387a5a58cead6254e10b803f63280f7fa2767e0c12785cc0b8"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/upgrade-contract.json",
+      "sha256": "24d10d0775a074a90addffb92751f7ab35819e8465ee55065d74986fe91c491c"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/upgrade-created.json",
+      "sha256": "c2194c2303a7aecd538f57eb4945f843a0c6c3e1eb7ae9cdfa448908e7cdccec"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/rebuild-before.json",
+      "sha256": "5e414a8884ff6e964cc0ae39f901eb09274a021e69c63d9a5282b65db2d12139"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/rebuild-after.json",
+      "sha256": "b3124f8958283a4e4b1520e03ef036ee50d1429d0b0f0db704a3612eeae7fdf4"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/rebuild-contract.json",
+      "sha256": "24d10d0775a074a90addffb92751f7ab35819e8465ee55065d74986fe91c491c"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/nova-canales/rebuild-created.json",
+      "sha256": "c2194c2303a7aecd538f57eb4945f843a0c6c3e1eb7ae9cdfa448908e7cdccec"
+    }
+  }
+}

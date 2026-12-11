@@ -27,11 +27,55 @@
     $('metrics').innerHTML=items.map(([label,value])=>`<article class="metric card"><small>${esc(label)}</small><strong>${esc(value)}</strong></article>`).join('');
   }
 
+  document.addEventListener('click', event => {
+    const boton = event.target.closest('button[data-permiso]');
+    if (!boton || $('canalesCredito').hidden) return;
+    $('canalesCredito').open = true;
+    $('canalesFinanciera').value = boton.dataset.financiera;
+    $('canalesContrato').value = boton.dataset.permiso;
+    $('canalesContrato').form.requestSubmit();
+    $('canalesCredito').scrollIntoView({block:'center'});
+  });
+  let consultaCanales = 0;
+  async function consultarCanales(event) {
+    event.preventDefault();
+    const turno = ++consultaCanales;
+    const salida = $('canalesResultado');
+    salida.textContent = 'Consultando permiso…';
+    const mensaje = await permisoCredito($('canalesFinanciera').value.trim(), $('canalesContrato').value.trim());
+    if (turno === consultaCanales) salida.textContent = mensaje;
+  }
+  async function permisoCredito(financiera, contrato) {
+    try {
+      const {data,error} = await sb.rpc('cartera_consultar_canales_credito',{
+        p_financiera:financiera,p_contrato:contrato
+      });
+
+      if (error || !Array.isArray(data?.channels)) throw Error();
+      const etiquetas = {call:'Llamada',whatsapp:'WhatsApp'};
+      const estados = {
+        needs_review:'Por verificar. Falta confirmar la relación con la solicitud NOVA.',
+        unlinked:'Por verificar. El número de crédito aún no tiene una vinculación confirmada.',
+        no_current_authorization:'Sin autorización de cobranza vigente para este crédito.'
+      };
+      if (data.status === 'verified' && data.channels.length && data.channels.every(c=>Object.hasOwn(etiquetas,c))) {
+        return ['whatsapp','call'].map(c => etiquetas[c] + (data.channels.includes(c) ? (c==='call'?' autorizada':' autorizado') : ' sin permiso')).join(' · ');
+      } else if (Object.hasOwn(estados,data.status) && data.channels.length === 0) {
+        return estados[data.status];
+      } else throw Error();
+    } catch (_) {
+      return 'No se pudo consultar el permiso. Vuelve a intentarlo.';
+    }
+  }
+  $('canalesConsulta').addEventListener('submit',consultarCanales);
+  $('canalesConsulta').addEventListener('input',()=>{consultaCanales++;$('canalesResultado').textContent='';});
   function hasFilters() { return ['query','platform','status','origin'].some(id => String($(id)?.value || '').trim()); }
   function empty(title, text) { return `<div class="empty"><strong>${esc(title)}</strong>${esc(text)}</div>`; }
   function actionButtons(row) {
-    if (!canManage()) return '';
-    return `<div class="row-actions"><button class="btn" data-action="manage" data-id="${esc(row.id)}">Gestionar</button><button class="btn" data-action="payment" data-id="${esc(row.id)}">Registrar pago</button></div>`;
+    const permiso = !$('canalesCredito').hidden && row.external_credit_id && row.plataforma
+      ? `<button type="button" class="btn" data-permiso="${esc(row.external_credit_id)}" data-financiera="${esc(row.plataforma)}">Permisos</button>` : '';
+    if (!canManage()) return permiso;
+    return `<div class="row-actions">${permiso}<button class="btn" data-action="manage" data-id="${esc(row.id)}">Gestionar</button><button class="btn" data-action="payment" data-id="${esc(row.id)}">Registrar pago</button></div>`;
   }
   function portfolioTable(filtered, mode='portfolio') {
     const visible=mode==='cobra'?filtered.filter(r=>['late','delinquent','loss'].includes(r.status)||D.number(r.broken_promises)>0):filtered;
@@ -177,5 +221,5 @@
   $('agendaScope').addEventListener('change',render);
   $('exportCollections').addEventListener('click',exportCollections);
   $('refresh').addEventListener('click',load); $('modalCancel').addEventListener('click',closeModal); $('actionForm').addEventListener('submit',submitAction);
-  waitForShell().then(context=>{sb=context.sb;profile=context.perfil;if(profile.rol==='operador_cartera')$('classicScope').textContent=profile.tienda_codigo?'Cartera clásica del origen '+profile.tienda_codigo+'. El seguimiento general de KrediYA se consulta en Calidad KrediYA.':'Cartera clásica pendiente de asignar un origen. La lista vacía no significa que no existan créditos. El seguimiento general de KrediYA está en su pestaña.';$('app').hidden=false;load();});
+  waitForShell().then(context=>{sb=context.sb;profile=context.perfil;sb.rpc('cobra_quality_operator').then(({data,error})=>{$('canalesCredito').hidden=Boolean(error)||data!==true;if(data===true && !error) { window.consultarPermisoCredito = permisoCredito; render(); }},()=>{});if(profile.rol==='operador_cartera')$('classicScope').textContent=profile.tienda_codigo?'Cartera clásica del origen '+profile.tienda_codigo+'. El seguimiento general de KrediYA se consulta en Calidad KrediYA.':'Cartera clásica pendiente de asignar un origen. La lista vacía no significa que no existan créditos. El seguimiento general de KrediYA está en su pestaña.';$('app').hidden=false;load();});
 })();

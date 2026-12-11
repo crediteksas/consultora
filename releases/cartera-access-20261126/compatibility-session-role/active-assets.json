@@ -16,8 +16,8 @@
     "sha256": "de2017c19ed5256af071176aae54109906b7c528d4cbd4311caa83accfb38c1c"
   },
   "creditek/erp/creditos-cartera.html": {
-    "source": "releases/informes-consulta-20261207/candidate/creditos-cartera.html",
-    "sha256": "c893159852c2aa48d4e61cb373d7f1f545cbb81a8e012140288e63af75978e47"
+    "source": "releases/nova-cartera-permisos-20261205/candidate/creditos-cartera.html",
+    "sha256": "320d6c4b73f411c03e0a549c9dfd061f1e322e8e5a11b2192e9d811cd07a43f5"
   },
   "creditek/erp/cartera-presentacion.css": {
     "source": "releases/cartera-access-20261126/candidate/cartera-presentacion.css",
@@ -36,8 +36,8 @@
     "sha256": "901a06a27d94ea09beb05e9088ad9db4b9679749cdc02cf8913f2ab79bf6a9bb"
   },
   "creditek/erp/creditos-cartera-app.js": {
-    "source": "releases/cartera-access-20261126/candidate/creditos-cartera-app.js",
-    "sha256": "ce5987c8d9c9b05136204af2040ea098e979da00bdbf577f2917518990e82e78"
+    "source": "releases/nova-cartera-permisos-20261205/candidate/creditos-cartera-app.js",
+    "sha256": "5d3cdae7946a670ef0eb4a900960c476fdea37aabdd874234d199272deddb06f"
   },
   "creditek/erp/cartera-operador-client.js": {
     "source": "releases/cartera-krediya-dedicada-20261129/candidate/cartera-operador-client.js",
@@ -70,5 +70,9 @@
   "creditek/erp/payjoy-cut-ui.js": {
     "source": "releases/cartera-seguimiento-20261204/candidate/payjoy-cut-ui.js",
     "sha256": "40c2be52057aaa87afa74cb00de834c5a5882bed5326d414d8e7d35cd0a420f2"
+  },
+  "creditek/erp/krediya-independent-management.js": {
+    "source": "releases/nova-cartera-permisos-20261205/candidate/krediya-independent-management.js",
+    "sha256": "05353fd798a913e9bdaf1b4fe629a2d6322ece58f5e820c70c80759909c70032"
   }
 }

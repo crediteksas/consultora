@@ -69,6 +69,77 @@
   }
   $('canalesConsulta').addEventListener('submit',consultarCanales);
   $('canalesConsulta').addEventListener('input',()=>{consultaCanales++;$('canalesResultado').textContent='';});
+  function iniciarTareas() {
+    const tab=$('misTareasTab'), panel=$('misTareas'), lista=$('listaTareas'), aviso=$('estadoTareas');
+    const filtro=$('filtroTareas'), actualizar=$('recargarTareas'), dialog=$('detalleTarea');
+    const form=$('formTarea'), accion=$('accionTarea'), fecha=$('fechaTarea'), nota=$('notaTarea');
+    const nombres={seguimiento:'Seguimiento',cerrar:'Cerrada',reprogramar:'Reprogramada'};
+    let datos=null, actual=null, ocupado=false;
+    const crear=(tipo,texto)=>{const nodo=document.createElement(tipo);nodo.textContent=texto;return nodo;};
+    const dia=v=>v.split('-').reverse().join('/');
+    function dibujar(){
+      lista.replaceChildren();
+      if(!datos)return;
+      const pendientes=datos.tareas.filter(t=>!t.cerrada && t.dia<=datos.hoy);
+      tab.textContent='Pendientes de hoy · '+pendientes.length;
+      const visibles=datos.tareas.filter(t=>filtro.value==='cerradas'?t.cerrada:!t.cerrada&&(filtro.value==='hoy'?t.dia<=datos.hoy:t.dia>datos.hoy));
+      aviso.textContent=visibles.length?'KrediYA · '+visibles.length+' tareas · '+dia(datos.hoy):'Sin tareas en esta vista.';
+      for(const t of visibles){
+        const fila=crear('article','');fila.className='tarea-fila';
+        const quien=crear('div','');quien.append(crear('strong',t.cliente||'Cliente por verificar'),crear('small',t.tienda+' · '+t.credito));
+        const detalle=crear('div','');detalle.append(crear('strong',t.atrasadas+' cuota'+(t.atrasadas===1?' atrasada':'s atrasadas')),crear('small','Corte '+dia(t.corte)+' · '+t.pagadas+' pagadas'));
+        const estado=crear('div','');estado.append(crear('strong',t.cerrada?'Cerrada':t.dia<datos.hoy?'Vencida':t.dia===datos.hoy?'Hoy':dia(t.dia)),crear('small',t.actualizar?'Hay un corte más reciente':t.historial.length?'En seguimiento':'Sin gestionar'));
+        const abrir=crear('button',t.cerrada?'Ver historial':'Gestionar');abrir.type='button';abrir.className='btn';
+        abrir.onclick=()=>mostrar(t);fila.append(quien,detalle,estado,abrir);lista.append(fila);
+      }
+    }
+    function mostrar(t){
+      if(ocupado)return;
+      actual=t;form.reset();accion.onchange();form.hidden=t.cerrada;
+      $('tituloTarea').textContent='KrediYA · '+t.credito;
+      $('clienteTarea').textContent=t.cliente+' · '+t.tienda;
+      $('resumenTarea').textContent='Corte '+dia(t.corte)+' · '+t.atrasadas+' cuotas en atraso. '+(t.actualizar?'Existe un corte posterior. Revisa los datos actuales.':'');
+      $('errorTarea').textContent='';
+      const historial=$('historialTarea');historial.replaceChildren();
+      for(const h of [...t.historial].reverse()){
+        const cuando=new Date(h.fecha).toLocaleString('es-CO',{timeZone:'America/Bogota'});
+        historial.append(crear('strong',nombres[h.accion]+' · '+cuando+(h.proxima?' · Próxima '+dia(h.proxima):'')),crear('p',h.nota));
+      }
+      $('permisoTarea').textContent='Consultando permiso de cobranza…';
+      dialog.showModal();
+      permisoCredito('krediya',t.credito).then(msg=>{if(actual===t&&dialog.open)$('permisoTarea').textContent=msg;});
+    }
+    async function consultar(args={}){
+      if(ocupado)return;
+      ocupado=true;actualizar.disabled=$('guardarTarea').disabled=$('salirTarea').disabled=true;
+      const guardar=Boolean(args.p_id);
+      if(!guardar){aviso.textContent='Consultando tareas…';lista.replaceChildren();datos=null;}
+      try{
+        const {data,error}=await sb.rpc('cartera_mis_tareas',args);
+        if(error||!data?.hoy||!Array.isArray(data.tareas))throw Error();
+        if(guardar&&!data.tareas.some(t=>t.id===args.p_id&&t.historial.length===args.p_revision+1&&t.historial.at(-1).accion===args.p_accion))throw Error();
+        datos=data;dibujar();
+        if(guardar){dialog.close();aviso.textContent='Seguimiento guardado. '+aviso.textContent;}
+      }catch{
+        if(guardar)$('errorTarea').textContent='No se confirmó el cambio. Cierra y actualiza la lista antes de volver a guardar.';
+        else{tab.textContent='Pendientes de hoy · Revisar';aviso.textContent='No se pudieron consultar las tareas. Pulsa Actualizar tareas.';}
+      }finally{ocupado=false;actualizar.disabled=$('guardarTarea').disabled=$('salirTarea').disabled=false;}
+    }
+    accion.onchange=()=>{const programar=accion.value==='reprogramar';fecha.required=programar;fecha.parentElement.hidden=!programar;};
+    form.onsubmit=e=>{
+      e.preventDefault();if(!actual||ocupado||actual.cerrada)return;
+      if(!nota.value.trim()||(fecha.required&&fecha.value<=datos.hoy)){$('errorTarea').textContent='Escribe una nota y, si reprogramas, elige un día posterior a hoy.';return;}
+      consultar({p_id:actual.id,p_revision:actual.historial.length,p_accion:accion.value,p_nota:nota.value.trim(),p_dia:fecha.required?fecha.value:null});
+    };
+    dialog.oncancel=e=>{if(ocupado)e.preventDefault();};
+    dialog.onclose=()=>{actual=null;};
+    $('salirTarea').onclick=()=>dialog.close();
+    filtro.onchange=dibujar;
+    actualizar.onclick=()=>consultar();
+    tab.hidden=false;
+    tab.addEventListener('click',()=>{filtro.value='hoy';consultar();});
+    consultar();
+  }
   function hasFilters() { return ['query','platform','status','origin'].some(id => String($(id)?.value || '').trim()); }
   function empty(title, text) { return `<div class="empty"><strong>${esc(title)}</strong>${esc(text)}</div>`; }
   function actionButtons(row) {
@@ -132,7 +203,7 @@
   }
 
   function render() {
-    const quality = activeTab === 'quality';
+    const quality = activeTab === 'quality' || activeTab === 'misTareas';
     for (const id of ['metrics','portfolioFilters','collectionCoverage']) $(id).hidden = quality;
     if (quality) return;
     const filtered=selectedRows(); renderMetrics(filtered);
@@ -221,5 +292,5 @@
   $('agendaScope').addEventListener('change',render);
   $('exportCollections').addEventListener('click',exportCollections);
   $('refresh').addEventListener('click',load); $('modalCancel').addEventListener('click',closeModal); $('actionForm').addEventListener('submit',submitAction);
-  waitForShell().then(context=>{sb=context.sb;profile=context.perfil;sb.rpc('cobra_quality_operator').then(({data,error})=>{$('canalesCredito').hidden=Boolean(error)||data!==true;if(data===true && !error) { window.consultarPermisoCredito = permisoCredito; render(); }},()=>{});if(profile.rol==='operador_cartera')$('classicScope').textContent=profile.tienda_codigo?'Cartera clásica del origen '+profile.tienda_codigo+'. El seguimiento general de KrediYA se consulta en Calidad KrediYA.':'Cartera clásica pendiente de asignar un origen. La lista vacía no significa que no existan créditos. El seguimiento general de KrediYA está en su pestaña.';$('app').hidden=false;load();});
+  waitForShell().then(context=>{sb=context.sb;profile=context.perfil;sb.rpc('cobra_quality_operator').then(({data,error})=>{$('canalesCredito').hidden=Boolean(error)||data!==true;if(data===true && !error) { window.consultarPermisoCredito = permisoCredito; render(); iniciarTareas(); }},()=>{});if(profile.rol==='operador_cartera')$('classicScope').textContent=profile.tienda_codigo?'Cartera clásica del origen '+profile.tienda_codigo+'. El seguimiento general de KrediYA se consulta en Calidad KrediYA.':'Cartera clásica pendiente de asignar un origen. La lista vacía no significa que no existan créditos. El seguimiento general de KrediYA está en su pestaña.';$('app').hidden=false;load();});
 })();

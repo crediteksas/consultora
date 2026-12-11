@@ -20,7 +20,16 @@
     @media(max-width:980px){.metrics{grid-template-columns:repeat(2,1fr)}.toolbar{grid-template-columns:repeat(2,1fr)}.toolbar input{grid-column:1/-1}.explainer{grid-template-columns:1fr}.page-head{flex-direction:column}.nova-state{width:100%}}
     @media(max-width:620px){.page{padding:18px 12px 44px}.page-head h1{font-size:23px}.metrics{grid-template-columns:1fr 1fr}.metric{padding:14px}.metric strong{font-size:18px}.toolbar{grid-template-columns:1fr}.toolbar input{grid-column:auto}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.modal-actions{flex-direction:column-reverse}.modal-actions button{width:100%}}
     .collection-list{display:grid;gap:14px}.collection-card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}.collection-card h3{margin:0;font-size:17px}.collection-card p{color:var(--muted);line-height:1.5;overflow-wrap:anywhere}.collection-head{display:flex;align-items:start;justify-content:space-between;gap:16px}.collection-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:18px;margin:18px 0}.collection-fields small{display:block;color:var(--muted);margin-bottom:6px}.collection-fields strong{overflow-wrap:anywhere}.commitment{background:#eefafa;padding:12px;border-radius:10px}.data-warning{background:#fff7e6;padding:12px;border-radius:10px}.modal{max-height:90vh;overflow:auto}@media(max-width:620px){.collection-head{flex-direction:column}.collection-card{padding:16px}.metrics{grid-template-columns:1fr}.collection-card .row-actions .btn{width:100%}}
-  </style>
+  #misTareasTab[hidden],#misTareas [hidden]{display:none!important}
+#misTareasTab:not([aria-selected=true]){background:#e3f7f5;color:#074e51}
+.tarea-cabecera{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.tarea-cabecera h2{margin-right:auto}.tarea-cabecera select.control{width:auto}
+.tarea-fila{display:grid;grid-template-columns:2fr 1.3fr 1fr auto;gap:14px;align-items:center;border-top:1px solid #dce4ed;padding:15px 0;overflow-wrap:anywhere}
+.tarea-fila small,#detalleTarea small{display:block;color:#50657b;margin-top:5px}
+#detalleTarea{width:min(560px,94vw);max-height:90dvh;overflow:auto;padding:22px;border:0;border-radius:16px;color:#102442;overflow-wrap:anywhere}
+#detalleTarea::backdrop{background:#0b1e3d88}#detalleTarea label{display:block;margin:12px 0}#detalleTarea .control{display:block;width:100%;margin-top:6px}#detalleTarea textarea.control{height:auto}
+#historialTarea p{white-space:pre-wrap}#errorTarea{color:#962820}
+@media(max-width:720px){.tarea-fila{grid-template-columns:1fr 1fr}.tarea-fila>div:first-child{grid-column:1/-1}.tarea-fila button{grid-column:1/-1}}
+</style>
 <link rel="stylesheet" href="/design-system/components/creditek-liquid.css?v=1.0.0" media="screen">
 <link rel="stylesheet" href="kora-finish.css?v=1.0.0" media="screen">
 <link rel="stylesheet" href="/creditek/erp/cobra-krediya-panel.css?v=1.0.0">
@@ -44,6 +53,7 @@
       <button type="button" data-tab="history">Historial de gestiones</button>
       <button type="button" data-tab="quality">Calidad KrediYA</button>
       <button type="button" data-tab="performance">Desempeño de crédito</button>
+      <button type="button" hidden id="misTareasTab" data-tab="misTareas">Pendientes de hoy</button>
     </nav>
     <details id="canalesCredito" class="card" hidden>
       <summary>Permiso de cobranza por crédito</summary>
@@ -66,6 +76,29 @@
     </section>
     <section id="portfolio" class="panel active card"><p id="classicScope" class="notice">Esta cartera muestra los créditos de las tiendas que tienes asignadas.</p><div id="portfolioContent"></div></section>
     <section id="nova" class="panel"><div class="explainer"><article class="card"><b>Nova decide</b><p>Autoriza o niega antes de que se otorgue el crédito. Cada decisión conserva versión, monto y vigencia.</p></article><article class="card"><b>KORA controla</b><p>Al activarse oficialmente, no permitirá pagar créditos nuevos sin una autorización válida de Nova.</p></article><article class="card"><b>Histórico protegido</b><p>Los créditos anteriores quedan marcados como pre‑Nova y no serán bloqueados retroactivamente.</p></article></div><div class="card"><div id="novaContent"></div></div></section>
+    <section class="panel" id="misTareas">
+      <div class="card">
+        <div class="tarea-cabecera"><h2>Pendientes de hoy</h2>
+          <select id="filtroTareas" class="control" aria-label="Estado de tareas"><option value="hoy">Hoy y vencidas</option><option value="proximas">Próximas</option><option value="cerradas">Cerradas</option></select>
+          <button type="button" class="btn" id="recargarTareas">Actualizar tareas</button>
+        </div>
+        <p>Verifica el saldo actual y el permiso de cobranza antes de contactar al titular.</p>
+        <p id="estadoTareas" role="status"></p><div id="listaTareas"></div>
+      </div>
+      <dialog id="detalleTarea" aria-labelledby="tituloTarea">
+        <div class="tarea-cabecera"><h2 id="tituloTarea"></h2><button type="button" id="salirTarea" class="btn">Cerrar ventana</button></div>
+        <strong id="clienteTarea"></strong><p id="resumenTarea"></p>
+        <div class="notice card">Confirma el saldo en KrediYA. Contacta al titular solo por un canal autorizado.<p id="permisoTarea" role="status"></p></div>
+        <form id="formTarea">
+          <label>Acción<select class="control" id="accionTarea"><option value="seguimiento">Agregar nota</option><option value="reprogramar">Reprogramar seguimiento</option><option value="cerrar">Cerrar tarea</option></select></label>
+          <label hidden>Próxima gestión<input class="control" type="date" id="fechaTarea"></label>
+          <label>Resultado de la revisión<textarea class="control" id="notaTarea" rows="3" maxlength="600" required></textarea></label>
+          <small>Guardar o cerrar la tarea no registra pagos, promesas ni envía mensajes.</small>
+          <p id="errorTarea" role="alert"></p><button class="btn" id="guardarTarea" type="submit">Guardar seguimiento</button>
+        </form>
+        <h3>Historial de la tarea</h3><div id="historialTarea"></div>
+      </dialog>
+    </section>
     <section id="cobra" class="panel"><div class="toolbar card"><label for="agendaScope">Ver gestiones</label><select id="agendaScope" class="control"><option value="today">Prioridades de hoy</option><option value="data">Datos por completar</option><option value="unmanaged">Sin gestión registrada</option><option value="all">Todos los abiertos</option></select><button id="exportCollections" class="btn" type="button">Descargar agenda CSV</button></div><div id="cobraContent"></div></section>
     <section id="promises" class="panel"><p class="notice card">Compromisos registrados. Una fecha vencida requiere verificar el pago; no se declara incumplida automáticamente.</p><div id="promisesContent"></div></section>
     <section id="history" class="panel"><div id="historyContent"></div></section>
@@ -93,7 +126,7 @@
 <script src="/creditek/erp/cobra-krediya-domain.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-persistence.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-connection.js?v=1.5.0"></script>
-<script src="creditos-cartera-app.js?v=1.4.1"></script>
+<script src="creditos-cartera-app.js?v=1.4.2"></script>
 <script src="/creditek/erp/krediya-independent-review.js?v=1.0.0"></script>
 <script src="/creditek/erp/krediya-xlsx-bound.js?v=1.1.0"></script>
 <script src="/creditek/erp/krediya-independent-file.js?v=1.0.0"></script>

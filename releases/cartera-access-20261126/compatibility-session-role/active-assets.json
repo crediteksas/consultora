@@ -16,8 +16,8 @@
     "sha256": "de2017c19ed5256af071176aae54109906b7c528d4cbd4311caa83accfb38c1c"
   },
   "creditek/erp/creditos-cartera.html": {
-    "source": "releases/nova-cartera-permisos-20261205/candidate/creditos-cartera.html",
-    "sha256": "320d6c4b73f411c03e0a549c9dfd061f1e322e8e5a11b2192e9d811cd07a43f5"
+    "source": "releases/cartera-tareas-20261211/candidate/creditos-cartera.html",
+    "sha256": "26d3be581f712b3cb8305bc631a26e564862cfe30904cc00148b9d4040037935"
   },
   "creditek/erp/cartera-presentacion.css": {
     "source": "releases/cartera-access-20261126/candidate/cartera-presentacion.css",
@@ -36,8 +36,8 @@
     "sha256": "901a06a27d94ea09beb05e9088ad9db4b9679749cdc02cf8913f2ab79bf6a9bb"
   },
   "creditek/erp/creditos-cartera-app.js": {
-    "source": "releases/nova-cartera-permisos-20261205/candidate/creditos-cartera-app.js",
-    "sha256": "5d3cdae7946a670ef0eb4a900960c476fdea37aabdd874234d199272deddb06f"
+    "source": "releases/cartera-tareas-20261211/candidate/creditos-cartera-app.js",
+    "sha256": "d7a9d47e1dddd66388f3dcaf958d2237faada61522d145f861ae4098637e764a"
   },
   "creditek/erp/cartera-operador-client.js": {
     "source": "releases/cartera-krediya-dedicada-20261129/candidate/cartera-operador-client.js",

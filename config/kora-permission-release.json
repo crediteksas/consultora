@@ -104,8 +104,8 @@
       "sha256": "e01291172b92895e82fc6ee00582d6ed05cc836831df6e2ef4f791c35150057d"
     },
     {
-      "path": "tests/fixtures/supabase-compat/nova-canales/release.json",
-      "sha256": "12509a7567eb9d991c6c40642f90fa1ad2c5f8fa03b087a29da324420eddb29d"
+      "path": "tests/fixtures/supabase-compat/cartera-tareas/release.json",
+      "sha256": "91ac7324d2f238ed89dc71b057fc1c0f6e852356e881827facbb5f6a788de034"
     },
     {
       "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",

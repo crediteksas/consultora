@@ -133,6 +133,63 @@ test('una validación productiva fallida revierte a la versión anterior', async
   assert.deepEqual(actions, ['promote:candidate', 'rollback:stable']);
 });
 
+test('el pipeline espera la propagación y acepta solo el último deployment completo de la versión candidata', async () => {
+  const deploy = await read('scripts/deploy-kora-production.mjs');
+  const start = deploy.indexOf('const validate = async () => {');
+  const end = deploy.indexOf('const remoteSha = await promoteWithRollback', start);
+  let reads = 0;
+  let writes = 0;
+  const old = { id: 'old', created_on: '2026-12-11T17:00:00Z', versions: [{ version_id: 'stable', percentage: 100 }] };
+  const current = { id: 'new', created_on: '2026-12-11T17:01:00Z', versions: [{ version_id: 'candidate', percentage: 100 }] };
+  const context = {
+    candidate: 'candidate', commit: 'commit', branch: 'main', releaseRecord: null,
+    policy: { productionUrl: 'https://kora.crediteksas.com/creditek/erp/app', releaseKvNamespaceId: 'test' },
+    manifest: { appSha256: 'expected-sha' },
+    capture: () => JSON.stringify(++reads < 3 ? [old] : [current, old]),
+    writeFile: async () => {}, run: () => { writes += 1; }, hashResponse: async () => 'expected-sha',
+    verifyPublishedKoraManifest: async () => ({ deploymentId: 'new', workerVersion: 'candidate', runtimeMatchesRelease: true }),
+    setTimeout: callback => callback(),
+  };
+  vm.runInNewContext(`${deploy.slice(start, end)};this.runValidation=validate;`, context);
+  assert.equal(await context.runValidation(), 'expected-sha');
+  assert.equal(reads, 3);
+  assert.equal(writes, 1);
+});
+
+test('un deployment candidato histórico o parcial no se registra y provoca rollback', async () => {
+  const deploy = await read('scripts/deploy-kora-production.mjs');
+  const start = deploy.indexOf('const validate = async () => {');
+  const end = deploy.indexOf('const remoteSha = await promoteWithRollback', start);
+  for (const latestVersions of [
+    [{ version_id: 'stable', percentage: 100 }],
+    [{ version_id: 'candidate', percentage: 50 }, { version_id: 'stable', percentage: 50 }],
+  ]) {
+    let reads = 0;
+    let writes = 0;
+    const context = {
+      candidate: 'candidate', commit: 'commit', branch: 'main', releaseRecord: null,
+      policy: { productionUrl: 'https://kora.crediteksas.com/creditek/erp/app', releaseKvNamespaceId: 'test' },
+      manifest: { appSha256: 'expected-sha' },
+      capture: () => { reads += 1; return JSON.stringify([
+        { id: 'old', created_on: '2026-12-11T17:00:00Z', versions: [{ version_id: 'candidate', percentage: 100 }] },
+        { id: 'new', created_on: '2026-12-11T17:01:00Z', versions: latestVersions },
+      ]); },
+      writeFile: async () => { writes += 1; }, run: () => { writes += 1; },
+      setTimeout: callback => callback(),
+    };
+    vm.runInNewContext(`${deploy.slice(start, end)};this.runValidation=validate;`, context);
+    const actions = [];
+    await assert.rejects(promoteWithRollback({
+      candidateVersion: 'candidate', previousVersion: 'stable',
+      promote: async version => actions.push(`promote:${version}`), validate: context.runValidation,
+      rollback: async version => actions.push(`rollback:${version}`),
+    }), /versión promovida como despliegue más reciente/);
+    assert.equal(reads, 12);
+    assert.equal(writes, 0);
+    assert.deepEqual(actions, ['promote:candidate', 'rollback:stable']);
+  }
+});
+
 test('el validador real agota reintentos, conserva el error y exige rollback', async () => {
   const deploy = await read('scripts/deploy-kora-production.mjs');
   const start = deploy.indexOf('const validate = async () => {');

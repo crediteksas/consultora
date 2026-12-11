@@ -91,9 +91,26 @@ const rollback = rollbackVersion => {
 };
 let releaseRecord;
 const validate = async () => {
-  const activeDeployments = JSON.parse(capture('npx', ['wrangler', '-c', 'wrangler.kora.jsonc', 'deployments', 'list', '--json']));
-  const activeDeployment = [...activeDeployments].reverse().find(deployment => deployment.versions?.some(version => version.version_id === candidate && version.percentage === 100));
-  if (!activeDeployment) throw new Error('No se encontró el Deployment ID de la versión promovida');
+  // Cloudflare puede tardar en reflejar la promoción en deployments list.
+  // Solo se acepta el registro más reciente, nunca una coincidencia histórica.
+  let activeDeployment;
+  for (let attempt = 1; attempt <= 12; attempt += 1) {
+    const deployments = JSON.parse(capture('npx', ['wrangler', '-c', 'wrangler.kora.jsonc', 'deployments', 'list', '--json']));
+    if (!Array.isArray(deployments) || deployments.some(deployment => !Number.isFinite(Date.parse(deployment.created_on)))) {
+      throw new Error('Historial de despliegues incompleto o inválido');
+    }
+    const ordered = [...deployments].sort((a, b) => Date.parse(b.created_on) - Date.parse(a.created_on));
+    const latest = ordered[0];
+    const hasAmbiguousLatest = ordered.length > 1 && Date.parse(ordered[0].created_on) === Date.parse(ordered[1].created_on);
+    if (!hasAmbiguousLatest && typeof latest?.id === 'string' && latest.id.trim() &&
+        Array.isArray(latest.versions) && latest.versions.length === 1 &&
+        latest.versions[0].version_id === candidate && latest.versions[0].percentage === 100) {
+      activeDeployment = latest;
+      break;
+    }
+    if (attempt < 12) await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  if (!activeDeployment) throw new Error('No se encontró el Deployment ID de la versión promovida como despliegue más reciente');
   releaseRecord = {
     deploymentId: activeDeployment.id, workerVersion: candidate, deployedAt: activeDeployment.created_on,
     commit, branch, buildStatus: 'Aprobado', appSha256: manifest.appSha256,

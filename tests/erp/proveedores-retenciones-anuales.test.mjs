@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
+import XLSX from '../../creditek/erp/vendor/cobra-krediya/xlsx-0.20.3.full.min.js';
 import '../../creditek/erp/proveedores-retenciones-anuales.js';
 
 const {resumir,reteXml,tablas,csv,cargar} = globalThis.CreditekRetencionesAnuales;
@@ -314,7 +315,15 @@ test('Chrome abre el informe y exporta el XML UBL envuelto con centavos, evidenc
     const dialogo = html.match(/<dialog id="retenciones-anuales"[\s\S]*?<\/dialog>/)[0];
     const parser = html.slice(html.indexOf('function leerFacturaHistorica('),html.indexOf("historicoLista.addEventListener('click'"));
     const page = await browser.newPage({acceptDownloads:true});
-    await page.setContent('<button id="btn-retenciones-anuales">Retenciones por año y meses</button>'+dialogo);
+    const paginaPrueba = 'https://kora.test/proveedores';
+    await page.route(paginaPrueba,route=>route.fulfill({contentType:'text/html;charset=utf-8',
+      body:'<button id="btn-retenciones-anuales">Retenciones por año y meses</button>'+dialogo}));
+    await page.route('https://kora.test/creditek/shared/branding/creditek-logo.png',route=>
+      route.fulfill({path:new URL('../../creditek/shared/branding/creditek-logo.png',import.meta.url).pathname,contentType:'image/png'}));
+    await page.goto(paginaPrueba);
+    for (const recurso of ['vendor/fflate-0.8.3.js','proveedores-retenciones-excel.js']) {
+      await page.addScriptTag({content:await readFile(new URL('../../creditek/erp/'+recurso,import.meta.url),'utf8')});
+    }
     const formatoFiscal = html.match(/^const ivaCOP = .*;$/m)[0];
     await page.addScriptTag({content:script+'\n'+parser+'\n'+formatoFiscal+'\n'+fakeDb.toString()});
     const anio = new Intl.DateTimeFormat('es-CO',{year:'numeric',timeZone:'America/Bogota'}).format(new Date());
@@ -351,11 +360,13 @@ test('Chrome abre el informe y exporta el XML UBL envuelto con centavos, evidenc
     await page.click('#btn-retenciones-anuales');
     const desde=page.locator('select[name=mesDesde]'),hasta=page.locator('select[name=mesHasta]');
     const proveedor=page.locator('select[name=proveedor]'),exportar=page.locator('[data-accion=exportar]');
+    const excel=page.getByRole('button',{name:'Descargar Excel',exact:true});
     const consultar=page.getByRole('button',{name:'Consultar',exact:true});
     const estado=page.getByRole('status');
     assert.equal(await page.locator('dialog[open]').count(),1);
     assert.equal(await proveedor.isDisabled(),true);
     assert.equal(await exportar.isDisabled(),true);
+    assert.equal(await excel.isDisabled(),true);
     assert.equal(await page.locator('[data-resumen] table').count(),0);
     await desde.selectOption('10');
     await page.evaluate(() => window.abrirInforme());
@@ -387,6 +398,7 @@ test('Chrome abre el informe y exporta el XML UBL envuelto con centavos, evidenc
     assert.doesNotMatch(anual,/Proveedor sin retención|FUERA-11/);
     await proveedor.selectOption('v');
     assert.equal(await exportar.isDisabled(),true);
+    assert.equal(await excel.isDisabled(),true);
     await proveedor.selectOption('');
     await desde.selectOption('10'); await hasta.selectOption('11');
     assert.equal(await exportar.isDisabled(),true);
@@ -402,6 +414,16 @@ test('Chrome abre el informe y exporta el XML UBL envuelto con centavos, evidenc
     await consultar.click();
     await page.waitForFunction(()=>!document.querySelector('[data-accion=exportar]').disabled);
     await proveedor.selectOption('u');
+    const descargaExcel=page.waitForEvent('download');
+    await excel.click();
+    const archivoExcel=await descargaExcel;
+    assert.equal(archivoExcel.suggestedFilename(),'KORA-retenciones-'+anio+'-11.xlsx');
+    const libro=XLSX.read(await readFile(await archivoExcel.path()),{type:'buffer'});
+    assert.deepEqual(libro.SheetNames,['Resumen','Detalle por folio']);
+    assert.match(libro.Sheets.Resumen.B2.v,/Noviembre de .*Prueba Uno/);
+    assert.equal(libro.Sheets.Resumen.A5.v,2.87);
+    assert.equal(libro.Sheets['Detalle por folio'].B7.v,'NOV-11');
+    assert.equal(libro.Sheets['Detalle por folio'].B8,undefined);
     const noviembre=await descargar('KORA-retenciones-'+anio+'-11.csv');
     assert.match(noviembre,/noviembre/i);
     assert.match(noviembre,/"Calculada";"2,87"/); assert.doesNotMatch(noviembre,/DOC-X|OCT-10|SEGUNDO-11/);

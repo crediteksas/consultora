@@ -206,6 +206,7 @@
 
   function resumir(proveedores, documentos, anio, mesDesde = '01', mesHasta = '12') {
     const periodo = periodoConsulta(anio, mesDesde, mesHasta);
+    // Las cartas anuales necesitan el NIT de todo el grupo, incluso de proveedores sin folios en estos meses.
     const resumen = proveedores.map(p => ({id:p.id,nombre:p.nombre,nit:p.nit,folios:0,pendientes:0,
       descontada:0,historica:0,documental:0,calculada:0,acumulado:0})).sort((a,b) => a.nombre.localeCompare(b.nombre,'es'));
     const porId = new Map(resumen.map(p => [p.id,p]));
@@ -227,12 +228,16 @@
     return {resumen, detalle};
   }
 
+  function proveedoresDelGrupo({sb,leerTodas}) {
+    return leerTodas(() => sb.from('proveedores')
+      .select('id,nombre,nit,proveedores_retencion_automatica!inner(proveedor_id)').order('id'));
+  }
+
   async function cargar({sb, leerTodas, origenCompras, anio, mesDesde = '01', mesHasta = '12', leerIdentidad}) {
     const periodo = periodoConsulta(anio, mesDesde, mesHasta);
     const compra = 'id,proveedor_id,numero,fecha,total,retencion_automatica_snapshot,factura_proveedor_evidencia(cufe,pdf_path,xml_path)';
     const retencion = 'id,tipo,fecha,valor,referencia,descontada_al_registrar';
-    const proveedores = await leerTodas(() => sb.from('proveedores')
-      .select('id,nombre,nit,proveedores_retencion_automatica!inner(proveedor_id)').order('id'));
+    const proveedores = await proveedoresDelGrupo({sb,leerTodas});
     if (!proveedores.length) return {resumen:[], detalle:[]};
     const ids = proveedores.map(p => p.id);
     const [facturas, archivo, suplemento] = await Promise.all([
@@ -339,11 +344,12 @@
     const estado = dialogo.querySelector('[role="status"]'), detalle = dialogo.querySelector('details');
     const resumen = dialogo.querySelector('[data-resumen]'), panel = dialogo.querySelector('[data-detalle]');
     const boton = accion => dialogo.querySelector('[data-accion="'+accion+'"]');
-    let datos, periodoConsultado, pagina = 0, consulta = 0;
+    let datos, periodoConsultado, pagina = 0, consulta = 0, generandoExcel = false;
     function limpiar() {
       consulta++; datos = null; pagina = 0;
       resumen.replaceChildren(); panel.replaceChildren();
       detalle.open = false; detalle.hidden = true; boton('exportar').disabled = true;
+      boton('excel').disabled = true;
       proveedor.disabled = true;
       estado.textContent = '';
     }
@@ -386,6 +392,7 @@
       estado.textContent = textoPeriodo(periodoConsultado.anio,periodoConsultado.mesDesde,periodoConsultado.mesHasta)
         + ' · ' + n + ' folios · '+ total.at(-1) +' pendientes de valor o identidad.';
       boton('exportar').disabled = !n;
+      boton('excel').disabled = !n || generandoExcel;
     }
     function abrir() {
       if (!opciones.tieneAcceso() || dialogo.open) return;
@@ -423,21 +430,53 @@
     boton('anterior').addEventListener('click', () => { pagina--; mostrar(); });
     boton('siguiente').addEventListener('click', () => { pagina++; mostrar(); });
     boton('cerrar').addEventListener('click', () => dialogo.close());
+    boton('cartas').addEventListener('click', () => {
+      if (dialogo.open && opciones.tieneAcceso()) {
+        opciones.abrirCartas({anio:anio.value, proveedorId:proveedor.disabled ? '' : proveedor.value, lista:datos?.resumen});
+      }
+    });
     dialogo.addEventListener('close', limpiar);
-    boton('exportar').addEventListener('click', () => {
-      if (!datos || !opciones.tieneAcceso()) return;
+    function consultaVigente() {
+      return datos && opciones.tieneAcceso() && dialogo.open && anio.value === periodoConsultado.anio
+        && mesDesde.value === periodoConsultado.mesDesde && mesHasta.value === periodoConsultado.mesHasta;
+    }
+    function nombreArchivo() {
       const {anio:ejercicio, mesDesde:desde, mesHasta:hasta} = periodoConsultado;
-      if (anio.value !== ejercicio || mesDesde.value !== desde || mesHasta.value !== hasta) return;
-      const url = URL.createObjectURL(new Blob([csv(datos,ejercicio,proveedor.value,desde,hasta)],{type:'text/csv;charset=utf-8'}));
       let sufijo = '';
       if (desde === hasta) sufijo = '-'+desde;
       else if (desde !== '01' || hasta !== '12') sufijo = '-'+desde+'_a_'+hasta;
+      return 'KORA-retenciones-'+ejercicio+sufijo;
+    }
+    boton('excel').addEventListener('click', async () => {
+      if (!consultaVigente() || generandoExcel || boton('excel').disabled) return;
+      const solicitud = consulta, id = proveedor.value;
+      const isCurrent = () => consultaVigente() && solicitud === consulta && proveedor.value === id;
+      generandoExcel = true;
+      boton('excel').disabled = true;
+      try {
+        const {anio,mesDesde,mesHasta} = periodoConsultado;
+        await global.CreditekRetencionesExcel.descargar({
+          tablas:tablas(datos,id), periodo:textoPeriodo(anio,mesDesde,mesHasta),
+          proveedor:proveedor.selectedOptions[0].text, archivo:nombreArchivo()+'.xlsx',
+          alcance, notas, isCurrent
+        });
+      } catch (error) {
+        if (isCurrent()) estado.textContent = 'No se pudo generar el Excel. '+error.message;
+      } finally {
+        generandoExcel = false;
+        boton('excel').disabled = !consultaVigente() || boton('exportar').disabled;
+      }
+    });
+    boton('exportar').addEventListener('click', () => {
+      if (!consultaVigente()) return;
+      const {anio:ejercicio, mesDesde:desde, mesHasta:hasta} = periodoConsultado;
+      const url = URL.createObjectURL(new Blob([csv(datos,ejercicio,proveedor.value,desde,hasta)],{type:'text/csv;charset=utf-8'}));
       const link = document.createElement('a');
-      link.href = url; link.download = 'KORA-retenciones-'+ejercicio+sufijo+'.csv'; link.click();
+      link.href = url; link.download = nombreArchivo()+'.csv'; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
     return abrir;
   }
 
-  global.CreditekRetencionesAnuales = Object.freeze({cargar, resumir, reteXml, tablas, csv, iniciar});
+  global.CreditekRetencionesAnuales = Object.freeze({cargar, proveedoresDelGrupo, resumir, reteXml, tablas, csv, iniciar});
 })(globalThis);

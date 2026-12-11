@@ -25,10 +25,11 @@
   <script src="proveedores-domain.js?v=1.2.0"></script>
   <script src="vendor/fflate-0.8.3.js" defer></script>
   <script src="proveedores-impuestos.js?v=1.0.0" defer></script>
-  <script src="proveedores-retenciones-anuales.js?v=1.1.1" defer></script>
+  <script src="proveedores-retenciones-excel.js?v=1.0.0" defer></script>
+  <script src="proveedores-retenciones-anuales.js?v=1.3.0" defer></script>
   <script id="koraReportExport" src="kora-report-export.js?v=1.5.0" defer></script>
   <script src="proveedores-saldo-inicial.js?v=1.1.1"></script>
-  <script src="proveedores-certificado-retencion.js?v=1.0.1" defer></script>
+  <script src="proveedores-certificado-retencion.js?v=1.1.0" defer></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     .fade-in { animation: fadeIn 0.15s ease-out; }
@@ -47,6 +48,10 @@
     #app.proveedor-factura-abierta #acciones-cartera,
     #acciones-cartera[hidden] { display: none; }
     #modal-saldo-inicial { z-index: var(--ctk-z-modal, 700); }
+    #certificado-retencion-dialogo { width:min(900px,calc(100% - 24px)); max-height:90dvh; padding:24px; margin:auto; overflow:auto; border:1px solid #dbe3ed; border-radius:14px; }
+    #certificado-retencion-dialogo::backdrop { background:rgba(11,30,61,.4); }
+    #certificado-retencion-vista { width:100%; height:55vh; margin-top:16px; border:1px solid #dbe3ed; border-radius:8px; }
+    #certificado-retencion-dialogo [hidden] { display:none; }
     #modal-saldo-inicial > section { max-height: calc(100dvh - 2rem); min-width: 0; }
     #modal-saldo-inicial input, #modal-saldo-inicial textarea { min-width: 0; max-width: 100%; }
     #toast { z-index: var(--ctk-z-toast, 900); max-width: calc(100vw - 2rem); }
@@ -112,7 +117,9 @@
       <label>Mes final <select name="mesHasta" required></select></label>
       <button type="submit">Consultar</button>
       <label>Proveedor <select name="proveedor"><option value="">Todos los proveedores del grupo</option></select></label>
-      <button type="button" data-accion="exportar" disabled>Descargar CSV para Excel</button>
+      <button type="button" data-accion="excel" disabled>Descargar Excel</button>
+      <button type="button" data-accion="cartas">Cartas de retención</button>
+      <button type="button" data-accion="exportar" disabled>Descargar CSV</button>
       <button type="button" data-accion="cerrar">Cerrar</button>
     </form>
     <p role="status" class="my-2"></p>
@@ -124,6 +131,27 @@
         <button type="button" data-accion="siguiente">Siguiente</button>
       </div>
     </details>
+  </dialog>
+  <dialog id="certificado-retencion-dialogo" aria-labelledby="cartas-retencion-titulo">
+    <h2 id="cartas-retencion-titulo" class="text-lg font-semibold">Cartas de retención</h2>
+    <p class="my-2 text-sm">El borrador anual incluye la retención en la fuente registrada como descontada en KORA.</p>
+    <form id="certificado-retencion-form" class="grid gap-3">
+      <div class="flex flex-wrap gap-3">
+        <label>Proveedor <select name="proveedor" required></select></label>
+        <label>Año gravable <input name="anio" type="number" min="2000" max="9999" required></label>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <label>Ciudad de consignación <input name="ciudad" maxlength="100" required></label>
+        <label>Dirección de Creditek <input name="direccion" maxlength="180" required></label>
+      </div>
+      <p id="certificado-retencion-error" role="status" aria-live="polite"></p>
+      <div class="flex flex-wrap gap-3">
+        <button type="submit">Ver borrador</button>
+        <button id="certificado-retencion-imprimir" type="button" hidden>Imprimir / guardar PDF</button>
+        <button id="certificado-retencion-cancelar" type="button">Volver</button>
+      </div>
+    </form>
+    <iframe id="certificado-retencion-vista" title="Borrador de la carta de retención" sandbox="allow-same-origin allow-modals" hidden></iframe>
   </dialog>
   <dialog id="resumen-fiscal-dialogo" class="rounded-xl p-6 w-full max-w-3xl max-h-[85vh] overflow-auto">
     <h2 class="text-lg font-semibold">IVA y retenciones del mes</h2>
@@ -317,18 +345,6 @@
             <label class="text-sm">Desde <input id="impuestos-desde" type="date" class="block rounded border p-2"></label>
             <label class="text-sm">Hasta <input id="impuestos-hasta" type="date" class="block rounded border p-2"></label>
             <button id="certificado-retencion-abrir" type="button" class="rounded border px-3 py-2 text-sm font-semibold">Borrador certificado de ReteFuente</button>
-            <dialog id="certificado-retencion-dialogo" class="rounded-xl p-6 w-full max-w-lg">
-              <form id="certificado-retencion-form" class="grid gap-3">
-                <h3 class="font-semibold text-lg">Certificado de retención en la fuente</h3>
-                <p>Vista previa con las retenciones registradas para este proveedor.</p>
-                <label>Año gravable <input name="anio" type="number" min="2000" max="9999" required></label>
-                <label>Ciudad de consignación <input name="ciudad" maxlength="100" required></label>
-                <label>Dirección de Creditek <input name="direccion" maxlength="180" required></label>
-                <p id="certificado-retencion-error" role="alert"></p>
-                <div class="flex gap-3"><button type="submit" class="rounded border px-3 py-2">Ver borrador PDF</button>
-                  <button id="certificado-retencion-cancelar" type="button" class="rounded border px-3 py-2">Cancelar</button></div>
-              </form>
-            </dialog>
             <button id="impuestos-exportar" type="button" disabled class="rounded border px-3 py-2 text-sm font-semibold">Descargar Excel</button>
           </div>
           <p id="impuestos-estado" role="status" class="text-sm text-gray-600 mt-2"></p>
@@ -1041,41 +1057,91 @@ document.getElementById('impuestos-exportar').addEventListener('click', exportar
 const dialogoCertificado = document.getElementById('certificado-retencion-dialogo');
 const formularioCertificado = document.getElementById('certificado-retencion-form');
 const errorCertificado = document.getElementById('certificado-retencion-error');
-document.getElementById('certificado-retencion-abrir').addEventListener('click', () => {
-  if (!tieneAccesoFiscal()) return;
+const selectorCarta = formularioCertificado.elements.proveedor;
+const verBorrador = formularioCertificado.querySelector('[type="submit"]');
+const imprimirCarta = document.getElementById('certificado-retencion-imprimir');
+let vistaCarta = document.getElementById('certificado-retencion-vista');
+let proveedoresCarta = [], aperturaCarta = 0, revisionCarta = 0;
+
+function limpiarVistaCarta() {
+  revisionCarta++;
+  vistaCarta.hidden = true;
+  vistaCarta.removeAttribute('srcdoc');
+  imprimirCarta.hidden = true;
+  errorCertificado.textContent = '';
+  verBorrador.disabled = !selectorCarta.value;
+}
+
+async function abrirCartasRetencion({anio, proveedorId, lista}) {
+  if (!tieneAccesoFiscal() || dialogoCertificado.open) return;
+  const apertura = ++aperturaCarta;
   formularioCertificado.reset();
-  formularioCertificado.elements.anio.value = new Intl.DateTimeFormat('es-CO', {
+  formularioCertificado.elements.anio.value = anio || new Intl.DateTimeFormat('es-CO', {
     year:'numeric', timeZone:'America/Bogota'
   }).format(new Date());
-  errorCertificado.textContent = '';
+  proveedoresCarta = [];
+  selectorCarta.replaceChildren(new Option('Selecciona un proveedor',''));
+  selectorCarta.disabled = true;
+  limpiarVistaCarta();
   dialogoCertificado.showModal();
+  if (!lista) errorCertificado.textContent = 'Cargando proveedores…';
+  try {
+    const grupo = lista ?? await window.CreditekRetencionesAnuales.proveedoresDelGrupo({
+      sb:SB, leerTodas:proveedoresDomain.leerTodas
+    });
+    if (apertura !== aperturaCarta || !dialogoCertificado.open || !tieneAccesoFiscal()) return;
+    proveedoresCarta = [...grupo].sort((a,b) => a.nombre.localeCompare(b.nombre,'es'));
+    for (const p of proveedoresCarta) selectorCarta.add(new Option(p.nombre,p.id));
+    selectorCarta.value = proveedorId || '';
+    selectorCarta.disabled = !proveedoresCarta.length;
+    verBorrador.disabled = !selectorCarta.value;
+    errorCertificado.textContent = proveedoresCarta.length ? '' : 'No hay proveedores con regla de retención.';
+  } catch (error) {
+    if (apertura === aperturaCarta && dialogoCertificado.open) errorCertificado.textContent = 'No se pudieron cargar los proveedores. '+error.message;
+  }
+}
+
+document.getElementById('certificado-retencion-abrir').addEventListener('click', () => {
+  const proveedor = proveedores.find(p => p.id === proveedorSeleccionado);
+  if (proveedor) abrirCartasRetencion({proveedorId:proveedor.id, lista:[proveedor]});
 });
 document.getElementById('certificado-retencion-cancelar').addEventListener('click', () => dialogoCertificado.close());
+dialogoCertificado.addEventListener('close', () => {
+  if (dialogoCertificado.open) return;
+  aperturaCarta++;
+  proveedoresCarta = [];
+  limpiarVistaCarta();
+});
+formularioCertificado.addEventListener('input', limpiarVistaCarta);
+formularioCertificado.addEventListener('change', limpiarVistaCarta);
+imprimirCarta.addEventListener('click', () => {
+  if (dialogoCertificado.open && tieneAccesoFiscal() && !imprimirCarta.hidden) vistaCarta.contentWindow.print();
+});
 formularioCertificado.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!tieneAccesoFiscal()) return;
-  errorCertificado.textContent = '';
+  if (!dialogoCertificado.open || !tieneAccesoFiscal() || verBorrador.disabled) return;
+  limpiarVistaCarta();
+  const revision = revisionCarta;
+  const vigente = () => revision === revisionCarta && dialogoCertificado.open && tieneAccesoFiscal();
   const campos = new FormData(formularioCertificado);
   const anio = campos.get('anio');
-  const proveedor = proveedores.find(p => p.id === proveedorSeleccionado);
+  const proveedor = proveedoresCarta.find(p => String(p.id) === campos.get('proveedor'));
   if (!proveedor || !/^\d{4}$/.test(anio)) {
     errorCertificado.textContent = 'Selecciona un proveedor y un año gravable válidos.';
     return;
   }
-  const ventana = window.open('about:blank', '_blank');
-  if (!ventana) {
-    errorCertificado.textContent = 'Permite abrir ventanas para consultar el borrador.';
-    return;
-  }
-  ventana.opener = null;
-  const boton = formularioCertificado.querySelector('[type="submit"]');
-  boton.disabled = true;
+  verBorrador.disabled = true;
+  errorCertificado.textContent = 'Consultando las retenciones descontadas…';
   try {
     const registros = await proveedoresDomain.leerTodas(() => SB.from('retenciones_factura_proveedor')
       .select('id, tipo, fecha, base, valor, tarifa_porcentaje, descontada_al_registrar, factura:facturas_proveedor!inner(numero,proveedor_id)')
       .eq('factura.proveedor_id',proveedor.id).or(origenFiscalCompras,{referencedTable:'factura'})
       .eq('tipo','ReteFuente').eq('descontada_al_registrar',true)
       .gte('fecha',anio+'-01-01').lte('fecha',anio+'-12-31').order('id'));
+    if (!vigente()) return;
+    if (registros.some(r => r.factura?.proveedor_id !== proveedor.id)) {
+      throw new Error('No se pudo confirmar el proveedor de todas las retenciones de la carta.');
+    }
     const html = window.KoraCertificadoRetencion.documento({
       proveedor,
       facturas: registros.map(registro => ({numero:registro.factura.numero,retenciones_factura_proveedor:[registro]})),
@@ -1084,15 +1150,19 @@ formularioCertificado.addEventListener('submit', async event => {
       direccion: campos.get('direccion').trim(),
       logo: new URL('/creditek/shared/branding/creditek-logo.png', location.origin).href
     });
-    if (ventana.closed) return;
-    ventana.document.open();
-    ventana.document.write(html);
-    ventana.document.close();
+    const marco = vistaCarta.cloneNode(false);
+    marco.addEventListener('load', () => {
+      if (vigente() && marco === vistaCarta && marco.contentDocument?.querySelector('.borrador')) imprimirCarta.hidden = false;
+    });
+    marco.srcdoc = html;
+    marco.hidden = false;
+    vistaCarta.replaceWith(marco);
+    vistaCarta = marco;
+    errorCertificado.textContent = '';
   } catch (error) {
-    ventana.close();
-    errorCertificado.textContent = error.message;
+    if (vigente()) errorCertificado.textContent = error.message;
   } finally {
-    boton.disabled = false;
+    if (vigente()) verBorrador.disabled = false;
   }
 });
 for (const id of ['impuestos-desde','impuestos-hasta']) {
@@ -1929,7 +1999,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!await verificarAuth()) return;
   const abrirInforme = window.CreditekRetencionesAnuales.iniciar({
     sb:SB, leerTodas:proveedoresDomain.leerTodas, origenCompras:origenFiscalCompras,
-    leerIdentidad:leerFacturaHistorica, tieneAcceso:tieneAccesoFiscal, money:ivaCOP.format,
+    leerIdentidad:leerFacturaHistorica, tieneAcceso:tieneAccesoFiscal, money:ivaCOP.format, abrirCartas:abrirCartasRetencion,
   });
   const abrirInformeEnlazado = () => {
     if (location.hash === '#retenciones') abrirInforme();

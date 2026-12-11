@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Catálogo y acceso con identidades, tablas y saldos ficticios; no verifica RLS de producción.",
+  "migration_sha256": {
+    "supabase/migrations/20261211171709_addi_compensaciones_sin_autorizacion_individual.sql": "8d602ff124e0535a49f87db29085411dbb64ed9a7a9685501452fc222c28cb1b"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "sha256": "637d296e83ebab20b1ae5f5d24818a8595c616bf123f24d3ecfcb65518fd3477"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/upgrade-before.json",
+      "sha256": "9b3dcb7a9a47beb2729ab0ca27f44a1cacdb8016f75e14bab1af508ee95b88b3"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/upgrade-after.json",
+      "sha256": "22e8c349bfca7bb2da1fe90107d064addb35c33940cffb27d133fb2e0fffd51d"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/upgrade-contract.json",
+      "sha256": "5c5b6ae47f59517b94fbcb520933219a5bbe40bf8ab6e3d84fb3d1a66464eb51"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/upgrade-created.json",
+      "sha256": "36fed8b97dd60c2418cbc05771eb842035ee882a29ea896df6f3e74ca41078ee"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/rebuild-before.json",
+      "sha256": "4ed134d2d5fc7cb6bb761740e2f4ad2fba7f9102430d5f278b43911605e7ca11"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/rebuild-after.json",
+      "sha256": "7aff5fe286d857f498106896184e95975e5db1fc8f1eee696e28dd5f66b38815"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/rebuild-contract.json",
+      "sha256": "5c5b6ae47f59517b94fbcb520933219a5bbe40bf8ab6e3d84fb3d1a66464eb51"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/rebuild-created.json",
+      "sha256": "36fed8b97dd60c2418cbc05771eb842035ee882a29ea896df6f3e74ca41078ee"
+    }
+  }
+}

@@ -40,6 +40,10 @@
   "emitter_sha256": "f8b28fbd7c43e5c793a9feed6b1ce157a129b356f0aed9e2aee9fbb84a327d50",
   "additional_releases": [
     {
+      "path": "tests/fixtures/supabase-compat/addi-compensacion/release.json",
+      "sha256": "e2aab0508b9e00e55b4f9bd415cbb62ad97f4c444beb01cc700ace5c92e146a6"
+    },
+    {
       "path": "tests/fixtures/supabase-compat/alo-accesorios/release.json",
       "sha256": "d2d67d0b708f6755a8bb7a9fef1c11d7c8820dc6e7f4b879355ad99b7f6228dd"
     },

@@ -172,6 +172,7 @@ async function boot(records = rows, options = {}) {
     rpc(...args) {
       if (['tiene_capacidad_aliados','es_controlador_financiero'].includes(args[0])) return Promise.resolve({data:false,error:null});
       if (args[0] === 'addi_tesoreria_listar') return Promise.resolve({data: options.addiLiquidations || [],error:null});
+      if (args[0] === 'addi_compensaciones_candidatas') return Promise.resolve({data: options.addiCandidates || [],error:null});
       writes.push(args); throw new Error('No se permite escribir desde filtros');
     },
   };

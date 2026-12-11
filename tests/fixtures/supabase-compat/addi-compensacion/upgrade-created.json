@@ -1,0 +1,44 @@
+[
+  {
+    "schema": "cobros_private",
+    "name": "addi_compensacion_exige_autorizacion",
+    "identity": "",
+    "kind": "function"
+  },
+  {
+    "schema": "cobros_private",
+    "name": "addi_pago_autorizar",
+    "identity": "p_addi_id uuid",
+    "kind": "function"
+  },
+  {
+    "schema": "compensaciones_private",
+    "name": "addi_candidatas",
+    "identity": "",
+    "kind": "function"
+  },
+  {
+    "schema": "compensaciones_private",
+    "name": "aplicar_con_addi",
+    "identity": "p_compensacion_ids uuid[], p_addi_ids uuid[], p_addi_cortes jsonb",
+    "kind": "function"
+  },
+  {
+    "schema": "compensaciones_private",
+    "name": "preparar_addi",
+    "identity": "p_addi_id uuid, p_corte jsonb",
+    "kind": "function"
+  },
+  {
+    "schema": "public",
+    "name": "addi_compensaciones_candidatas",
+    "identity": "",
+    "kind": "function"
+  },
+  {
+    "schema": "public",
+    "name": "compensaciones_aplicar_con_addi",
+    "identity": "p_compensacion_ids uuid[], p_addi_ids uuid[], p_addi_cortes jsonb",
+    "kind": "function"
+  }
+]

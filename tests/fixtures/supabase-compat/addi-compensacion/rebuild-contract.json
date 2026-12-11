@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "objects": [
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "addi_compensacion_exige_autorizacion",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "cobros_private",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "91d6dce5330a4e231638d5add0a066f5",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "justification": "Permisos y acceso verificados en escenario ficticio aislado; no acredita permisos de producción."
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "addi_pago_autorizar",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "cobros_private",
+      "identity": "p_addi_id uuid",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "c31bdc20ea8bfcb35c948f9775c863ef",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "justification": "Permisos y acceso verificados en escenario ficticio aislado; no acredita permisos de producción."
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "addi_candidatas",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "compensaciones_private",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "e9f863e2e32cef7e8811181e528c1840",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "justification": "Permisos y acceso verificados en escenario ficticio aislado; no acredita permisos de producción."
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "aplicar_con_addi",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "compensaciones_private",
+      "identity": "p_compensacion_ids uuid[], p_addi_ids uuid[], p_addi_cortes jsonb",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "069d8c4f93debc7085a93a717c9cf0c2",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "justification": "Permisos y acceso verificados en escenario ficticio aislado; no acredita permisos de producción."
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "preparar_addi",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "compensaciones_private",
+      "identity": "p_addi_id uuid, p_corte jsonb",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "5994ff705e793c13169fcc19de52b018",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "justification": "Permisos y acceso verificados en escenario ficticio aislado; no acredita permisos de producción."
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "addi_compensaciones_candidatas",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "public",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "eefc2121d25bbff00349d80575f1ab31",
+      "security_definer": false,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "justification": "Permisos y acceso verificados en escenario ficticio aislado; no acredita permisos de producción."
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "compensaciones_aplicar_con_addi",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "public",
+      "identity": "p_compensacion_ids uuid[], p_addi_ids uuid[], p_addi_cortes jsonb",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "8fb367fd03ff1a390472a9ddef4ea8cc",
+      "security_definer": false,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-addi-compensacion.test.mjs",
+      "justification": "Permisos y acceso verificados en escenario ficticio aislado; no acredita permisos de producción."
+    }
+  ]
+}

@@ -468,16 +468,6 @@
                 <span id="supplierBankApprovalCount" class="badge">0</span></div>
               <div id="supplierBankApprovals">Cargando…</div>
             </section>
-            <section id="addiAuthorizationSection" class="card">
-              <div class="section-head">
-                <div>
-                  <h2>Addi · autorizar pago pactado a tiendas propias</h2>
-                  <p class="section-copy">La liquidación aprobada y el ingreso bancario no autorizan el abono a la tienda. Óscar autoriza aquí cada valor pactado; después queda pendiente para que Gestión lo aplique en Compensaciones y movimientos de tiendas. Autorizar no descuenta la cartera.</p>
-                </div>
-                <span id="addiAuthorizationCount" class="badge">0</span>
-              </div>
-              <div id="addiPaymentAuthorizations"></div>
-            </section>
             <section id="allyAuthorizationSection" class="card">
               <div class="section-head">
                 <div>
@@ -534,13 +524,14 @@
                 <div>
                   <h2>Abonos pendientes de aplicar a cartera</h2>
                   <p class="section-copy">
-                    Abonos de liquidaciones autorizadas. Gestión valida el crédito,
-                    selecciona y aplica a la cartera. Después la tienda acepta,
-                    sin descontar el saldo una segunda vez.
+                    Gestión valida cada crédito, selecciona y aplica el abono a la cartera.
+                    Los créditos Addi aparecen cuando su liquidación está aprobada y la consignación conciliada.
+                    Después la tienda acepta, sin descontar el saldo una segunda vez.
                   </p>
                 </div>
                 <span id="pendingCompensationCount" class="badge">0</span>
               </div>
+              <p id="addiCandidatesStatus" class="section-copy" role="status" aria-live="polite"></p>
               <div id="pendingCompensations"></div>
               <button id="applyCompensations" class="btn primary" disabled>Validar y aplicar seleccionados</button>
               <details><summary>Consultar operaciones sin abono vinculado / histórico por conciliar</summary>
@@ -570,6 +561,7 @@
                 </div>
                 <span id="compensationCount" class="badge">0</span>
               </div>
+              <button class="btn secondary" type="button" data-open-addi-history="1">Ver histórico Addi</button>
               <div class="compensation-filters" role="group" aria-label="Filtrar abonos a cartera" aria-describedby="compensationFilterHelp">
                 <label for="compensationStore">Tienda
                   <select id="compensationStore"><option value="">Todas las tiendas</option></select>
@@ -785,6 +777,6 @@
     <script src="tesoreria-pagos-unificados.js?v=20261203.1.0"></script>
     <script src="banco-proveedores-tesoreria.js?v=20261207.1"></script>
     <script src="banco-creditek.js?v=20261207.1" defer></script>
-    <script src="aliados-tesoreria-app.js?v=20261209.1.0"></script>
+    <script src="aliados-tesoreria-app.js?v=20261211.1.0"></script>
   </body>
 </html>

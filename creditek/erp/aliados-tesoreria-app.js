@@ -247,6 +247,15 @@
     }
     return data || [];
   }
+  async function loadAddiCandidates() {
+    try {
+      const { data: rows, error } = await sb.rpc('addi_compensaciones_candidatas');
+      if (error || !Array.isArray(rows)) throw error || new Error('Respuesta incompleta');
+      return { rows, status: 'ready' };
+    } catch {
+      return { rows: [], status: 'error' };
+    }
+  }
   async function loadCompensations(tableName = "retail_b2b_compensations", columns = "*", dateColumn = "created_at", filter = q => q) {
     const rows = [], ids = new Set();
     let total;
@@ -340,6 +349,7 @@
       currentStoreBalances,
       financialEntries,
       addiLiquidations,
+      addiCandidatesResult,
       paymentDestinationCorrections,
       dispatches,
       supplierBankPayments,
@@ -376,6 +386,9 @@
       () => ['gerencia', 'auditoria'].includes(profile?.rol)
         ? safe(sb.rpc('addi_tesoreria_listar'))
         : Promise.resolve([]),
+      () => view === 'storeMovements' && ['gerencia', 'auditoria'].includes(profile?.rol)
+        ? loadAddiCandidates()
+        : Promise.resolve({ rows: [], status: view === 'storeMovements' ? 'restricted' : 'not_loaded' }),
       () => loadRecoveryRows('payment_destination_corrections'),
       () => loadCompensations('payment_dispatches','*,payment_dispatch_items(*)'),
       () => financialRecorder ? loadCompensations('banco_creditek_pagos_proveedor','*,proveedores(id,nombre,nit)','solicitado_at') : Promise.resolve([]),
@@ -404,6 +417,8 @@
       currentStoreBalances,
       financialEntries,
       addiLiquidations,
+      addiCandidates: addiCandidatesResult.rows,
+      addiCandidatesStatus: addiCandidatesResult.status,
       paymentDestinationCorrections,
       dispatches,
       supplierBankPayments,
@@ -774,9 +789,9 @@
     $("#showStoreMovements").classList.toggle("active", treasuryView === "storeMovements");
     $("#storeMovementsContent").classList.toggle("hidden", treasuryView !== "storeMovements");
     $("#paymentSections").classList.toggle("hidden", !["operational", "supports"].includes(treasuryView));
-    for (const id of ["supplierBankApprovalSection", "addiAuthorizationSection", "allyAuthorizationSection", "executiveAuthorizationSection", "pendingExpenseSection"]) {
+    for (const id of ["supplierBankApprovalSection", "allyAuthorizationSection", "executiveAuthorizationSection", "pendingExpenseSection"]) {
       const section = $("#" + id);
-      section.classList.toggle("hidden", treasuryView !== "operational" || (id === "addiAuthorizationSection" && !["gerencia", "auditoria"].includes(profile?.rol)));
+      section.classList.toggle("hidden", treasuryView !== "operational");
     }
     for (const id of ["authorizedPaymentsSection", "expenseSupportsSection"]) $("#" + id).classList.toggle("hidden", treasuryView !== "supports");
     $("#showPaymentSupports").classList.toggle("active", treasuryView === "supports");
@@ -927,8 +942,12 @@
     const unlinkedOperations = (data.ownStoreOperations || []).filter(
       x => x.reconocida !== false && !compensatedOperationIds.has(x.id),
     );
+    const pendingCompensations = data.compensations.filter(x => !x.applied_at && !x.reversed_at);
+    const linkedAddi = new Set(data.compensations.filter(x => x.addi_liquidacion_id && !x.reversed_at).map(x => x.addi_liquidacion_id));
+    const pendingAddiCandidates = (data.addiCandidates || []).filter(x => !linkedAddi.has(x.id));
+    const candidateAddiIds = new Set(pendingAddiCandidates.map(x => x.id));
     for (const addi of data.addiLiquidations || []) {
-      if (addi.tipo_tienda === 'propia' && !addi.compensacion_id) {
+      if (addi.tipo_tienda === 'propia' && !addi.compensacion_id && !candidateAddiIds.has(addi.id)) {
         unlinkedOperations.push({
           origen_codigo: addi.tienda_codigo,
           imei: `Venta Addi #${addi.consecutivo}`,
@@ -938,7 +957,6 @@
         });
       }
     }
-    const pendingCompensations = data.compensations.filter(x => !x.applied_at && !x.reversed_at);
     const awaitingAcceptance = data.compensations.filter(x => x.applied_at && !x.accepted_at && !x.reversed_at && !x.legacy_applied);
     $("#awaitingAcceptanceCount").textContent = awaitingAcceptance.length;
     $("#awaitingAcceptanceSummary").textContent = `${awaitingAcceptance.length} abonos · ${cop(awaitingAcceptance.reduce((sum,x) => sum + Number(x.compensation_value || 0),0))} ya descontados de cartera. No requieren otra aplicación de Gestión.`;
@@ -946,12 +964,19 @@
       ["Tienda", "Plataforma", "IMEI", "Abono aplicado", "Fecha de aplicación", "Aplicó", "Estado"],
       awaitingAcceptance.map(x => `<tr><td>${esc(storeName(x.store_code))}</td><td>${esc(platformName(x.platform))}</td><td>${esc(x.imei || '—')}</td><td>${cop(x.compensation_value)}</td><td>${esc(bogotaDateTime(x.applied_at))}</td><td>${esc(data.profiles?.find(p => p.id === x.applied_by)?.nombre || 'Consultar registro de aplicación')}</td><td>${badge('pendiente', 'Pendiente de aceptación de la tienda')}</td></tr>`),
     ) : '<div class="empty">No hay abonos nuevos pendientes de aceptación de la tienda.</div>';
-    $("#pendingCompensationCount").textContent = pendingCompensations.length;
-    $("#pendingCompensations").innerHTML = table(
+    const pendingForApplication = pendingCompensations.concat(pendingAddiCandidates);
+    $("#addiCandidatesStatus").textContent = data.addiCandidatesStatus === 'error'
+      ? 'No se pudieron consultar los créditos Addi. Pulsa Actualizar para reintentar; los abonos de otras plataformas siguen disponibles.'
+      : data.addiCandidatesStatus === 'restricted'
+        ? 'Los créditos Addi se consultan con un usuario de Gerencia o Auditoría.' : '';
+    $("#pendingCompensationCount").textContent = ['error', 'restricted'].includes(data.addiCandidatesStatus)
+      ? '—' : pendingForApplication.length;
+    $("#pendingCompensations").innerHTML = data.addiCandidatesStatus === 'error' && !pendingForApplication.length
+      ? '<div class="empty">No se pudo completar la consulta de créditos Addi.</div>' : table(
       ["Seleccionar", "Tienda", "Plataforma", "Corte", "IMEI", "Abono por aplicar"],
-      pendingCompensations.map(x => `<tr><td><input type="checkbox" data-pending-compensation="${x.id}" aria-label="Aplicar abono de ${esc(storeName(x.store_code))}"></td><td>${esc(storeName(x.store_code))}</td><td>${esc(platformName(x.platform))}</td><td>${date(x.cutoff_date)}</td><td>${esc(x.imei)}</td><td>${cop(x.compensation_value)}</td></tr>`),
+      pendingForApplication.map(x => `<tr><td><input type="checkbox" ${x.is_addi_candidate ? 'data-pending-addi' : 'data-pending-compensation'}="${esc(x.id)}" aria-label="Aplicar abono de ${esc(storeName(x.store_code))}"></td><td>${esc(storeName(x.store_code))}</td><td>${esc(platformName(x.platform))}</td><td>${date(x.cutoff_date)}</td><td>${esc(x.imei)}</td><td>${cop(x.compensation_value)}</td></tr>`),
     );
-    $("#applyCompensations").disabled = !pendingCompensations.length || !['gerencia','auditoria'].includes(profile?.rol);
+    $("#applyCompensations").disabled = !pendingForApplication.length || !['gerencia','auditoria'].includes(profile?.rol);
     $("#unlinkedCompensations").innerHTML = table(
       ["Tienda", "Plataforma", "Corte", "IMEI / referencia", "Situación", "Consulta"],
       unlinkedOperations.map(x => {
@@ -1020,17 +1045,6 @@
       ],
       retailCommissions,
     );
-    const addiPending = (data.addiLiquidations || []).filter(x => x.tipo_tienda === 'propia' && !x.pago_autorizado_at);
-    $("#addiAuthorizationCount").textContent = addiPending.length;
-    $("#addiPaymentAuthorizations").innerHTML = addiPending.length
-      ? addiPending.map(x => {
-        const bankReady = x.cobro_estado === 'activo' && Number(x.recibido) === Number(x.neto_estimado);
-        const state = bankReady ? 'Pendiente de tu autorización' : 'Pendiente de banco';
-        const action = bankReady && canAuthorize()
-          ? `<button class="btn primary" data-authorize-addi="${esc(x.id)}">Autorizar ${cop(x.pago_tienda)} a tienda</button>` : '';
-        return `<article class="payment-card"><div class="payment-card__top"><div><strong class="payment-card__title">Venta #${esc(x.consecutivo)} · ${esc(x.tienda || storeName(x.tienda_codigo))}</strong><div class="payment-card__ref">Addi · ${date(x.fecha_venta)} · ${esc(state)}</div></div>${badge('pendiente', state)}</div><div class="payment-card__grid"><div class="payment-field"><small>Crédito Addi</small><strong>${cop(x.credito_bruto)}</strong></div><div class="payment-field"><small>Recibido en banco</small><strong>${cop(x.recibido)} / ${cop(x.neto_estimado)}</strong></div><div class="payment-field"><small>Valor pactado a tienda</small><strong>${cop(x.pago_tienda)}</strong></div><div class="payment-field"><small>Autorización individual</small><strong>No autorizada</strong></div></div><div class="payment-card__actions"><span class="approval-pending">${esc(state)} · Autorizar no aplica el abono</span><div class="payment-actions">${action}</div></div></article>`;
-      }).join('')
-      : '<p class="section-copy">No hay pagos Addi pendientes de autorización. Los abonos ya aplicados y aceptados por las tiendas están en Compensaciones y movimientos de tiendas → Histórico de abonos aplicados.</p><button class="btn secondary" type="button" data-open-addi-history="1">Ver histórico Addi</button>';
     const selected = visibleCompensations.find(
       (x) => x.id === selectedCompensationId,
     );
@@ -1061,23 +1075,6 @@
     return "";
   }
   function bindActions() {
-    document.querySelectorAll('[data-authorize-addi]').forEach(button => {
-      button.onclick = async () => {
-        const row = (data.addiLiquidations || []).find(x => x.id === button.dataset.authorizeAddi);
-        if (!row || row.pago_autorizado_at || !canAuthorize()) return;
-        if (!confirm(`¿Autorizar el pago pactado de ${cop(row.pago_tienda)} a ${row.tienda || storeName(row.tienda_codigo)} por la venta Addi #${row.consecutivo}?\n\nQuedará pendiente para que Gestión lo compense; esta acción no aplica el abono.`)) return;
-        button.disabled = true;
-        try {
-          const { error } = await sb.rpc('addi_pago_autorizar', { p_addi_id: row.id });
-          if (error) throw error;
-          await load();
-          notice('Pago Addi autorizado y abono preparado. Gestión aún debe aplicar la compensación.');
-        } catch (error) {
-          notice(error.message || 'No se autorizó el pago Addi.', true);
-          button.disabled = false;
-        }
-      };
-    });
     document.querySelectorAll('[data-open-addi-history]').forEach(button => {
       button.onclick = () => {
         for (const id of ['compensationStore', 'compensationFrom', 'compensationTo', 'compensationImei', 'compensationAmount']) $(`#${id}`).value = '';
@@ -1090,17 +1087,33 @@
     document.querySelectorAll('[data-financial-support]').forEach(button=>button.onclick=()=>openFinancialSupport(button.dataset.financialSupport));
     $("#applyCompensations").onclick = async () => {
       const ids = [...document.querySelectorAll('[data-pending-compensation]:checked')].map(x => x.dataset.pendingCompensation);
-      if (!ids.length) return notice('Selecciona los abonos que revisaste.', true);
-      const amount = data.compensations.filter(x => ids.includes(x.id)).reduce((sum,x) => sum + Number(x.compensation_value),0);
-      if (!confirm(`Confirmo que revisé estos ${ids.length} créditos. Aplicar ${cop(amount)} a las carteras seleccionadas. La tienda deberá aceptar después.`)) return;
+      const addiIds = [...document.querySelectorAll('[data-pending-addi]:checked')].map(x => x.dataset.pendingAddi);
+      if (!ids.length && !addiIds.length) return notice('Selecciona los abonos que revisaste.', true);
+      // Guardar exactamente el corte que Gestión vio, antes de confirmar. El servidor
+      // rechaza la operación si la liquidación cambió mientras se revisaba.
+      const fields = ['updated_at', 'pago_tienda', 'neto_estimado', 'cobro_expected_id',
+        'credito_bruto', 'inicial_tienda', 'utilidad_creditek', 'tienda_codigo'];
+      const selectedAddi = addiIds.map(id => (data.addiCandidates || []).find(x => x.id === id && x.is_addi_candidate));
+      if (selectedAddi.some(row => !row || fields.some(field => row[field] === null || row[field] === undefined) ||
+        row.store_code !== row.tienda_codigo || !Number.isFinite(Number(row.compensation_value)) ||
+        Number(row.compensation_value) !== Number(row.pago_tienda)))
+        return notice('Los datos de Addi están incompletos. Pulsa Actualizar y revisa nuevamente antes de aplicar.', true);
+      const addiCortes = Object.fromEntries(selectedAddi.map(row => [row.id,
+        Object.fromEntries(fields.map(field => [field, row[field]]))]));
+      const amount = data.compensations.filter(x => ids.includes(x.id)).reduce((sum,x) => sum + Number(x.compensation_value),0)
+        + selectedAddi.reduce((sum,x) => sum + Number(x.compensation_value),0);
+      if (!confirm(`Confirmo que revisé estos ${ids.length + addiIds.length} créditos. Aplicar ${cop(amount)} a las carteras seleccionadas. La tienda deberá aceptar después.`)) return;
       $("#applyCompensations").disabled = true;
       try {
-        const { data: applied, error } = await sb.rpc('aplicar_compensaciones_gestion', { p_ids: ids });
+        const { data: applied, error } = addiIds.length
+          ? await sb.rpc('compensaciones_aplicar_con_addi', { p_compensacion_ids: ids, p_addi_ids: addiIds, p_addi_cortes: addiCortes })
+          : await sb.rpc('aplicar_compensaciones_gestion', { p_ids: ids });
         if (error) throw error;
         await load();
         notice(`${applied} abonos aplicados. Quedan pendientes de aceptación en cada tienda.`);
       } catch (error) { notice(error.message, true); }
-      finally { $("#applyCompensations").disabled = !data.compensations.some(x => !x.applied_at && !x.reversed_at); }
+      finally { $("#applyCompensations").disabled = !['gerencia','auditoria'].includes(profile?.rol) ||
+        !(data.compensations.some(x => !x.applied_at && !x.reversed_at) || (data.addiCandidates || []).length); }
     };
     document
       .querySelectorAll("[data-payment]")

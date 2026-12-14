@@ -211,6 +211,8 @@
   const operationCount = (batch) => awaitingCalculation(batch)
     ? (batch.liquidation_operations || []).filter((operation) => batch.plataforma !== 'krediya' || operation.reconocida).length
     : Number(batch.operaciones_tiendas || 0) + Number(batch.operaciones_aliados || 0);
+  const isolatedCommerce = b => b.plataforma==='krediya' && b.liquidation_operations?.length===1 &&
+    b.idempotency_key && b.idempotency_key===b.liquidation_operations[0].id;
   const provisionalBatch = batch => (batch.liquidation_operations || []).some(o=>o.reconocida && o.tipo_establecimiento==='aliado' && !o.ejecutivo_id);
   const KREDIYA_FOLLOWUP_TYPES = new Set(['krediya_regla_precio_ausente','krediya_precio_venta_diferente','krediya_pagamos_diferente','novedad_administrativa']);
 
@@ -268,6 +270,10 @@
     }});
     comercios = Commerce.create({sb,dialog:Review.dialog,esc,onSaved:async(id)=>{
       await loadBatches();await openDetail(id);
+      if(selected?.id===id && isolatedCommerce(selected) && operationCount(selected)===1){
+        $('workflowError').textContent='Comercio vinculado. Pulsa Liquidar lote para calcular únicamente esta operación y continuar con la revisión habitual.';
+        $('workflowError').classList.remove('hidden');
+      }
     }});
     importaciones = CreditekLiquidacionesImportaciones.create({sb,dialog:Review.dialog,esc,platformName,onRemoved:async(id)=>{
       if(selected?.id===id){selected=null;activeTabRequest=null;$('detail').classList.add('hidden');}
@@ -401,7 +407,7 @@
       <td>${money(0)}</td><td>${b.calculoPendiente?'Por rectificar':money(b.total_utilidad_creditek)}</td><td>${money(b.total_pagar)}</td>
       <td><button class="btn secondary" data-open-addi="${esc(b.addiId)}">Ver detalle</button></td></tr>` : `<tr>
       <td>${UX.fechaAuditoria(listMode==='pending'?b.imported_at:(b.approved_at||b.imported_at))}</td><td>${platformName(b.plataforma)}</td><td>${UX.fechaCorta(b.fecha_corte)}</td>
-      <td>${state(b.approved_at?'aprobada':b.estado)}</td><td>${operationCount(b)}</td>
+      <td>${state(b.approved_at?'aprobada':b.estado)}</td><td>${operationCount(b)}${isolatedCommerce(b)?'<small>'+esc(b.liquidation_operations[0].establishment_name||'Comercio')+' · '+(b.liquidation_operations[0].reconocida?'Lote separado':'Revisión de Auditoría')+'</small>':''}</td>
       ${(awaitingCalculation(b)&&b.previewValues?b.previewValues:[b.total_pago_aliados,b.total_bonos,businessUtility(b),b.total_pagar]).map((v,i) => `<td>${i===0?commercePayment(b):awaitingCalculation(b) ? b.previewValues?money(v)+'<small>Automático · sin aprobar</small>':esc(b.previewError||(b.plataforma==='krediya'?'Consultando…':'Por calcular')) : v==null?'No informado':money(v)}${!awaitingCalculation(b)&&i>0&&provisionalBatch(b)?'<small>Provisional</small>':''}</td>`).join('')}
       <td><button class="btn secondary" data-open="${b.id}">Ver detalle</button></td></tr>`).join('') || `<tr><td colspan="10">${listMode === 'week' ? 'No hay liquidaciones en esta semana. Puedes consultar otras fechas en el historial.' : listMode === 'pending' ? 'No hay liquidaciones pendientes.' : 'No hay liquidaciones en el historial para este rango.'}</td></tr>`;
     document.querySelectorAll('[data-open]').forEach((button) => { button.onclick = () => openDetail(button.dataset.open); });
@@ -452,7 +458,11 @@
     $('currentState').textContent = UX.traducirEstado(selected.estado);
     $('validate').disabled = !['importada', 'con_novedades'].includes(selected.estado);
     $('calculate').disabled = frozen || !['importada','validada','con_novedades','calculada','revisada'].includes(selected.estado);
-    $('calculate').title = 'Calcula el lote; los datos administrativos pendientes se completan en Tesorería.';
+    if(krediya && Array.isArray(selected.liquidation_operations) && !selected.liquidation_operations.some(o=>o.reconocida)){
+      $('calculate').disabled=true;
+      $('calculate').textContent='Sin operaciones listas';
+      $('calculate').title='Consulta Novedades para ver los motivos.';
+    } else $('calculate').title = 'Calcula el lote; los datos administrativos pendientes se completan en Tesorería.';
     $('review').disabled = selected.estado !== 'calculada';
     $('approve').disabled = operator.capacidad !== 'aprobador' || selected.estado !== 'revisada';
     $('reject').disabled = operator.capacidad !== 'aprobador' || !['calculada', 'revisada'].includes(selected.estado);
@@ -558,8 +568,9 @@
       $('workflowError').textContent = 'No se pudieron consultar las novedades: ' + issueError.message;
       $('workflowError').classList.remove('hidden');
     } else if (openIssues?.length) {
-      const administrative = openIssues.filter((item) => ['comercio_no_reconocido','aliado_sin_ejecutivo','beneficiario_sin_identificacion','cuenta_bancaria_no_validada','bono_beneficiario_sin_cuenta'].includes(item.tipo));
-      const blocking = openIssues.filter((item) => item.bloquea_aprobacion && !administrative.includes(item));
+      const stores = openIssues.filter(i=>selected.plataforma==='krediya' && Commerce.types.has(i.tipo) && i.bloquea_aprobacion && selected.liquidation_operations?.some(o=>o.id===i.operation_id&&!o.reconocida));
+      const administrative = openIssues.filter((item) => !stores.includes(item) && ['comercio_no_reconocido','aliado_sin_ejecutivo','beneficiario_sin_identificacion','cuenta_bancaria_no_validada','bono_beneficiario_sin_cuenta'].includes(item.tipo));
+      const blocking = openIssues.filter((item) => item.bloquea_aprobacion && !administrative.includes(item) && !stores.includes(item));
       const followup = openIssues.filter((item) => !item.bloquea_aprobacion || KREDIYA_FOLLOWUP_TYPES.has(item.tipo));
       const groups = new Map();
       blocking.forEach((i) => {
@@ -572,12 +583,14 @@
         ? '<p>Pendiente de revisión administrativa: Maite debe marcar la liquidación como revisada antes de que Gerencia pueda aprobarla.</p>'
         : selected.estado === 'revisada' && operator.capacidad === 'aprobador'
           ? '<p>Lista para aprobación de Gerencia. Después de aprobarla se crearán los destinos de Tesorería.</p>' : '';
-      $('workflowError').innerHTML = stageMessage + (administrative.length ? `<div class="batch-followup"><strong>${administrative.length} pendientes administrativos · no detienen el cálculo</strong><p>Liquida el lote. Completa cliente, ejecutivo y cuenta en Tesorería; el bono del ejecutivo y la utilidad serán provisionales si falta su asignación.</p><a class="btn secondary" href="aliados-tesoreria.html?vista=pagos&amp;lote=${encodeURIComponent(id)}">Completar en Tesorería</a></div>` : '') + (blocking.length
+      const storeNotice=stores.length ? '<div class="batch-followup"><strong>Auditoría · Comercio pendiente de identificar</strong><p>Mayte debe verificar el comercio en Novedades. Esta operación queda sin pago hasta su revisión. No vuelvas a cargar el archivo.</p><button class="btn secondary" id="storeIssues">Ver novedades del comercio</button></div>' : '';
+      $('workflowError').innerHTML = stageMessage + storeNotice + (administrative.length ? `<div class="batch-followup"><strong>${administrative.length} pendientes administrativos · no detienen el cálculo</strong><p>Liquida el lote. Completa cliente, ejecutivo y cuenta en Tesorería; el bono del ejecutivo y la utilidad serán provisionales si falta su asignación.</p><a class="btn secondary" href="aliados-tesoreria.html?vista=pagos&amp;lote=${encodeURIComponent(id)}">Completar en Tesorería</a></div>` : '') + (blocking.length
         ? '<strong>Datos indispensables que sí detienen el lote</strong><ul>' + [...groups].map(([label,count]) => `<li>${count} operaciones: ${esc(label)}</li>`).join('') + '</ul><button type="button" class="btn secondary" id="openBatchIssues">Corregir datos indispensables</button>'
         : '') + (followup.length
         ? `<div class="batch-followup"><strong>${followup.length} anotaciones en seguimiento</strong><p>No requieren aprobación individual ni cambian PAGAMOS.</p><button class="btn secondary" id="openFollowupReport">Ver informe · Gestión y Gerencia</button></div>`
         : '');
       $('workflowError').classList.remove('hidden');
+      if ($('storeIssues')) $('storeIssues').onclick = () => loadTab('incidents');
       if ($('openBatchIssues')) $('openBatchIssues').onclick = () => loadTab('incidents');
       if ($('openFollowupReport')) $('openFollowupReport').onclick = () => loadTab(selected.plataforma === 'krediya' ? 'differences' : 'incidents');
     }

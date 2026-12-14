@@ -51,6 +51,11 @@
       {key:'financial-payment',owner:'gestion',table:'financial_entries',title:'Ya autorizados · falta registrar el pago',hint:'Ya están autorizados. Siguen visibles hasta registrar y validar el pago con su soporte; no necesitan otra aprobación.',path:'/creditek/erp/aliados-tesoreria.html?vista=soportes',filters:[['eq','status','aprobado']]},
     );
     const queue = personalQueue(profile);
+    if (queue === 'gestion') sources.push({
+      key:'krediya-commerce',owner:'gestion',title:'KrediYA · comercios por vincular',
+      hint:'Abre Novedades y verifica el comercio antes de liquidar su operación.',
+      path:'/creditek/erp/aliados-liquidaciones?plataforma=krediya'
+    });
     if (queue === 'gerencia') return sources.filter(source=>source.owner===queue||sharedApprovals.has(source.key));
     if (queue === 'gestion') return sources
       .filter(source=>source.owner===queue||source.owner==='compartido')
@@ -78,6 +83,20 @@
   }
 
   async function pendingCount(sb, source, requests = new Map()) {
+    if (source.key==='krediya-commerce') {
+      // Read through existing reviewer RLS. Count the full queue, open its oldest item.
+      const {data,count,error}=await sb.from('liquidation_incidents')
+        .select('liquidation_id,liquidations!inner(plataforma,estado),liquidation_operations!inner(establishment_name,reconocida)',{count:'exact'})
+        .eq('liquidations.plataforma','krediya').in('liquidations.estado',['importada','validada','con_novedades'])
+        .eq('liquidation_operations.reconocida',false).eq('estado','abierta').eq('bloquea_aprobacion',true)
+        .in('tipo',['comercio_no_reconocido','comercio_ambiguo']).order('created_at').order('id').limit(1);
+      if(error || !Number.isSafeInteger(count) || count<0 || !Array.isArray(data) || (count && !data[0]?.liquidation_id))
+        throw new Error('No se pudieron verificar las novedades de KrediYA.');
+      if(!count)return {...source,count};
+      const first=data[0];
+      return {...source,count,hint:(first.liquidation_operations?.establishment_name||'Comercio sin nombre')+' · '+source.hint,
+        path:source.path+'&lote='+encodeURIComponent(first.liquidation_id)+'&tab=incidents'};
+    }
     if (source.rpc) {
       const key=JSON.stringify([source.rpc,source.args||{}]);
       if(!requests.has(key))requests.set(key,Promise.resolve().then(()=>source.args?sb.rpc(source.rpc,source.args):sb.rpc(source.rpc)));

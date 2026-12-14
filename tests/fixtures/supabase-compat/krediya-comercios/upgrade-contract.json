@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "objects": [
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "separar_comercios_krediya",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "kora_private",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "ff29ab5c0ee79ef78e606a277bf31ad1",
+      "security_definer": false,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-krediya-comercios.test.mjs",
+      "justification": "Trigger privado invocador tras captura del informe. Sin acceso RPC ni permisos adicionales."
+    }
+  ],
+  "allow_catalog_changes": {
+    "triggers": "[{\"definition_md5\":\"29d5b65d957eae1f2170cc9ca3784ac4\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"separar_comercios_krediya\",\"function_schema\":\"kora_private\",\"name\":\"zz_separar_comercios_krediya\",\"schema\":\"public\",\"table\":\"liquidation_domain_events\"}]"
+  }
+}

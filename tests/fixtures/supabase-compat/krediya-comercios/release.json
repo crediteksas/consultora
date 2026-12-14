@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Separación de comercios en importaciones nuevas. Modelo ficticio local.",
+  "migration_sha256": {
+    "supabase/migrations/20261214163714_krediya_separar_comercios.sql": "12930a9b32a4cbad9ae0057d4b8cb54159c1d2c5a6ddc608707be99ee4b60af3"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-krediya-comercios.test.mjs",
+      "sha256": "a3eab15fe805e47b1a87501fd91ce2742bd49a02b3f436772cdc34cebc60af8c"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/upgrade-before.json",
+      "sha256": "daeb34e9d710186ec5a65e5fa6c288d5af46c6f256b60b42e81472887c50a33d"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/upgrade-after.json",
+      "sha256": "2bbb805d8615eca1612d03964be018b69d225dd928bf1e12852aa293150de7ff"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/upgrade-contract.json",
+      "sha256": "6ae81ccd8a221cdd703623a5bb19a8a5ee248cbdb04759008de08aa513c66548"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/upgrade-created.json",
+      "sha256": "d35fbc514b61d525d087070fab1c486abc7634b5822bd44e9fcc9382e0432267"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/rebuild-before.json",
+      "sha256": "32e6b178b9f70ce29330f395d0a89058aa2ad45ce7a7bed09bd3a93f9d4eca1b"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/rebuild-after.json",
+      "sha256": "2de93ec74e4e2322c7f943741126119baea24a1b638492b33a70efea95903d51"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/rebuild-contract.json",
+      "sha256": "6ae81ccd8a221cdd703623a5bb19a8a5ee248cbdb04759008de08aa513c66548"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/rebuild-created.json",
+      "sha256": "d35fbc514b61d525d087070fab1c486abc7634b5822bd44e9fcc9382e0432267"
+    }
+  }
+}

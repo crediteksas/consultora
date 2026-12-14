@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const scope={window:{},document:{dispatchEvent(){}},CustomEvent:class{}};
+const src=readFileSync('creditek/erp/kora-notifications.js','utf8');
+vm.runInNewContext(src,scope);
+const {pendingCount,pendingSources}=scope.window.KoraNotifications;
+test('Solo Gestión recibe la cola de comercios y abre la novedad más antigua',async()=>{
+ const source=(rol,id)=>pendingSources({rol,id}).find(s=>s.key==='krediya-commerce');
+ const mayte=src.match(/const MAYTE = '([^']+)'/)[1];
+ assert.equal(source('gerencia','test'),undefined);
+ assert.equal(source('auditoria','test'),undefined);
+ const spec=source('auditoria',mayte);assert.equal(spec.owner,'gestion');
+ let reply={count:3,data:[{liquidation_id:'lote-prueba',liquidation_operations:{establishment_name:'Local de prueba'}}]};
+ const query={select(){return this},eq(){return this},in(){return this},order(){return this},limit(){return reply}};
+ const sb={from(name){assert.equal(name,'liquidation_incidents');return query}};
+ const first=await pendingCount(sb,spec);
+ assert.equal(first.count,3);assert.match(first.hint,/Local de prueba/);assert.match(first.path,/lote=lote-prueba&tab=incidents$/);
+ reply={count:0,data:[]};assert.equal((await pendingCount(sb,spec)).count,0);
+ reply={error:true};await assert.rejects(pendingCount(sb,spec));
+});

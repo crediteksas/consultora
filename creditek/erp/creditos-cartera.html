@@ -29,7 +29,15 @@
 #detalleTarea::backdrop{background:#0b1e3d88}#detalleTarea label{display:block;margin:12px 0}#detalleTarea .control{display:block;width:100%;margin-top:6px}#detalleTarea textarea.control{height:auto}
 #historialTarea p{white-space:pre-wrap}#errorTarea{color:#962820}
 @media(max-width:720px){.tarea-fila{grid-template-columns:1fr 1fr}.tarea-fila>div:first-child{grid-column:1/-1}.tarea-fila button{grid-column:1/-1}}
-</style>
+#liqTab[hidden],#liquidadas [hidden]{display:none!important}
+ #liqFicha{width:min(94vw,550px);max-height:90vh;overflow:auto;border:none;border-radius:16px;padding:22px;overflow-wrap:anywhere}
+ #liqFicha::backdrop{background:#0b1d3980}
+ #liqEdicion{border:0;padding:0;min-width:0}
+ #liqEdicion .control{display:block;width:100%;margin:6px 0 14px}
+ #liqNota{min-height:84px}
+ #liquidadas .tarea-cabecera{display:flex;gap:10px;flex-wrap:wrap}
+ #liquidadas .control{max-width:100%}
+ </style>
 <link rel="stylesheet" href="/design-system/components/creditek-liquid.css?v=1.0.0" media="screen">
 <link rel="stylesheet" href="kora-finish.css?v=1.0.0" media="screen">
 <link rel="stylesheet" href="/creditek/erp/cobra-krediya-panel.css?v=1.0.0">
@@ -47,6 +55,7 @@
     <div id="notice" class="notice card" hidden role="status"></div>
     <nav class="tabs card" aria-label="Secciones de créditos y cartera">
       <button type="button" data-tab="portfolio" aria-selected="true">Cartera</button>
+      <button type="button" hidden id="liqTab" data-tab="liquidadas">Ventas liquidadas</button>
       <button type="button" data-tab="nova">Autorizaciones Nova</button>
       <button type="button" data-tab="cobra">Gestión Cobra · gestionar hoy</button>
       <button type="button" data-tab="promises">Compromisos</button>
@@ -76,6 +85,35 @@
     </section>
     <section id="portfolio" class="panel active card"><p id="classicScope" class="notice">Esta cartera muestra los créditos de las tiendas que tienes asignadas.</p><div id="portfolioContent"></div></section>
     <section id="nova" class="panel"><div class="explainer"><article class="card"><b>Nova decide</b><p>Autoriza o niega antes de que se otorgue el crédito. Cada decisión conserva versión, monto y vigencia.</p></article><article class="card"><b>KORA controla</b><p>Al activarse oficialmente, no permitirá pagar créditos nuevos sin una autorización válida de Nova.</p></article><article class="card"><b>Histórico protegido</b><p>Los créditos anteriores quedan marcados como pre‑Nova y no serán bloqueados retroactivamente.</p></article></div><div class="card"><div id="novaContent"></div></div></section>
+        <section class="panel card" id="liquidadas">
+      <h2>Ventas de liquidaciones</h2>
+      <p>El valor financiado es el original. Verifica el saldo en la financiera y el permiso en NOVA antes de contactar.</p>
+      <div class="tarea-cabecera">
+        <input class="control" type="search" id="liqBusca" aria-label="Buscar cliente, contrato o tienda" placeholder="Cliente, contrato o tienda">
+        <select class="control" id="liqEntidad" aria-label="Financiera"></select>
+        <select class="control" id="liqVista" aria-label="Seguimiento">
+          <option value="activas">Para gestión</option><option value="hoy">Hoy y vencidas</option>
+          <option value="futuro">Programadas</option><option value="revision">Por verificar</option>
+          <option value="cerradas">Sin gestión activa</option></select>
+        <button type="button" class="btn" id="liqActualizar">Actualizar ventas</button>
+      </div>
+      <p role="status" id="liqResumen"></p>
+      <div class="table-wrap"><table><thead><tr><th>Seguimiento</th><th>Financiera y contrato</th><th>Cliente</th><th>Tienda</th><th>Financiado</th><th>Liquidación</th></tr></thead><tbody id="liqFilas"></tbody></table></div>
+      <dialog id="liqFicha" aria-labelledby="liqTitulo">
+        <form id="liqForm">
+          <h3 id="liqTitulo"></h3><p id="liqCliente"></p><p id="liqPermiso" class="notice" role="status"></p>
+          <fieldset id="liqEdicion">
+            <label>Nota interna<textarea class="control" id="liqNota" required maxlength="600"></textarea></label>
+            <label>Próxima revisión<input class="control" type="date" id="liqDia"></label>
+            <p>Deja la fecha vacía para quitar la próxima revisión. Esto no registra pagos ni envía mensajes.</p>
+            <button class="btn" type="submit">Guardar seguimiento</button>
+          </fieldset>
+          <p role="status" id="liqAviso"></p>
+          <button type="button" class="btn" id="liqCerrar">Cerrar</button>
+          <h4>Seguimientos de liquidación</h4><ol id="liqHistorial"></ol>
+        </form>
+      </dialog>
+    </section>
     <section class="panel" id="misTareas">
       <div class="card">
         <div class="tarea-cabecera"><h2>Pendientes de hoy</h2>
@@ -126,7 +164,7 @@
 <script src="/creditek/erp/cobra-krediya-domain.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-persistence.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-connection.js?v=1.5.0"></script>
-<script src="creditos-cartera-app.js?v=1.4.2"></script>
+<script src="creditos-cartera-app.js?v=1.5.0"></script>
 <script src="/creditek/erp/krediya-independent-review.js?v=1.0.0"></script>
 <script src="/creditek/erp/krediya-xlsx-bound.js?v=1.1.0"></script>
 <script src="/creditek/erp/krediya-independent-file.js?v=1.0.0"></script>

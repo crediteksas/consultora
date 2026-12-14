@@ -140,6 +140,87 @@
     tab.addEventListener('click',()=>{filtro.value='hoy';consultar();});
     consultar();
   }
+  function iniciarLiquidadas() {
+    const tab=$('liqTab'),dlg=$('liqFicha'),form=$('liqForm'),vista=$('liqVista'),entidad=$('liqEntidad');
+    let ventas=[], hoy='', actual, turno=0, guardando=false, intento=null;
+    const hora=valor=>new Date(valor).toLocaleString('es-CO',{timeZone:'America/Bogota'});
+    const etiqueta=r=>r.financiera+' · '+(r.contrato||'Sin contrato');
+    const grupo=r=>['Anulado','Sin gestión activa'].includes(r.revision)?'cerradas':r.revision?'revision':'activas';
+    function dibujarVentas(){
+      const busca=$('liqBusca').value.trim().toLowerCase();
+      const visibles=ventas.filter(r=>{
+        if(entidad.value && r.financiera!==entidad.value)return false;
+        if(![r.contrato,r.cliente,r.vendedor,r.origen,r.tienda].some(v=>String(v||'').toLowerCase().includes(busca)))return false;
+        if(['hoy','futuro'].includes(vista.value))return grupo(r)==='activas' && r.proxima && (r.proxima<=hoy)===(vista.value==='hoy');
+        return grupo(r)===vista.value;
+      });
+      $('liqResumen').textContent=visibles.length+' visibles · '+ventas.filter(r=>grupo(r)==='revision').length+' por verificar en total · '+ventas.filter(r=>!r.revision&&r.proxima&&r.proxima<=hoy).length+' para hoy o vencidas';
+      $('liqFilas').replaceChildren(...visibles.map(r=>{
+        const tr=document.createElement('tr');
+        const btn=document.createElement('button');btn.className='btn';btn.type='button';
+        btn.textContent=r.revision||r.proxima||'Gestionar';btn.onclick=()=>abrirVenta(r);
+        tr.insertCell().append(btn);
+        for(const texto of [etiqueta(r),r.cliente||'Nombre pendiente',r.tienda||r.origen||'Por identificar',r.monto==null?'—':D.money(r.monto),r.lote])tr.insertCell().textContent=texto;
+        return tr;
+      }));
+    }
+    async function consulta(args){
+      const {data,error}=await sb.rpc('cartera_ventas_liquidadas',args);
+      if(error||!Array.isArray(data?.ventas)||!data.hoy)throw Error();
+      return data;
+    }
+    async function actualizarVentas(){
+      if($('liqActualizar').disabled)return;
+      $('liqActualizar').disabled=true;ventas=[];$('liqFilas').replaceChildren();$('liqResumen').textContent='Consultando liquidaciones…';
+      try{
+        const datos=await consulta({});ventas=datos.ventas;hoy=datos.hoy;
+        const anterior=entidad.value;
+        entidad.replaceChildren(new Option('Todas las financieras',''),...[...new Set(ventas.map(r=>r.financiera).filter(Boolean))].sort().map(v=>new Option(v,v)));
+        entidad.value=anterior;if(entidad.selectedIndex<0)entidad.selectedIndex=0;
+        dibujarVentas();
+      }catch{$('liqResumen').textContent='No se pudo consultar la cartera. Pulsa Actualizar ventas.';}
+      finally{$('liqActualizar').disabled=false;}
+    }
+    function historial(r){
+      $('liqHistorial').replaceChildren(...r.historial.map(n=>{
+        const li=document.createElement('li');li.textContent=hora(n.creada)+' · '+n.nota+(n.proxima?' · Próxima revisión '+n.proxima:'');return li;
+      }));
+    }
+    async function abrirVenta(r){
+      const id=++turno;actual=null;intento=null;form.reset();
+      $('liqTitulo').textContent=etiqueta(r);$('liqCliente').textContent=[r.cliente,r.tienda,r.tipo,r.vendedor && "Vendedor · "+r.vendedor].filter(Boolean).join(' · ');
+      $('liqEdicion').hidden=true;$('liqHistorial').replaceChildren();$('liqAviso').textContent='';
+      $('liqPermiso').textContent='Verificando…';dlg.showModal();
+      try{
+        const datos=await consulta({p_id:r.id});if(id!==turno)return;
+        const fila=datos.ventas[0];if(datos.ventas.length!==1||fila.id!==r.id||fila.contrato!==r.contrato||fila.financiera!==r.financiera)throw Error();
+        historial(fila);
+        if(fila.revision){$('liqPermiso').textContent=fila.revision+' · No contactar.';return;}
+        actual=fila;$('liqDia').min=datos.hoy;$('liqDia').value=fila.proxima>=datos.hoy?fila.proxima:'';
+        $('liqEdicion').hidden=false;
+        const permiso=await permisoCredito(fila.financiera,fila.contrato);
+        if(id===turno)$('liqPermiso').textContent=permiso;
+      }catch{$('liqPermiso').textContent='Por verificar. Cierra y actualiza las ventas.';}
+    }
+    form.onsubmit=async e=>{
+      e.preventDefault();if(!actual||guardando)return;
+      const nota=$('liqNota').value.trim(),dia=$('liqDia').value||null;
+      if(!nota){$('liqAviso').textContent='Escribe una nota.';return;}
+      if(!intento||intento.p_nota!==nota||intento.p_proxima!==dia)intento={
+        p_id:actual.id,p_solicitud:crypto.randomUUID(),p_financiera:actual.financiera,p_contrato:actual.contrato,p_nota:nota,p_proxima:dia};
+      guardando=$('liqEdicion').disabled=$('liqCerrar').disabled=true;
+      try{
+        const datos=await consulta(intento),fila=datos.ventas[0];
+        if(fila?.id!==actual.id||!fila.historial.some(h=>h.solicitud===intento.p_solicitud))throw Error();
+        historial(fila);intento=null;$('liqNota').value='';$('liqAviso').textContent='Seguimiento guardado.';
+        await actualizarVentas();
+      }catch{$('liqAviso').textContent='Sin confirmación. Reintenta con la misma nota y fecha.';}
+      finally{guardando=$('liqEdicion').disabled=$('liqCerrar').disabled=false;}
+    };
+    dlg.oncancel=e=>{if(guardando)e.preventDefault();};dlg.onclose=()=>{turno++;actual=null;};
+    $('liqCerrar').onclick=()=>dlg.close();$('liqBusca').oninput=entidad.onchange=vista.onchange=dibujarVentas;
+    $('liqActualizar').onclick=actualizarVentas;tab.onclick=actualizarVentas;tab.hidden=false;
+  }
   function hasFilters() { return ['query','platform','status','origin'].some(id => String($(id)?.value || '').trim()); }
   function empty(title, text) { return `<div class="empty"><strong>${esc(title)}</strong>${esc(text)}</div>`; }
   function actionButtons(row) {
@@ -203,7 +284,7 @@
   }
 
   function render() {
-    const quality = activeTab === 'quality' || activeTab === 'misTareas';
+    const quality = activeTab === 'quality' || activeTab === 'misTareas' || activeTab === 'liquidadas';
     for (const id of ['metrics','portfolioFilters','collectionCoverage']) $(id).hidden = quality;
     if (quality) return;
     const filtered=selectedRows(); renderMetrics(filtered);
@@ -292,5 +373,5 @@
   $('agendaScope').addEventListener('change',render);
   $('exportCollections').addEventListener('click',exportCollections);
   $('refresh').addEventListener('click',load); $('modalCancel').addEventListener('click',closeModal); $('actionForm').addEventListener('submit',submitAction);
-  waitForShell().then(context=>{sb=context.sb;profile=context.perfil;sb.rpc('cobra_quality_operator').then(({data,error})=>{$('canalesCredito').hidden=Boolean(error)||data!==true;if(data===true && !error) { window.consultarPermisoCredito = permisoCredito; render(); iniciarTareas(); }},()=>{});if(profile.rol==='operador_cartera')$('classicScope').textContent=profile.tienda_codigo?'Cartera clásica del origen '+profile.tienda_codigo+'. El seguimiento general de KrediYA se consulta en Calidad KrediYA.':'Cartera clásica pendiente de asignar un origen. La lista vacía no significa que no existan créditos. El seguimiento general de KrediYA está en su pestaña.';$('app').hidden=false;load();});
+  waitForShell().then(context=>{sb=context.sb;profile=context.perfil;sb.rpc('cobra_quality_operator').then(({data,error})=>{$('canalesCredito').hidden=Boolean(error)||data!==true;if(data===true && !error) { window.consultarPermisoCredito = permisoCredito; render(); iniciarTareas(); iniciarLiquidadas(); }},()=>{});if(profile.rol==='operador_cartera')$('classicScope').textContent=profile.tienda_codigo?'Cartera clásica del origen '+profile.tienda_codigo+'. El seguimiento general de KrediYA se consulta en Calidad KrediYA.':'Cartera clásica pendiente de asignar un origen. La lista vacía no significa que no existan créditos. El seguimiento general de KrediYA está en su pestaña.';$('app').hidden=false;load();});
 })();

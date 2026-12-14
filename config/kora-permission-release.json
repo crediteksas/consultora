@@ -108,8 +108,8 @@
       "sha256": "e01291172b92895e82fc6ee00582d6ed05cc836831df6e2ef4f791c35150057d"
     },
     {
-      "path": "tests/fixtures/supabase-compat/cartera-tareas/release.json",
-      "sha256": "91ac7324d2f238ed89dc71b057fc1c0f6e852356e881827facbb5f6a788de034"
+      "path": "tests/fixtures/supabase-compat/cartera-liquidaciones/release.json",
+      "sha256": "d120c63354ee2814060c516cd0a590a6dc48b2991ca524d86886e32e928f644a"
     },
     {
       "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",

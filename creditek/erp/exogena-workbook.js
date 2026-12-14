@@ -198,6 +198,15 @@ function executiveWorkbook(ExcelJS,portfolio,logo){
    }
    if(last>10)ws.autoFilter={from:{row:10,column:1},to:{row:last,column:end}};
    else banner(11,'Sin registros en el período seleccionado.',11,navy,28);
+   if(index===3 && portfolio.pendientes?.length){
+     banner(Math.max(last,11)+2,'Históricos por revisar · excluidos del total',12,navy,30);
+     for(const p of portfolio.pendientes){
+       const r=ws.addRow([p.Referencia,p.Tienda,p.Plataforma,1,p.Motivo,p.Valor??'Sin dato']);
+       r.height=48;
+       r.alignment={vertical:'middle',wrapText:true};
+       r.getCell(end).numFmt=currency;
+     }
+   }
  }
  return wb;
 }

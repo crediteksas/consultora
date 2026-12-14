@@ -38,6 +38,10 @@ test('Se usa el ejecutivo actual y la fecha bancaria o la del calendario, inclus
   assert.deepEqual(result.historicos.map(h=>h.fecha),['2026-01-01','2026-01-01','2026-01-04']);
   assert.deepEqual(result.tiendas.map(t=>[t.tienda,t.total]),[['Sede principal',30.75],['Sin giros',0]]);
   assert.equal(build(data,period,{id:'two',nombre:'Otro'}).total,0);
+  const audit=build(data,{...period,from:'2025-12-28'},executive);
+  assert.deepEqual(audit.pendientes.map(r=>r.Motivo),['Fecha bancaria informada ilegible','Fechas bancarias contradictorias']);
+  assert.equal(audit.pendientes[0].Valor,10.25);
+  assert.equal(build(data,{...period,from:'2025-12-28'},{id:'two',nombre:'Otro'}).pendientes.length,0);
 });
 
 test('Una orden pagada fuera del período cubre el crédito solo en la misma plataforma',()=>{
@@ -67,4 +71,7 @@ test('Incluye clientes exclusivamente históricos y alias únicos por plataforma
   assert.equal(result.registros,2);
   assert.equal(result.total,20.50);
   assert.equal(result.tiendas.find(t=>t.historica).tienda,'Independiente');
+  assert.equal(result.pendientes.length,3);
+  assert.match(result.pendientes[0].Motivo,/ambigua/);
+  assert.equal(result.pendientes[2].Valor,null);
 });

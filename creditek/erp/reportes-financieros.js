@@ -108,7 +108,8 @@ function showExecutive(p){
   return '<div class="cards"><article><small>Total acumulado · '+esc(p.nombre)+'</small><strong>'+
     esc(cop.format(p.total))+'</strong><small>'+p.ordenes+' órdenes y '+p.registros+
     ' créditos históricos declarados pagados sin orden. Excel conserva los centavos y señala las fechas estimadas.</small></article></div>'+
-    showTable('Acumulado por tienda',rows,true);
+    showTable('Acumulado por tienda',rows,true)+
+    (p.pendientes.length?showTable('Históricos por revisar · excluidos del total',p.pendientes):'');
 }
 async function load(event){
   event.preventDefault();

@@ -7,6 +7,7 @@ const {executiveSections, executiveWorkbook} = require('../../creditek/erp/exoge
 const excel = process.env.KORA_EXCELJS_TEST;
 const sample = {
   nombre: 'Ejecutiva de prueba', desde: '2026-03-01', hasta: '2026-03-31',
+  pendientes:[{Referencia:'Sin fecha',Tienda:'Sede sur',Plataforma:'Aló Credit',Motivo:'Fecha ilegible',Valor:16}],
   total: 210.75, totalOrdenes: 200.25, totalHistorico: 10.5, ordenes: 1, registros: 2,
   tiendas: [
     {cliente:'Comercio ficticio', tienda:'Sede norte', total:100.25},
@@ -50,6 +51,10 @@ test('El libro conserva el logo, el total superior en COP, los nombres como text
       assert.match(sheet.getCell('A3').value,/Ejecutiva de prueba/);
     }
     if(portfolio===sample){
+      const history=saved.getWorksheet('Histórico declarado');
+      assert.match(history.getCell('A13').value,/excluidos/);
+      assert.equal(history.getCell('F14').value,16);
+      assert.equal(history.getCell('A7').formula,'ROUND(SUM(F11:F11),2)');
       assert.equal(saved.getWorksheet('Por cliente').getCell('A12').value,'=1+1');
       assert.equal(saved.getWorksheet('Por tienda').getCell('C13').value,0);
     }

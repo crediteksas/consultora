@@ -38,11 +38,13 @@
     const orders = new Set();
     const detalle = [];
     const historicos = [];
+    const pendientes = [];
     let orderCents = 0, historyCents = 0;
     for (const row of transfers.detail) {
       const site = stores.get(row.Código);
       if (!site) continue;
       const cents = reports.cents(row.Valor);
+      if (cents === null) throw Error('Revisa el valor de un giro antes de exportar.');
       orderCents += cents;
       site.girado += cents;
       site.giros++;
@@ -69,13 +71,25 @@
       let site = stores.get(origin?.codigo);
       const name = clean(h.establecimiento);
       // Solo se usa el ejecutivo histórico si no hay vínculo ni coincidencia ambigua.
-      if (!site && (linked || !name || h.tipo_establecimiento !== 'aliado' ||
-                    h.ejecutivo_historico_id !== executive.id)) continue;
+      if (!site && (origin || h.ejecutivo_historico_id !== executive.id)) continue;
       const cents = reports.cents(h.pago_neto_historico);
-      if (cents === null || cents <= 0) continue;
       const {fields, problem} = reports.historicalPaymentDates(h, true);
       const fecha = fields['Fecha para el informe'];
-      if (problem || !fecha || fecha < from || fecha > to) continue;
+      // La fecha del crédito solo ubica una alerta. Nunca sustituye la de pago en los totales.
+      const referencia = fecha || fields['Fecha del crédito'];
+      if (referencia && (referencia < from || referencia > to)) continue;
+      const motivos = [];
+      if (!site && (linked || !name || h.tipo_establecimiento !== 'aliado')) motivos.push('Tienda sin identificar o ambigua');
+      if (cents === null || cents <= 0) motivos.push('Valor ausente o no positivo');
+      if (problem || !fecha) motivos.push(problem || fields['Criterio fecha']);
+      if (motivos.length) {
+        pendientes.push({
+          Tienda: site?.tienda || name || 'Sin identificar', Plataforma: platformName(h.plataforma),
+          Referencia: fecha || (referencia ? 'Crédito del ' + referencia : 'Sin fecha'),
+          Motivo: motivos.join(' · '), Valor: cents === null ? null : cents / 100
+        });
+        continue;
+      }
       if (!site) {
         const code = 'historico:' + name.toLocaleLowerCase('es-CO');
         if (!stores.has(code)) stores.set(code, store(code, name, name, null, true));
@@ -99,7 +113,7 @@
     })).sort((a,b) => b.total - a.total || a.tienda.localeCompare(b.tienda,'es'));
     const chronological = (a,b) => a.fecha.localeCompare(b.fecha) || a.tienda.localeCompare(b.tienda,'es');
     return {
-      nombre: executive.nombre, desde: from, hasta: to, tiendas,
+      nombre: executive.nombre, desde: from, hasta: to, tiendas, pendientes,
       detalle: detalle.sort(chronological), historicos: historicos.sort(chronological),
       ordenes: orders.size, registros: historicos.length, totalOrdenes: orderCents / 100,
       totalHistorico: historyCents / 100, total: (orderCents + historyCents) / 100

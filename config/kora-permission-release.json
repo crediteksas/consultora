@@ -108,8 +108,8 @@
       "sha256": "e01291172b92895e82fc6ee00582d6ed05cc836831df6e2ef4f791c35150057d"
     },
     {
-      "path": "tests/fixtures/supabase-compat/cartera-payjoy-dispositivo/release.json",
-      "sha256": "0e33b667f5e5964b5b9c27a4176c6a779c2d505d835b9efa9ff708af8d9aad48"
+      "path": "tests/fixtures/supabase-compat/cartera-excepciones/release.json",
+      "sha256": "8d8d3a1236a158d5154579844b2fd3c93390b80e4489bbf0f83da3ffd0a461fb"
     },
     {
       "path": "tests/fixtures/supabase-compat/presupuesto-b2b-categorias/release.json",

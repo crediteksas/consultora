@@ -151,15 +151,22 @@
       const visibles=ventas.filter(r=>{
         if(entidad.value && r.financiera!==entidad.value)return false;
         if(![r.contrato,r.cliente,r.vendedor,r.origen,r.tienda].some(v=>String(v||'').toLowerCase().includes(busca)))return false;
+        if(vista.value==='excepcion')return r.excepcion==='revision';
+        if(vista.value==='incierta')return r.excepcion==='verificar';
         if(['hoy','futuro'].includes(vista.value))return grupo(r)==='activas' && r.proxima && (r.proxima<=hoy)===(vista.value==='hoy');
         return grupo(r)===vista.value;
       });
-      $('liqResumen').textContent=visibles.length+' visibles · '+ventas.filter(r=>grupo(r)==='revision').length+' por verificar en total · '+ventas.filter(r=>!r.revision&&r.proxima&&r.proxima<=hoy).length+' para hoy o vencidas';
+      $('liqResumen').textContent=visibles.length+' visibles · '+ventas.filter(r=>r.excepcion==='revision').length+' con NOVA en revisión al vender (total) · '+ventas.filter(r=>grupo(r)==='revision').length+' por verificar en total · '+ventas.filter(r=>!r.revision&&r.proxima&&r.proxima<=hoy).length+' para hoy o vencidas';
       $('liqFilas').replaceChildren(...visibles.map(r=>{
         const tr=document.createElement('tr');
         const btn=document.createElement('button');btn.className='btn';btn.type='button';
         btn.textContent=r.revision||r.proxima||'Gestionar';btn.onclick=()=>abrirVenta(r);
-        tr.insertCell().append(btn);
+        const celda=tr.insertCell();celda.append(btn);
+        if(r.excepcion){
+          const aviso=document.createElement('div');
+          aviso.textContent=r.excepcion==='revision'?'NOVA en revisión al vender':'Validación por comprobar';
+          celda.append(aviso);
+        }
         for(const texto of [etiqueta(r),r.cliente||'Nombre pendiente',r.tienda||r.origen||'Por identificar',r.monto==null?'—':D.money(r.monto),r.lote])tr.insertCell().textContent=texto;
         return tr;
       }));
@@ -190,7 +197,7 @@
       const id=++turno;actual=null;intento=null;form.reset();
       $('liqTitulo').textContent=etiqueta(r);$('liqCliente').textContent=[r.cliente,r.tienda,r.tipo,r.vendedor && "Vendedor · "+r.vendedor].filter(Boolean).join(' · ');
       $('liqEdicion').hidden=true;$('liqHistorial').replaceChildren();$('liqAviso').textContent='';
-      $('liqCorte').textContent='';$('liqPermiso').textContent='Verificando…';dlg.showModal();
+      $('liqExcepcion').hidden=true;$('liqCorte').textContent='';$('liqPermiso').textContent='Verificando…';dlg.showModal();
       try{
         const datos=await consulta({p_id:r.id});if(id!==turno)return;
         const fila=datos.ventas[0];if(datos.ventas.length!==1||fila.id!==r.id||fila.contrato!==r.contrato||fila.financiera!==r.financiera)throw Error();
@@ -198,6 +205,13 @@
         if(fila.revision){$('liqPermiso').textContent=fila.revision+' · No contactar.';return;}
         actual=fila;$('liqDia').min=datos.hoy;$('liqDia').value=fila.proxima>=datos.hoy?fila.proxima:'';
         $('liqEdicion').hidden=false;
+        if(fila.excepcion){
+          $('liqExcepcion').textContent=(fila.excepcion==='revision'
+            ? 'Excepción de venta. NOVA seguía en revisión al registrar la venta.'
+            : 'Ventas registró una excepción de validación. Falta comprobar el estado de NOVA al vender.')
+            +' Verifica el soporte de entrega y registra una nota y la próxima revisión. Esta marca es histórica.';
+          $('liqExcepcion').hidden=false;
+        }
         const cruce=fila.cruce, corte=cruce?.corte;
         let resumen='Sin corte vinculado. Confirma el saldo antes de gestionar.';
         if(corte?.conflicto) resumen='Corte por verificar. Los datos del archivo y la venta no coinciden.';

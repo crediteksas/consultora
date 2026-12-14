@@ -92,7 +92,7 @@
         <input class="control" type="search" id="liqBusca" aria-label="Buscar cliente, contrato o tienda" placeholder="Cliente, contrato o tienda">
         <select class="control" id="liqEntidad" aria-label="Financiera"></select>
         <select class="control" id="liqVista" aria-label="Seguimiento">
-          <option value="activas">Para gestión</option><option value="hoy">Hoy y vencidas</option>
+          <option value="activas">Para gestión</option><option value="excepcion">Excepciones · NOVA en revisión al vender</option><option value="incierta">Validación previa por comprobar</option><option value="hoy">Hoy y vencidas</option>
           <option value="futuro">Programadas</option><option value="revision">Por verificar</option>
           <option value="cerradas">Sin gestión activa</option></select>
         <button type="button" class="btn" id="liqActualizar">Actualizar ventas</button>
@@ -101,7 +101,7 @@
       <div class="table-wrap"><table><thead><tr><th>Seguimiento</th><th>Financiera y contrato</th><th>Cliente</th><th>Tienda</th><th>Financiado</th><th>Liquidación</th></tr></thead><tbody id="liqFilas"></tbody></table></div>
       <dialog id="liqFicha" aria-labelledby="liqTitulo">
         <form id="liqForm">
-          <h3 id="liqTitulo"></h3><p id="liqCliente"></p><p id="liqCorte"></p><p id="liqPermiso" class="notice" role="status"></p>
+          <h3 id="liqTitulo"></h3><p id="liqCliente"></p><p id="liqExcepcion" class="notice" hidden></p><p id="liqCorte"></p><p id="liqPermiso" class="notice" role="status"></p>
           <fieldset id="liqEdicion">
             <label>Nota interna<textarea class="control" id="liqNota" required maxlength="600"></textarea></label>
             <label>Próxima revisión<input class="control" type="date" id="liqDia"></label>
@@ -164,7 +164,7 @@
 <script src="/creditek/erp/cobra-krediya-domain.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-persistence.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-connection.js?v=1.5.0"></script>
-<script src="creditos-cartera-app.js?v=1.5.1"></script>
+<script src="creditos-cartera-app.js?v=1.5.2"></script>
 <script src="/creditek/erp/krediya-independent-review.js?v=1.0.0"></script>
 <script src="/creditek/erp/krediya-xlsx-bound.js?v=1.1.0"></script>
 <script src="/creditek/erp/krediya-independent-file.js?v=1.0.0"></script>

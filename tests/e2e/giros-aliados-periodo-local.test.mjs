@@ -20,6 +20,46 @@ test('histórico y dos ajustes Aló aparecen en Excel; siete programados separad
  }finally{await browser.close()}
 });
 
+test('Exógena consulta los datos del comercio bajo demanda y los separa de la cuenta de pago',{skip:!excel},async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{
+  const data=executiveSample();
+  Object.assign(data.aliados[0],{identificacion:'00012345-6',email:'comercio@example.invalid',telefono:'3100000012'});
+  data.aliados_sedes[0].direccion='Local ficticio';
+  data.aliados_sedes.push(...['b1','b2'].map(id=>({id,origen_codigo:'B',aliado_id:'client-a',direccion:'Conflicto'})));
+  const p=await browser.newPage({acceptDownloads:true});
+  await setup(p,true,data);
+  await p.waitForSelector('#app.show');
+  await p.selectOption('#kind','annual');
+  await p.fill('#from','2026-12-01');
+  await p.fill('#to','2026-12-10');
+  assert.deepEqual(await p.evaluate(()=>window.__reads),['perfiles']);
+  await p.click('#load');
+  await p.locator('#results').waitFor();
+  assert.match(await p.locator('#preview').textContent(),/Datos de aliados/);
+  const expected=['perfiles','banco_creditek_movimientos','banco_creditek_cuentas','banco_creditek_pagos_proveedor',
+    'banco_creditek_aplicaciones_proveedor','proveedores','facturas_proveedor','payment_orders','payment_items',
+    'liquidation_beneficiaries','payment_dispatch_items','payment_dispatches','liquidation_operations','liquidations',
+    'aliados_reversiones','financial_entries','treasury_movements','abonos_clientes_b2b_destino','cobros_expected',
+    'cobros_deposits','cobros_allocations','origenes','creditos_historicos_plataforma','aliados','aliados_sedes'];
+  assert.deepEqual((await p.evaluate(()=>window.__reads)).sort(),expected.sort());
+  const [file]=await Promise.all([p.waitForEvent('download'),p.click('[data-export="annual"]')]);
+  const ExcelJS=require(excel),wb=new ExcelJS.Workbook();
+  await wb.xlsx.load(await readFile(await file.path()));
+  const ws=wb.getWorksheet('Datos de aliados');
+  assert.equal(ws.rowCount,8);
+  assert.equal(ws.getCell('D7').value,'00012345-6');
+  assert.equal(ws.getCell('E7').value,'Local ficticio');
+  assert.equal(ws.getCell('G7').value,'comercio@example.invalid');
+  assert.equal(ws.getCell('H7').value,'3100000012');
+  assert.equal(ws.getCell('G8').value??'','');
+  assert.equal(ws.getCell('K8').value,'Sede duplicada · verificar');
+  assert.equal(ws.getCell('E8').value??'','');
+  assert.equal(wb.getWorksheet('Giros por tienda').rowCount,9);
+  assert.deepEqual(await p.evaluate(()=>window.__writes),[]);
+ }finally{await browser.close()}
+});
+
 function executiveSample(){
   const data=structuredClone(sample);
   data.ejecutivos=[

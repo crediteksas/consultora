@@ -123,7 +123,13 @@ async function load(event){
   $('status').className='';
   try{
     KoraFinancialReports.build({},f,t);
-    const data={}, names=fuentes[kind], columns=kind==='executive'?executiveColumns:tables;
+    const data={};
+    const columns=kind==='annual'?{
+      ...tables,
+      aliados:'id,nombre_comercial,razon_social,identificacion,email,telefono',
+      aliados_sedes:'id,aliado_id,origen_codigo,nombre,direccion,ciudad'
+    }:kind==='executive'?executiveColumns:tables;
+    const names=kind==='annual'?[...fuentes.annual,'aliados','aliados_sedes']:fuentes[kind];
     for(let i=0;i<names.length;i+=3){
       $('status').textContent='Consultando el informe…';
       await Promise.all(names.slice(i,i+3).map(async name=>{data[name]=await all(name,columns[name]);}));
@@ -134,13 +140,14 @@ async function load(event){
     stamp=new Date().toISOString();
     report.period={from:f,to:t}; report.consultedAt=stamp;
     if(['annual','commission','giros'].includes(kind))report.allyTransfers=KoraGirosAliados.build(data,f,t);
+    if(kind==='annual')report.allyDirectory=KoraExogenaWorkbook.allyDirectory(report,raw);
     const title=$('kind').selectedOptions[0].textContent;
     const previews = {
       executive:()=>showExecutive(report.portfolio),
       bank:()=>showTable('Libro de Banco',report.ledger),
       reconciliation:()=>showTable('Esperado frente a confirmado',report.reconc)+showTable('Abonos',report.deposits),
       giros:()=>showGiros(report.allyTransfers),
-      annual:()=>showGiros(report.allyTransfers)+showTable('Pagos registrados por tercero',report.summary)+showTable('Históricos reconstruidos por tercero',report.historical)+showTable('Pendientes de validación',report.pending),
+      annual:()=>showGiros(report.allyTransfers)+showTable('Datos de aliados',report.allyDirectory)+showTable('Pagos registrados por tercero',report.summary)+showTable('Históricos reconstruidos por tercero',report.historical)+showTable('Pendientes de validación',report.pending),
       commission:()=>showGiros(report.allyTransfers)+showTable('Comisión por liquidación',KoraComisionAliados.build(raw,f,t).results),
       review:()=>'',
     };

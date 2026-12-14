@@ -16,6 +16,58 @@ function historicalMonthly(records){
  }
  return [...groups].flatMap(([basis,rs])=>monthly(rs).map(({Mes,...r})=>({...r,'Mes para el informe':Mes,'Criterio fecha':basis})));
 }
+// La ficha pertenece al establecimiento. Nunca completar la identidad del titular con ella.
+function allyDirectory(report,raw){
+ const domain=typeof module==='object'?require('./reportes-financieros-domain.js'):root.KoraFinancialReports;
+ const text=value=>String(value??'').trim();
+ const partners=new Map((raw.aliados||[]).map(a=>[a.id,a]));
+ const sites=new Map();
+ for(const site of raw.aliados_sedes||[]){
+   if(!site.origen_codigo)continue;
+   // Un origen ambiguo no permite asignar ninguna de sus fichas.
+   sites.set(site.origen_codigo,sites.has(site.origen_codigo)?null:site);
+ }
+ const groups=new Map();
+ function add(code,name,document,source,unlinkedKey){
+   const key=code?'sede:'+code:'sin-ficha:'+unlinkedKey;
+   if(!groups.has(key))groups.set(key,{code,name,docs:new Set(),sources:new Set()});
+   const g=groups.get(key);
+   g.sources.add(source);
+   if(text(document))g.docs.add(text(document));
+ }
+ for(const r of report.allyTransfers?.detail||[]){
+   if(r.Código)add(r.Código,r.Tienda,r['Identificación original']||r.Identificación,'Giro');
+ }
+ const old=new Map((raw.creditos_historicos_plataforma||[]).map(h=>[h.id,h]));
+ for(const row of report.historicalDetails||[]){
+   const h=old.get(row.ID);
+   if(!h)continue;
+   const {origin}=domain.historicalOrigin(h,raw.origenes||[],raw.liquidation_operations||[]);
+   if(origin?origin.tipo!=='aliado':h.tipo_establecimiento!=='aliado')continue;
+   // Una ficha actual no demuestra quién recibió el pago en el pasado.
+   const doc=text(row['Fuente identidad']).startsWith('Hoja de giro histórica')?text(row.Identificación):'';
+   add(origin?.codigo,h.establecimiento,doc,'Histórico',
+     JSON.stringify([h.plataforma,h.establecimiento||h.id,doc]));
+ }
+ return [...groups.values()].map(g=>{
+   const site=sites.get(g.code),a=site?.aliado_id?partners.get(site.aliado_id):undefined;
+   const id=text(a?.identificacion),address=text(site?.direccion),mail=text(a?.email),phone=text(a?.telefono);
+   const mobile=/^(?:57)?3\d{9}$/.test(phone.replace(/[+\s()-]/g,''))?phone:'';
+   const missing=[!id&&'Identificación',!address&&'Dirección',!mail&&'Correo',!mobile&&'Celular'].filter(Boolean);
+   const docs=[...g.docs];
+   const base=n=>n.replace(/\.|\s/g,'').replace(/-\d$/,'');
+   const check=site===null?'Sede duplicada · verificar':!a?'Sin ficha vinculada':docs.length>1?'Varios documentos de pago':
+     !id||!docs.length?'Verificar identidad':id===docs[0]?'Mismo documento':
+     /^\d+$/.test(base(id))&&base(id)===base(docs[0])?'Misma base · verificar DV':
+     'Verificar documento y titular';
+   return {Tienda:text(site?.nombre)||text(g.name)||'Sin identificar',
+     'Aliado comercial':text(a?.nombre_comercial),'Razón social':text(a?.razon_social),
+     'NIT / documento del aliado':id,'Dirección de la sede':address,Municipio:text(site?.ciudad),
+     Correo:mail,Celular:mobile,'Faltantes de ficha':missing.join(', ')||'—',
+     'Documento en pagos o históricos':docs.join(' / '),Revisión:check,Origen:[...g.sources].join(' y '),
+     'Código de tienda':g.code||'','Ficha comercial':a?'Actual, a la fecha de consulta':'Sin asignar'};
+ }).sort((a,b)=>a.Tienda.localeCompare(b.Tienda,'es'));
+}
 function personTotals(details,historical){
  const groups=new Map();
  for(const [records,column] of [[details,'Pagos registrados'],[historical,'Históricos declarados conocidos']])for(const r of records){
@@ -42,6 +94,7 @@ const otherSummary=[...new Set(otherPayments.map(r=>r.Fuente))].map(source=>({Co
 const otherHistorical=historical.filter(r=>r.Plataforma==='Sin plataforma');
 return [
 ...allySections(report),
+...(report.allyDirectory?[['Datos de aliados',report.allyDirectory]]:[]),
 ['Totales por persona',personTotals(detail,historical)],['Totales sin identificar',clean([...detail.map(r=>({...r,Tipo:'Pago registrado'})),...historical.map(r=>({...r,Tipo:'Histórico declarado'}))].filter(r=>!String(r.Identificación||'').trim()),['Tipo',...paymentKeys,'Crédito','Evidencia'])],['Personas por mes',monthly(detail)],['Destinos por mes',monthly(detail,true)],['Pagos por persona',report.summary],
 ['Pagos por plataforma',byPlatform],['Otros pagos resumen',otherSummary],['Otros pagos detalle',clean(otherPayments,paymentKeys)],['Otros historicos por mes',historicalMonthly(otherHistorical)],['Detalle de pagos',clean(detail,paymentKeys)],
 ['Ingresos por plataforma',incomes],
@@ -217,5 +270,5 @@ async function downloadExecutive(portfolio){
  const name=portfolio.nombre.replace(/[^\p{L}\p{N}]+/gu,'-');
  await saveGiros(wb,`KORA-Giros-${name}-${portfolio.desde}-${portfolio.hasta}.xlsx`);
 }
-const api={platform,sections,monthly,personTotals,workbook,download,downloadCommission,downloadGiros,executiveSections,executiveWorkbook,downloadExecutive};if(typeof module!=='undefined')module.exports=api;else root.KoraExogenaWorkbook=api;
+const api={platform,sections,monthly,personTotals,allyDirectory,workbook,download,downloadCommission,downloadGiros,executiveSections,executiveWorkbook,downloadExecutive};if(typeof module!=='undefined')module.exports=api;else root.KoraExogenaWorkbook=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -93,7 +93,7 @@ test('Retail consulta solo el informe elegido y descarta filtros anteriores', {t
    await expect(consultar).toBeDisabled();
    assert.deepEqual(await lecturas(),[]);
    await expect(page.locator('[data-informe-retail]:visible')).toHaveCount(0);
-   if(['asesor','admin_tienda'].includes(rol))await expect(informe.locator('option[value="proveedores"]')).toHaveCount(0);
+   await expect(informe.locator('option[value="proveedores"]')).toHaveCount(0);
    await informe.selectOption('presupuesto');
    await page.locator('#mes-inicio-retail').fill('2026-10');
    assert.deepEqual(await lecturas(),[]);
@@ -122,7 +122,7 @@ test('Retail consulta solo el informe elegido y descarta filtros anteriores', {t
   const {page}=await pageFixture(browser,'gerencia','');
   const informe=page.locator('#informe-retail'), boton=page.locator('#consultar-informe-retail');
   const opciones = await informe.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean));
-  assert.equal(opciones.length,10);
+  assert.equal(opciones.length,9);
   for (const clave of opciones) {
    const previas=await page.evaluate(()=>fixtureCalls.length);
    await informe.selectOption(clave);
@@ -137,12 +137,15 @@ test('Retail consulta solo el informe elegido y descarta filtros anteriores', {t
    assert.deepEqual(await page.locator('[data-informe-retail]:visible').evaluateAll(nodes=>[...new Set(nodes.map(n=>n.dataset.informeRetail))]),[clave]);
    if (clave==='crecimiento') await expect(page.locator('#tbody-crecimiento tr')).toHaveCount(2);
   }
-  await informe.selectOption('proveedores');
+  await informe.selectOption('categorias');
   await page.locator('[data-periodo="personalizado"]').click();
   await page.locator('#fechaDesde').fill('2026-10-01');await page.locator('#fechaHasta').fill('2026-10-31');
   await page.evaluate(()=>{const original=sb.from.bind(sb);sb.from=table=>{
    const query=original(table);const range=query.range.bind(query);
-   if(table==='facturas_proveedor')query.range=async(...args)=>{await new Promise(ok=>window.completarLectura=ok);return range(...args);};
+   if(table==='venta_items_lectura')query.range=async(desde,hasta)=>{
+    if(desde===0)await new Promise(ok=>window.completarLectura=ok);
+    return range(desde,hasta);
+   };
    return query;
   };});
   await boton.click();
@@ -157,10 +160,11 @@ test('Retail consulta solo el informe elegido y descarta filtros anteriores', {t
    const {page}=await pageFixture(browser,rol,ruta);
    await expect(page.locator('#selector-informe-retail')).toBeHidden();
    await page.waitForFunction(()=>reportesListos);
+   assert.equal(await page.evaluate(()=>fixtureCalls.some(c=>c.table==='facturas_proveedor')),false);
    const lecturasCosto=await page.evaluate(()=>fixtureCalls.filter(c=>c.table==='venta_items_lectura'&&c.columns?.includes('id, venta_id, cantidad, costo_congelado')).map(c=>c.from));
    assert.deepEqual(lecturasCosto,rol==='gerencia'?[0,500,1000]:[],'P&L se recupera una vez por página solo en el tablero con acceso a utilidad');
    if (rol==='gerencia') {
-    await page.evaluate(`fixtureFailure.table='facturas_proveedor';fixtureFailure.from=0;refrescarTodo()`);
+    await page.evaluate(`fixtureFailure.table='unidades_lectura';fixtureFailure.from=0;refrescarTodo()`);
     await expect(page.locator('#estado-reportes')).toContainText('Consulta incompleta');
     assert.equal(await page.evaluate(()=>{try{KoraReportData.prepareExcel({});return true;}catch{return false;}}),false);
     await page.evaluate(`fixtureFailure.table=null;refrescarTodo()`);

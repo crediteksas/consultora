@@ -108,7 +108,7 @@ test('Reportes bloquea exportación incompleta y termina una consulta antes de r
   const document=elements(),noop=async()=>{};
   const ctx=vm.createContext({window:{},document,sb:{},currentPerfil:{},KoraAlertasCelulares:{mount(){}},labelPeriodo:()=>'',crearCacheRefresco:()=>({}),toast(){},
     cargarKPIs:async()=>{calls++;if(calls===1)await gate;if(fail)throw Error('Error ficticio');},
-    cargarVentas:noop,cargarCartera:noop,cargarInventario:noop,cargarPresupuesto:noop,cargarRentabilidadTienda:noop,cargarRentabilidadCategoria:noop,cargarCrecimiento:noop,cargarTopProductos:noop,cargarProveedores:noop});
+    cargarVentas:noop,cargarCartera:noop,cargarInventario:noop,cargarPresupuesto:noop,cargarRentabilidadTienda:noop,cargarRentabilidadCategoria:noop,cargarCrecimiento:noop,cargarTopProductos:noop});
   vm.runInContext(section('reportes.html','let reportesListos =','// ============================================================================'),ctx);
   vm.runInContext(section('reportes.html','async function refrescarTodo()','// ============================================================================'),ctx);
   assert.throws(()=>ctx.window.KoraReportData.prepareExcel({}),/incompleta/);

@@ -13,7 +13,6 @@
     - ventas / cuenta_corriente / unidades / stock_cantidad / gastos:
       admin_tienda solo ve su tienda (policy tienda_codigo=tienda_actual())
     - remision_margenes: es_central() only → costo_oscar oculto para tienda
-    - facturas_proveedor / pagos_proveedor: es_central() only
 
   Decisiones de arquitectura:
     - Se conserva `presupuestos` para metas operativas; la utilidad se calcula como resultado, no se presupuesta.
@@ -663,7 +662,6 @@
         <option value="categorias" data-central>Rentabilidad por categoría</option>
         <option value="crecimiento">Crecimiento mes a mes</option>
         <option value="productos">Productos más vendidos y de baja rotación</option>
-        <option value="proveedores" data-central>Compras por proveedor</option>
       </select>
     </div>
     <div id="periodo-fijo-retail" hidden></div>
@@ -1024,34 +1022,6 @@
     </details>
   </section>
 
-  <!-- ==================== 3.3 ANÁLISIS PROVEEDORES ==================== -->
-  <section class="reporte bg-white rounded-lg shadow-sm border border-gray-200 solo-central" data-informe-retail="proveedores">
-    <details>
-      <summary class="p-4 flex justify-between items-center">
-        <div>
-          <h2 class="text-lg font-semibold text-gray-800">🏢 3.3 Análisis de proveedores</h2>
-          <p class="text-xs text-gray-500">Facturas, saldos y compras acumuladas por proveedor. Solo gerencia/auditoría.</p>
-        </div>
-        <span class="text-xs text-gray-400">▾</span>
-      </summary>
-      <div class="p-4 border-t border-gray-100">
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead class="bg-gray-50 text-gray-700">
-              <tr>
-                <th class="px-3 py-2 text-left font-semibold">Proveedor</th>
-                <th class="px-3 py-2 text-right font-semibold"># Facturas</th>
-                <th class="px-3 py-2 text-right font-semibold">Total comprado</th>
-                <th class="px-3 py-2 text-right font-semibold">Saldo pendiente</th>
-              </tr>
-            </thead>
-            <tbody id="tbody-proveedores"><tr><td colspan="4" class="text-center py-6 text-gray-400">Cargando...</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-    </details>
-  </section>
-
   <!-- ==================== FUTUROS ==================== -->
   <section class="reporte bg-white rounded-lg shadow-sm border border-dashed border-gray-300" data-informe-retail="futuros">
     <div class="p-4">
@@ -1089,8 +1059,7 @@ window.KoraReportData = {prepareExcel(report){
   if(!reportesListos)throw new Error('La consulta de reportes está incompleta o actualizándose. Completa la consulta antes de descargar.');
   if (consultaManual) {
     report.filters.push(['Período consultado', document.getElementById('rango-visible').textContent]);
-    if (document.getElementById('informe-retail').value !== 'proveedores')
-      report.filters.push(['Tiendas consultadas', tiendasFiltro.length ? tiendasFiltro.join(', ') : 'Todas']);
+    report.filters.push(['Tiendas consultadas', tiendasFiltro.length ? tiendasFiltro.join(', ') : 'Todas']);
   }
   return report;
 }};
@@ -1961,37 +1930,6 @@ async function cargarTopProductos() {
 }
 
 // ============================================================================
-// 3.4 ANÁLISIS DE PROVEEDORES
-// ============================================================================
-async function cargarProveedores() {
-  if (!esCentral()) return;
-  const { desde, hasta } = getPeriodo();
-  const { data, error } = await queryCache.todas(() => {
-    let q = sb.from('facturas_proveedor').select('id, proveedor_id, total, saldo, proveedores:proveedor_id(nombre)');
-    if (consultaManual) q = q.gte('fecha', desde).lte('fecha', hasta);
-    return q.order('id');
-  });
-  if (error) { document.getElementById('tbody-proveedores').innerHTML = `<tr><td colspan="4" class="text-red-600 py-4 text-center">${esc(error.message)}</td></tr>`; throw new Error(error.message); }
-
-  const porProv = {};
-  (data || []).forEach(f => {
-    const pid = f.proveedor_id;
-    if (!porProv[pid]) porProv[pid] = { nombre: f.proveedores?.nombre || pid, facturas: 0, total: 0, saldo: 0 };
-    porProv[pid].facturas += 1;
-    porProv[pid].total += Number(f.total || 0);
-    porProv[pid].saldo += Number(f.saldo || 0);
-  });
-
-  const filas = Object.values(porProv).sort((a, b) => b.total - a.total);
-  document.getElementById('tbody-proveedores').innerHTML = filas.length ? filas.map(p => `<tr>
-    <td class="px-3 py-2 font-medium">${esc(p.nombre)}</td>
-    <td class="px-3 py-2 text-right">${num(p.facturas)}</td>
-    <td class="px-3 py-2 text-right font-mono">${money(p.total)}</td>
-    <td class="px-3 py-2 text-right font-mono ${p.saldo > 0 ? 'text-orange-700 font-semibold' : 'text-gray-500'}">${money(p.saldo)}</td>
-  </tr>`).join('') : '<tr><td colspan="4" class="text-center py-6 text-gray-400">Sin proveedores registrados.</td></tr>';
-}
-
-// ============================================================================
 // ORCHESTRACIÓN
 // ============================================================================
 async function refrescarTodo() {
@@ -2014,7 +1952,6 @@ async function refrescarTodo() {
       cargarRentabilidadCategoria(),
       cargarCrecimiento(),
       cargarTopProductos(),
-      cargarProveedores(),
     ]);
     const fallido=resultados.find(r=>r.status==='rejected');
     if(fallido)throw fallido.reason;
@@ -2080,10 +2017,9 @@ function configurarPeriodoInforme() {
     inicio.value = clave === 'crecimiento' ? anioActual + '-01' : mesHoy;
     fin.min = ''; fin.max = anioActual + '-12'; fin.value = fin.max;
   }
-  // Compras a proveedores pertenece a B2B y no tiene dimensión de tienda Retail.
-  document.getElementById('etiqueta-tiendas-retail').hidden = !clave || clave === 'proveedores';
-  document.getElementById('filtroTiendasWrap').hidden = !clave || clave === 'proveedores';
-  document.getElementById('filtroCiudadWrap').hidden = !clave || clave === 'proveedores';
+  document.getElementById('etiqueta-tiendas-retail').hidden = !clave;
+  document.getElementById('filtroTiendasWrap').hidden = !clave;
+  document.getElementById('filtroCiudadWrap').hidden = !clave;
   const nota = document.getElementById('periodo-fijo-retail');
   nota.hidden = !actual;
   nota.textContent = actual ? 'Corte actual' : '';
@@ -2131,7 +2067,6 @@ async function consultarInformeRetail() {
     categorias: cargarRentabilidadCategoria,
     crecimiento: cargarCrecimiento,
     productos: cargarTopProductos,
-    proveedores: cargarProveedores,
   };
   const cargar = consultas[clave];
   if (!cargar) return;

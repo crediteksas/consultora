@@ -54,8 +54,7 @@
       'tbody-rent-categoria':{sums:[1,2,3,4],currency:[2,3,4],ratios:[[5,4,2]]},
       'tbody-crecimiento':{sums:[1,2],currency:[1,2],ratios:[[3,2,1,'growth']]},
       'tbody-top-vendidos':{sums:[1,2],currency:[2]},
-      'tbody-slow-movers':{sums:[1]},
-      'tbody-proveedores':{sums:[1,2,3],currency:[2,3]}
+      'tbody-slow-movers':{sums:[1]}
     }
   };
   const SCHEMA_TOTALS = {

@@ -19,7 +19,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Registrar compra a proveedor · Creditek</title>
+  <title>Compras · Creditek B2B</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" />
   <link rel="stylesheet" href="/design-system/components/kora-product.css">
   <script src="/creditek/erp/supabase-js-2.110.8.js"></script>
@@ -28,6 +28,7 @@
   <script src="proveedores-impuestos.js?v=1.1.0" defer></script>
   <script src="compra-retencion-automatica.js?v=1.2.0" defer></script>
   <script src="/config/kora-environment.generated.js"></script>
+  <script id="koraReportExport" src="kora-report-export.js?v=1.5.2" defer></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     .fade-in { animation: fadeIn 0.15s ease-out; }
@@ -58,6 +59,16 @@
       width: 100%;
     }
     #cerrar-modal { flex: 0 0 auto; }
+    #registro-compra[hidden], #informe-compras[hidden], #informe-compras [hidden] { display: none !important; }
+    .compras-vistas { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .compras-vistas .tab-btn { min-height: 44px; padding: 8px 16px; }
+    #compras-informe-filtros, #compras-informe-rango {
+      display: flex; align-items: end; flex-wrap: wrap; gap: 12px;
+    }
+    #compras-informe-filtros label { display: grid; gap: 4px; }
+    .compras-informe-resumen { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+    #compras-informe-total { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+    #compras-informe-totales { font-weight: 700; }
     .compra-producto-opcion,
     .compra-producto-seleccionado {
       background: var(--ctk-color-surface);
@@ -107,8 +118,7 @@
   <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
     <div class="flex flex-wrap items-center gap-3">
       <a href="app.html" class="text-blue-600 hover:text-blue-800 text-sm">&larr; Volver</a>
-      <h1 class="text-xl font-bold text-gray-800">Registrar compra a proveedor</h1>
-      <span class="text-xs text-gray-500">Entrada de mercancía a Bodega Central</span>
+      <h1 class="text-xl font-bold text-gray-800">Compras</h1>
     </div>
     <div id="usuario-info" class="text-sm text-gray-600"></div>
   </div>
@@ -126,6 +136,12 @@
 
   <div id="toast" role="alert" aria-live="assertive" class="hidden fixed top-4 right-4 px-4 py-2 rounded shadow-lg text-white text-sm z-50 fade-in"></div>
 
+  <div class="compras-vistas" role="group" aria-label="Vistas de compras B2B">
+    <button type="button" class="tab-btn active" aria-pressed="true" aria-controls="registro-compra" id="ver-registro-compra">Registrar compra</button>
+    <button type="button" class="tab-btn" aria-pressed="false" aria-controls="informe-compras" id="ver-informe-compras">Compras por proveedor</button>
+  </div>
+
+  <div id="registro-compra" class="space-y-5">
   <!-- Panel de éxito post-guardado -->
   <div id="panel-exito" class="hidden bg-green-50 border border-green-200 rounded-lg p-5 fade-in">
     <div class="flex items-center gap-3">
@@ -320,6 +336,55 @@
       </button>
     </div>
   </section>
+  </div>
+
+  <section id="informe-compras" hidden aria-labelledby="titulo-informe-compras" class="bg-white rounded-lg shadow-sm border border-gray-200 p-5 space-y-4">
+    <h2 id="titulo-informe-compras" class="text-lg font-semibold">Compras por proveedor</h2>
+    <form id="compras-informe-filtros">
+      <label for="compras-informe-periodo">Período
+        <select id="compras-informe-periodo" class="rounded border px-3 py-2">
+          <option value="anio" selected>Este año</option>
+          <option value="anio_pasado">Año pasado</option>
+          <option value="hoy">Hoy</option>
+          <option value="ayer">Ayer</option>
+          <option value="semana">Esta semana</option>
+          <option value="semana_pasada">Semana pasada</option>
+          <option value="mes">Este mes</option>
+          <option value="mes_pasado">Mes pasado</option>
+          <option value="ult3m">Últimos 3 meses</option>
+          <option value="personalizado">Personalizado</option>
+        </select>
+      </label>
+      <div id="compras-informe-rango" hidden>
+        <label for="compras-informe-desde">Desde <input type="date" id="compras-informe-desde" class="rounded border px-3 py-2"></label>
+        <label for="compras-informe-hasta">Hasta <input type="date" id="compras-informe-hasta" class="rounded border px-3 py-2"></label>
+      </div>
+      <button type="submit" class="primary rounded px-4 py-2">Consultar</button>
+    </form>
+    <p id="compras-informe-estado" role="status" class="text-sm text-gray-600"></p>
+    <div id="compras-informe-resultado" hidden class="space-y-4">
+      <div class="compras-informe-resumen">
+        <p>Total comprado <strong id="compras-informe-total"></strong></p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="compras-informe-excel" disabled class="secondary rounded px-3 py-2">Descargar Excel</button>
+          <button type="button" id="compras-informe-pdf" disabled class="secondary rounded px-3 py-2">Generar PDF</button>
+        </div>
+      </div>
+      <p class="text-sm text-gray-600">El total suma los documentos de proveedores del período, incluidos los saldos iniciales registrados como documentos.</p>
+      <div class="kora-table-region overflow-x-auto" tabindex="0" role="region" aria-label="Compras por proveedor en el período consultado">
+        <table class="w-full text-sm">
+          <thead><tr>
+            <th scope="col" class="text-left">Proveedor</th>
+            <th scope="col" class="text-right">Documentos</th>
+            <th scope="col" class="text-right">Total comprado</th>
+            <th scope="col" class="text-right">Saldo pendiente actual</th>
+          </tr></thead>
+          <tbody id="compras-informe-filas"></tbody>
+          <tfoot><tr id="compras-informe-totales"></tr></tfoot>
+        </table>
+      </div>
+    </div>
+  </section>
   </div></div>
 </main>
 
@@ -395,6 +460,8 @@
 </div>
 
 <!-- ============================================================ SCRIPT -->
+<script src="reportes-query-cache.js"></script>
+<script src="compras-informe-proveedor.js"></script>
 <script>
 // ============================================================
 // CONFIG
@@ -435,6 +502,7 @@ function toast(msg, tipo = 'ok') {
 // AUTH GATE
 // ============================================================
 let rolActual = null;
+let perfilInforme = null;
 async function verificarAuth() {
   const { data: { session } } = await SB.auth.getSession();
   if (!session) { location.href = 'app.html'; return false; }
@@ -450,6 +518,7 @@ async function verificarAuth() {
     document.getElementById('auth-guard').classList.remove('hidden');
     return false;
   }
+  perfilInforme = { rol: rolActual, email: session.user.email };
   document.getElementById('app').classList.remove('hidden');
   return true;
 }
@@ -1274,11 +1343,45 @@ document.addEventListener('keydown', e => {
 (async function () {
   const ok = await verificarAuth();
   if (!ok) return;
-  await cargarCatalogos();
-  nuevoItem();   // arranca con una línea vacía lista
+  const informe = window.KoraComprasPorProveedor?.iniciar({ sb: SB, perfil: perfilInforme });
+  const registroPanel = document.getElementById('registro-compra');
+  const informePanel = document.getElementById('informe-compras');
+  const vistas = document.querySelectorAll('.compras-vistas button');
+  let registroIniciado = false;
 
-  // SIDEBAR OPCIONAL:
-  // if (window.renderSidebar) window.renderSidebar('compra-proveedor');
+  function mostrarVista() {
+    const consultar = location.hash === '#informe-compras';
+    registroPanel.hidden = consultar;
+    informePanel.hidden = !consultar;
+    for (const boton of vistas) {
+      const activo = boton.getAttribute('aria-controls') === (consultar ? informePanel.id : registroPanel.id);
+      boton.classList.toggle('active', activo);
+      boton.setAttribute('aria-pressed', String(activo));
+    }
+    if (consultar) {
+      if (informe) informe.abrir();
+      else {
+        document.querySelector('#compras-informe-filtros button[type="submit"]').disabled = true;
+        document.getElementById('compras-informe-estado').textContent = 'No se pudo cargar el informe. Recarga la página para reintentar.';
+      }
+    } else {
+      informe?.cerrar();
+      if (!registroIniciado) {
+        registroIniciado = true;
+        cargarCatalogos().then(nuevoItem).catch(error => toast('Error cargando el formulario: ' + error.message, 'error'));
+      }
+    }
+  }
+  for (const boton of vistas) {
+    boton.addEventListener('click', () => {
+      const destino = '#' + boton.getAttribute('aria-controls');
+      if (boton.getAttribute('aria-pressed') === 'true') return;
+      history.pushState(null, '', destino);
+      mostrarVista();
+    });
+  }
+  window.addEventListener('hashchange', mostrarVista);
+  mostrarVista();
 })();
 </script>
 

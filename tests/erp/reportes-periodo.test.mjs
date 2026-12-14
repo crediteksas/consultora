@@ -74,7 +74,7 @@ test('auditoría conserva la misma utilidad que gerencia',async()=>{
 });
 test('refresco fallido bloquea la exportación aunque existan ventas de otra sección',async()=>{
  const h=await harness({fail:{table:'ventas',from:500}});
- h.run(`KoraAlertasCelulares={mount(){}};cargarKPIs=async()=>{};cargarVentas=async()=>{};cargarCartera=async()=>{};cargarInventario=async()=>{};cargarRentabilidadTienda=async()=>{};cargarRentabilidadCategoria=async()=>{};cargarCrecimiento=async()=>{};cargarTopProductos=async()=>{};cargarProveedores=async()=>{};reportesListos=true;`);
+ h.run(`KoraAlertasCelulares={mount(){}};cargarKPIs=async()=>{};cargarVentas=async()=>{};cargarCartera=async()=>{};cargarInventario=async()=>{};cargarRentabilidadTienda=async()=>{};cargarRentabilidadCategoria=async()=>{};cargarCrecimiento=async()=>{};cargarTopProductos=async()=>{};reportesListos=true;`);
  await h.run('refrescarTodo()');assert.equal(h.run('reportesListos'),false);
  assert.throws(()=>h.run('window.KoraReportData.prepareExcel({})'),/incompleta/);
  assert.match(h.context.document.getElementById('estado-reportes').textContent,/Consulta incompleta/);
@@ -94,7 +94,7 @@ test('tienda sin meta tiene mensaje local y un error posterior retira ese aviso'
 test('orquestación comparte P&L real una sola vez y conserva rango/filtro del ciclo',async()=>{
  const h=await setupProfit({filter:['S01']});h.context.originalData=h.data;
  h.context.sbCalls=[];
- h.run(`KoraAlertasCelulares={mount(){}};cargarKPIs=async()=>{};cargarCartera=async()=>{};cargarInventario=async()=>{};cargarPresupuesto=async()=>{};cargarRentabilidadCategoria=async()=>{};cargarCrecimiento=async()=>{};cargarTopProductos=async()=>{};cargarProveedores=async()=>{};sb.rpc=()=>({order(){return this},range:async()=>({data:[{tienda_codigo:'S01',valor:5}]})});`);
+ h.run(`KoraAlertasCelulares={mount(){}};cargarKPIs=async()=>{};cargarCartera=async()=>{};cargarInventario=async()=>{};cargarPresupuesto=async()=>{};cargarRentabilidadCategoria=async()=>{};cargarCrecimiento=async()=>{};cargarTopProductos=async()=>{};sb.rpc=()=>({order(){return this},range:async()=>({data:[{tienda_codigo:'S01',valor:5}]})});`);
  await h.run('refrescarTodo()');assert.equal(h.run('reportesListos'),true);
  assert.equal(h.calls.filter(x=>x.table==='venta_items_lectura').length,1);
  assert.match(plain(h.table('tbody-ventas')),/\$25/);

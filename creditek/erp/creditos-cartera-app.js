@@ -190,7 +190,7 @@
       const id=++turno;actual=null;intento=null;form.reset();
       $('liqTitulo').textContent=etiqueta(r);$('liqCliente').textContent=[r.cliente,r.tienda,r.tipo,r.vendedor && "Vendedor · "+r.vendedor].filter(Boolean).join(' · ');
       $('liqEdicion').hidden=true;$('liqHistorial').replaceChildren();$('liqAviso').textContent='';
-      $('liqPermiso').textContent='Verificando…';dlg.showModal();
+      $('liqCorte').textContent='';$('liqPermiso').textContent='Verificando…';dlg.showModal();
       try{
         const datos=await consulta({p_id:r.id});if(id!==turno)return;
         const fila=datos.ventas[0];if(datos.ventas.length!==1||fila.id!==r.id||fila.contrato!==r.contrato||fila.financiera!==r.financiera)throw Error();
@@ -198,8 +198,33 @@
         if(fila.revision){$('liqPermiso').textContent=fila.revision+' · No contactar.';return;}
         actual=fila;$('liqDia').min=datos.hoy;$('liqDia').value=fila.proxima>=datos.hoy?fila.proxima:'';
         $('liqEdicion').hidden=false;
-        const permiso=await permisoCredito(fila.financiera,fila.contrato);
-        if(id===turno)$('liqPermiso').textContent=permiso;
+        const cruce=fila.cruce, corte=cruce?.corte;
+        let resumen='Sin corte vinculado. Confirma el saldo antes de gestionar.';
+        if(corte?.conflicto) resumen='Corte por verificar. Los datos del archivo y la venta no coinciden.';
+        else if(corte?.fecha){
+          const fecha='Corte del '+corte.fecha+' · ';
+          if(corte.cerrado) resumen=fecha+'Crédito cerrado o anulado.';
+          else if(fila.financiera==='krediya') resumen=fecha+corte.pagadas+' de '+corte.total+' cuotas pagadas · '+corte.atrasadas+' en atraso.';
+          else if(fila.financiera==='payjoy') resumen=fecha+'Cuotas faltantes reportadas · '+(corte.faltantes??'Sin dato')+'. Pago y mora sin confirmar.';
+        }
+        $('liqCorte').textContent=resumen;
+        let mensaje='Por verificar · No contactar.';
+        if(corte?.cerrado) mensaje='Sin gestión activa · No contactar.';
+        else if(!corte?.conflicto && ['recorded','verified'].includes(cruce?.status) &&
+          Array.isArray(cruce.channels) && cruce.channels.every(c=>['call','whatsapp'].includes(c))){
+          if(cruce.status==='recorded'){
+            const canales=[
+              cruce.channels.includes('call')?'Llamada aceptada':'Llamada sin permiso',
+              cruce.channels.includes('whatsapp')?'WhatsApp aceptado':'WhatsApp sin permiso'
+            ].join(' · ');
+            mensaje='Elección del cliente en NOVA · '+canales+'. '+(cruce.revision_nova?'Solicitud en revisión. ':'')+'Entrega por verificar. No contactar.';
+          } else mensaje=cruce.channels.length ? [
+            cruce.channels.includes('call')?'Llamada autorizada':'Llamada sin permiso',
+            cruce.channels.includes('whatsapp')?'WhatsApp autorizado':'WhatsApp sin permiso'
+          ].join(' · '):'Sin canales autorizados.';
+
+        }else if(cruce?.status==='no_current_authorization') mensaje='Sin permiso vigente · No contactar.';
+        $('liqPermiso').textContent=mensaje;
       }catch{$('liqPermiso').textContent='Por verificar. Cierra y actualiza las ventas.';}
     }
     form.onsubmit=async e=>{

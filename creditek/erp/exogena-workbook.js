@@ -66,14 +66,147 @@ async function downloadCommission(report,raw){
  const wb=await workbook(root.ExcelJS,report,raw,{base64,width:img.naturalWidth,height:img.naturalHeight},sheets);
  const file=new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=`KORA-Comision-Aliados-${report.period.from}-${report.period.to}.xlsx`;a.click();setTimeout(()=>URL.revokeObjectURL(url),3600000);
 }
-async function downloadGiros(report,raw){
+async function girosLogo(){
  if(!root.ExcelJS)throw Error('No se cargó el generador Excel. Recarga e inténtalo de nuevo.');
 
  const response=await fetch('/creditek/shared/branding/creditek-logo.png');if(!response.ok)throw Error('No se pudo cargar el logo');
  const blob=await response.blob();const base64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});const img=new Image();img.src=base64;await img.decode();
- const sheets=[...allySections(report),['Notas',report.allyTransfers.notes]];
- const wb=await workbook(root.ExcelJS,report,raw,{base64,width:img.naturalWidth,height:img.naturalHeight},sheets);
- const file=new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=`KORA-Giros-Aliados-${report.period.from}-${report.period.to}.xlsx`;a.click();setTimeout(()=>URL.revokeObjectURL(url),3600000);
+ return {base64,width:img.naturalWidth,height:img.naturalHeight};
 }
-const api={platform,sections,monthly,personTotals,workbook,download,downloadCommission,downloadGiros};if(typeof module!=='undefined')module.exports=api;else root.KoraExogenaWorkbook=api;
+async function saveGiros(wb,filename){
+ const file=new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ const url=URL.createObjectURL(file),a=document.createElement('a');
+ a.href=url;
+ a.download=filename;
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),3600000);
+}
+async function downloadGiros(report,raw){
+ const logo=await girosLogo();
+ const sheets=[...allySections(report),['Notas',report.allyTransfers.notes]];
+ const wb=await workbook(root.ExcelJS,report,raw,logo,sheets);
+ await saveGiros(wb,`KORA-Giros-Aliados-${report.period.from}-${report.period.to}.xlsx`);
+}
+
+function executiveSections(portfolio){
+ const {tiendas,detalle,historicos,total:acumulado,totalOrdenes,totalHistorico,ordenes,registros}=portfolio;
+ if(![acumulado,totalOrdenes,totalHistorico].every(Number.isFinite) ||
+    total(tiendas,'total')!==acumulado || total(detalle,'valor')!==totalOrdenes ||
+    total(historicos,'valor')!==totalHistorico || cents(totalOrdenes)+cents(totalHistorico)!==cents(acumulado)){
+   throw Error('El detalle de los giros no coincide con el acumulado. Vuelve a consultar.');
+ }
+ const clients=new Map();
+ for(const t of tiendas){
+   const name=String(t.cliente||t.tienda).trim(),key=name.toLocaleUpperCase('es-CO');
+   const group=clients.get(key)||{name,stores:0,amount:0};
+   group.stores++;
+   group.amount+=cents(t.total);
+   clients.set(key,group);
+ }
+ const byAmount=(a,b)=>b[2]-a[2]||a[0].localeCompare(b[0],'es');
+ const paymentNumbers=new Map();
+ const payments=detalle.map(d=>{
+   if(!paymentNumbers.has(d.pago))paymentNumbers.set(d.pago,paymentNumbers.size+1);
+   return [d.fecha,d.tienda,platform(d.plataforma),paymentNumbers.get(d.pago),d.valor];
+ });
+ const history=historicos.map(h=>[h.fecha,h.tienda,platform(h.plataforma),h.registros,h.nota||'',h.valor]);
+ const note=`El total incluye ${ordenes} giros con orden y ${registros} créditos históricos declarados pagados sin orden. Las fechas históricas se estiman cuando falta la fecha bancaria.`;
+ return [
+   {name:'Por tienda',title:'Giros por tienda',widths:[41,41,33],note,
+    headers:['Cliente comercial','Tienda','Total acumulado (COP)'],amount:acumulado,
+    rows:tiendas.map(t=>[t.cliente||t.tienda,t.tienda,t.total]).sort(byAmount)},
+   {name:'Por cliente',title:'Giros por cliente',widths:[51,29,35],note,
+    headers:['Cliente comercial','N.º de tiendas','Total acumulado (COP)'],amount:acumulado,
+    rows:[...clients.values()].map(c=>[c.name,c.stores,c.amount/100]).sort(byAmount)},
+   {name:'Detalle',title:'Giros con orden',widths:[22,40,23,17,27],amount:totalOrdenes,
+    headers:['Fecha de giro','Tienda','Plataforma','N.º de giro','Valor (COP)'],rows:payments,
+    note:'Los giros se numeran dentro del informe. Si una orden cubre varias tiendas, cada fila muestra el importe que corresponde a esa tienda.'},
+   {name:'Histórico declarado',title:'Histórico declarado',widths:[23,38,20,15,44,27],amount:totalHistorico,
+    headers:['Fecha de referencia','Tienda','Plataforma','Créditos','Notas','Valor (COP)'],rows:history,
+    note:'Estos pagos ya se incluyen en el acumulado. Si falta la fecha bancaria, se estima según el calendario de la plataforma.'}
+ ];
+}
+
+function executiveWorkbook(ExcelJS,portfolio,logo){
+ const sheets=executiveSections(portfolio);
+ const wb=new ExcelJS.Workbook();
+ wb.creator='KORA · Creditek';
+ const image=wb.addImage({base64:logo.base64,extension:'png'});
+ const navy='FF0B1E3D',teal='FF007D85',white='FFFFFFFF';
+ const fill=argb=>({type:'pattern',pattern:'solid',fgColor:{argb}});
+ const currency='"$" #,##0.00;[Red]-"$" #,##0.00;"$" 0.00';
+ for(const [index,sheet] of sheets.entries()){
+   const summary=index<2;
+   const ws=wb.addWorksheet(sheet.name,{views:[{showGridLines:false,state:'frozen',ySplit:10}],
+     pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'10:10'}});
+   ws.columns=sheet.widths.map(width=>({width}));
+   const end=sheet.headers.length;
+   ws.addImage(image,{tl:{col:0,row:0},ext:{width:110,height:110*logo.height/logo.width}});
+   ws.getRow(1).height=22;
+   ws.getRow(2).height=20;
+   function banner(row,text,size,color,height){
+     ws.mergeCells(row,1,row,end);
+     const cell=ws.getCell(row,1);
+     cell.value=text;
+     cell.font={bold:row===3,size,color:{argb:color}};
+     cell.alignment={vertical:'middle',wrapText:true,indent:1};
+     ws.getRow(row).height=height;
+   }
+   banner(3,sheet.title+' · '+portfolio.nombre,18,navy,34);
+   banner(4,portfolio.desde+' a '+portfolio.hasta+' · Todas las plataformas',11,teal,23);
+   banner(9,sheet.note,10,navy,36);
+   const last=10+sheet.rows.length;
+   const letter=ws.getColumn(end).letter;
+   function metric(left,right,label,value){
+     for(const n of [6,7]){
+       if(left!==right)ws.mergeCells(n,left,n,right);
+       const cell=ws.getCell(n,left);
+       cell.value=n===6?label:value;
+       cell.fill=fill(navy);
+       cell.font={bold:true,size:n===6?10:16,color:{argb:white}};
+       cell.alignment={vertical:'middle',indent:1};
+       ws.getRow(n).height=n===6?22:28;
+     }
+   }
+   // ExcelJS drops a cached result of zero on import. Keep empty periods readable.
+   const amount=sheet.amount===0?0:{formula:`ROUND(SUM(${letter}11:${letter}${last}),2)`,result:sheet.amount};
+   metric(1,summary?1:2,summary?'TOTAL ACUMULADO · COP':'TOTAL DE ESTA HOJA · COP',amount);
+   ws.getCell('A7').numFmt=currency;
+   if(summary){
+     metric(2,2,'CLIENTES',sheets[1].rows.length);
+     metric(3,3,'TIENDAS',portfolio.tiendas.length);
+   }else{
+     metric(3,end,index===2?'GIROS DISTINTOS':'CRÉDITOS HISTÓRICOS',index===2?portfolio.ordenes:portfolio.registros);
+   }
+   const head=ws.getRow(10);
+   head.values=sheet.headers;
+   head.height=28;
+   head.eachCell(c=>{
+     c.fill=fill(teal);
+     c.font={bold:true,color:{argb:white}};
+     c.alignment={vertical:'middle',indent:1};
+   });
+   for(const data of sheet.rows){
+     const row=ws.addRow(data);
+     row.height=summary?30:44;
+     row.eachCell((cell,col)=>{
+       if(row.number%2===0)cell.fill=fill('FFF2F7F8');
+       cell.font={bold:col===end,size:11,color:{argb:navy}};
+       cell.alignment={vertical:'middle',wrapText:true,indent:1};
+       if(col===end)cell.numFmt=currency;
+     });
+   }
+   if(last>10)ws.autoFilter={from:{row:10,column:1},to:{row:last,column:end}};
+   else banner(11,'Sin registros en el período seleccionado.',11,navy,28);
+ }
+ return wb;
+}
+
+async function downloadExecutive(portfolio){
+ const logo=await girosLogo();
+ const wb=executiveWorkbook(root.ExcelJS,portfolio,logo);
+ const name=portfolio.nombre.replace(/[^\p{L}\p{N}]+/gu,'-');
+ await saveGiros(wb,`KORA-Giros-${name}-${portfolio.desde}-${portfolio.hasta}.xlsx`);
+}
+const api={platform,sections,monthly,personTotals,workbook,download,downloadCommission,downloadGiros,executiveSections,executiveWorkbook,downloadExecutive};if(typeof module!=='undefined')module.exports=api;else root.KoraExogenaWorkbook=api;
 })(typeof window!=='undefined'?window:globalThis);

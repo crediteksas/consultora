@@ -5,12 +5,16 @@
 <body data-kora-finish="2026.11"><div data-kora-shell-root><main class="page"><h1>Información exógena e informes financieros</h1><p>Administración · Libro de Banco, conciliación de cobros y pagos por tercero.</p><p id="status" role="status" aria-live="polite">Verificando acceso…</p><div id="app" hidden>
 <section class="panel"><form id="report-form" class="filters">
 <label>Informe<select id="kind" required><option value="">Selecciona un informe</option>
+<option value="executive">Giros por ejecutivo · con históricos</option>
 <option value="giros">Giros a aliados · totales</option><option value="bank">Libro de Banco</option><option value="reconciliation">Conciliación de cobros</option>
 <option value="annual">Información exógena por tercero</option><option value="commission">Comisión de Aliados</option>
 <option value="review">Cruce con extracto y pendientes de revisión</option></select></label>
+<div id="executive-filter" hidden><label>Ejecutivo<select id="executive" required disabled><option value="">Selecciona un ejecutivo</option></select></label></div>
 <label>Desde<input id="from" type="date" required></label><label>Hasta<input id="to" type="date" required></label>
 <button id="load" type="submit">Consultar</button></form></section>
-<section class="panel" id="results" hidden><div id="preview"></div>
+<section class="panel" id="results" hidden>
+<button data-export="executive" hidden disabled>Descargar Excel por ejecutivo</button>
+<div id="preview"></div>
 <button data-export="giros" hidden disabled>Descargar giros · Totales por tienda y tercero</button>
 <button data-export="bank" hidden disabled>Descargar Libro de Banco</button>
 <button data-export="reconciliation" hidden disabled>Descargar conciliación</button>
@@ -18,4 +22,4 @@
 <button data-export="commission" hidden disabled>Descargar informe de comisión</button>
 <div id="annualDownload" hidden></div><details><summary>Alcance y trazabilidad</summary><div id="coverage"></div></details>
 </section><div id="bankReview"></div>
-</div></main></div><script src="kora-bank-match-domain.js?v=20261110" defer></script><script src="kora-bank-review.js?v=20261110" defer></script><script src="reportes-financieros-domain.js?v=20261210-calendario1" defer></script><script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous" defer></script><script src="giros-aliados-periodo.js?v=20261210-1" defer></script><script src="comision-aliados-informe.js?v=20261210-1" defer></script><script src="exogena-workbook.js?v=20261210-calendario1" defer></script><script src="reportes-financieros.js?v=20261210-calendario1" defer></script></body></html>
+</div></main></div><script src="kora-bank-match-domain.js?v=20261110" defer></script><script src="kora-bank-review.js?v=20261110" defer></script><script src="reportes-financieros-domain.js?v=20261214-ejecutivo1" defer></script><script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous" defer></script><script src="giros-aliados-periodo.js?v=20261210-1" defer></script><script src="giros-ejecutivo.js?v=20261214-ejecutivo1" defer></script><script src="comision-aliados-informe.js?v=20261210-1" defer></script><script src="exogena-workbook.js?v=20261214-ejecutivo1" defer></script><script src="reportes-financieros.js?v=20261214-ejecutivo1" defer></script></body></html>

@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {createRequire} from 'node:module';import {chromium,webkit} from '@playwright/test';
 const require=createRequire(import.meta.url),excel=process.env.KORA_EXCELJS_TEST;
 const sample={banco_creditek_cuentas:[{id:'bank',numero_cuenta:'111'}],payment_orders:[{id:'p',liquidation_id:'l',payment_kind:'aliado',estado:'pagado',fecha_pagada:'2026-12-03T12:00:00Z',valor:400.25,bank_snapshot:{holder:'Persona ficticia',holder_identification:'900001',account_number:'222'},business_snapshot:{name:'Cuenta del grupo',code:'A'}}],payment_items:[{id:'i1',payment_order_id:'p',operation_id:'o1',concepto:'pago_aliado',valor:100.25},{id:'i2',payment_order_id:'p',operation_id:'o2',concepto:'pago_aliado',valor:300}],liquidation_operations:[{id:'o1',liquidation_id:'l',origen_codigo:'A',establishment_name:'Tienda A',tipo_establecimiento:'aliado',reconocida:true},{id:'o2',liquidation_id:'l',origen_codigo:'B',establishment_name:'Tienda B',tipo_establecimiento:'aliado',reconocida:true}]};
-async function setup(page,authorized=true,data=sample){await page.route('**/*',r=>r.abort());let html=await readFile('creditek/erp/exogena.html','utf8');html=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,'');await page.setContent(html);await page.evaluate(({data,authorized})=>{window.__KORA_ENV__={KORA_ERP_SUPABASE_URL:'https://fake.invalid',KORA_ERP_SUPABASE_ANON_KEY:'fake'};window.__reads=[];window.__writes=[];window.__fail=false;window.KoraBankReview={reset(){}};const id='6de0ad26-64af-4966-8cd9-d468880af627';window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:authorized?{user:{id}}:null}})},from(table){window.__reads.push(table);const q={select(){return q},order(){return q},eq(){return q},single:async()=>({data:{id,rol:'gerencia',activo:true}}),range:async(a,b)=>window.__fail?{error:{message:'Fallo ficticio'}}:{data:(data[table]||[]).slice(a,b+1),count:(data[table]||[]).length}};return q},rpc(){window.__writes.push('rpc');throw Error('No autorizado')}})};const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO3ZkZcAAAAASUVORK5CYII='),c=>c.charCodeAt(0));window.fetch=async()=>({ok:true,blob:async()=>new Blob([bytes],{type:'image/png'})});},{data,authorized});for(const f of ['creditek/erp/reportes-financieros-domain.js','creditek/erp/giros-aliados-periodo.js','creditek/erp/comision-aliados-informe.js',excel,'creditek/erp/exogena-workbook.js','creditek/erp/reportes-financieros.js'])await page.addScriptTag({content:await readFile(f,'utf8')});}
+async function setup(page,authorized=true,data=sample){await page.route('**/*',r=>r.abort());let html=await readFile('creditek/erp/exogena.html','utf8');html=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,'');await page.setContent(html);await page.evaluate(({data,authorized})=>{window.__KORA_ENV__={KORA_ERP_SUPABASE_URL:'https://fake.invalid',KORA_ERP_SUPABASE_ANON_KEY:'fake'};window.__reads=[];window.__writes=[];window.__fail=false;window.KoraBankReview={reset(){}};const id='6de0ad26-64af-4966-8cd9-d468880af627';window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:authorized?{user:{id}}:null}})},from(table){window.__reads.push(table);const q={select(){return q},order(){return q},eq(){return q},single:async()=>({data:{id,rol:'gerencia',activo:true}}),range:async(a,b)=>window.__fail?{error:{message:'Fallo ficticio'}}:{data:(data[table]||[]).slice(a,b+1),count:(data[table]||[]).length}};return q},rpc(){window.__writes.push('rpc');throw Error('No autorizado')}})};const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO3ZkZcAAAAASUVORK5CYII='),c=>c.charCodeAt(0));window.fetch=async()=>({ok:true,blob:async()=>new Blob([bytes],{type:'image/png'})});},{data,authorized});for(const f of ['creditek/erp/reportes-financieros-domain.js','creditek/erp/giros-aliados-periodo.js','creditek/erp/giros-ejecutivo.js','creditek/erp/comision-aliados-informe.js',excel,'creditek/erp/exogena-workbook.js','creditek/erp/reportes-financieros.js'])await page.addScriptTag({content:await readFile(f,'utf8')});}
 for(const [name,engine] of [['Chrome',chromium],['WebKit',webkit]])test(name+': resumen, filtros, reintento, Excel y vista móvil sin escrituras',{skip:!excel},async()=>{const browser=await engine.launch(name==='Chrome'?{channel:'chrome',headless:true}:{headless:true});try{const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));await setup(page);await page.waitForSelector('#app.show');await page.selectOption('#kind','giros');await page.fill('#from','2026-12-01');await page.fill('#to','2026-12-10');await page.click('#load');await page.waitForFunction(()=>!document.querySelector('[data-export="giros"]').disabled);assert.equal((await page.locator('.cards article strong').first().innerText()).replace(/\s/g,''),'$400');assert.match(await page.locator('.cards').innerText(),/1 giros externos incluidos/);assert.equal(await page.locator('#preview details[open]').count(),2);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);const [download]=await Promise.all([page.waitForEvent('download'),page.click('[data-export="giros"]')]);const ExcelJS=require(excel),wb=new ExcelJS.Workbook();await wb.xlsx.load(await readFile(await download.path()));assert.equal(wb.worksheets[0].name,'Giros por tienda');assert.equal(wb.worksheets[1].name,'Giros por tercero');const stores=wb.worksheets[0],sh=stores.getRow(6).values,scol=sh.indexOf('Total girado');assert.deepEqual([stores.getRow(7).getCell(scol).value,stores.getRow(8).getCell(scol).value],[300,100.25]);assert.match(stores.getRow(7).getCell(scol).numFmt,/\.00/);const third=wb.worksheets[1],h=third.getRow(6).values;assert.equal(third.getRow(7).getCell(h.indexOf('Total girado')).value,400.25);assert.equal(third.getRow(7).getCell(h.indexOf('Número de giros')).value,1);await page.fill('#to','2026-12-02');assert.equal(await page.locator('#results').isHidden(),true);await page.click('#load');await page.locator('#results').waitFor();assert.match(await page.locator('.cards').textContent(),/0 giros/);await page.evaluate(()=>window.__fail=true);await page.click('#load');await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('No se generó'));assert.equal(await page.locator('#results').isHidden(),true);await page.evaluate(()=>window.__fail=false);await page.click('#load');await page.locator('#results').waitFor();assert.deepEqual(await page.evaluate(()=>window.__writes),[]);assert.deepEqual(errors,[]);}finally{await browser.close()}});
 test('sin sesión no consulta datos financieros',{skip:!excel},async()=>{const browser=await chromium.launch({channel:'chrome',headless:true});try{const p=await browser.newPage();await setup(p,false);await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Inicia sesión'));assert.deepEqual(await p.evaluate(()=>window.__reads),[]);assert.equal(await p.locator('#app').isHidden(),true);}finally{await browser.close()}});
 
@@ -19,3 +19,79 @@ test('histórico y dos ajustes Aló aparecen en Excel; siete programados separad
  const detail=wb.getWorksheet('Detalle giros del período'),pending=wb.getWorksheet('Giros por validar');assert.equal(detail.rowCount-6,3);assert.equal(pending.rowCount-6,7);const obs=detail.getRow(6).values.indexOf('Observaciones');assert.match(detail.getRow(7).getCell(obs).value,/histórico.*Sin soporte/);assert.match(detail.getRow(8).getCell(obs).value,/ajuste de accesorios/);assert.deepEqual(await p.evaluate(()=>window.__writes),[]);assert.equal(JSON.stringify(data),before);
  }finally{await browser.close()}
 });
+
+function executiveSample(){
+  const data=structuredClone(sample);
+  data.ejecutivos=[
+    {id:'exec-a',nombre:'Ejecutiva Uno',activo:true},
+    {id:'exec-b',nombre:'Ejecutivo Dos',activo:true}
+  ];
+  data.origenes=[
+    {codigo:'A',nombre:'Tienda A',tipo:'aliado',activo:true},
+    {codigo:'B',nombre:'Tienda B',tipo:'aliado',ejecutivo_id:'exec-b',activo:true}
+  ];
+  data.aliados=[{id:'client-a',nombre_comercial:'Cliente ficticio A',ejecutivo_id:'exec-a'}];
+  data.aliados_sedes=[{id:'site-a',origen_codigo:'A',aliado_id:'client-a',nombre:'Tienda A'}];
+  data.payment_orders[0].platform_snapshot='krediya';
+  for(const op of data.liquidation_operations){
+    op.plataforma='krediya';
+    op.external_id='credit-'+op.origen_codigo;
+  }
+  const credit={plataforma:'krediya',establecimiento:'Tienda A',tipo_establecimiento:'aliado',
+    fecha_credito:'2026-11-29',estado:'activo',pagado_antes_inicio:true};
+  data.creditos_historicos_plataforma=[
+    {...credit,id:'hist-1',codigo_credito:'credit-A',pago_neto_historico:100.25},
+    {...credit,id:'hist-2',codigo_credito:'credit-extra',pago_neto_historico:19.5}
+  ];
+  return data;
+}
+
+for(const [name,engine] of [['Chrome',chromium],['WebKit',webkit]]){
+  test(name+': Excel por ejecutivo atribuye una orden compartida y suma solo el histórico sin orden',{skip:!excel},async()=>{
+    const browser=await engine.launch(name==='Chrome'?{channel:'chrome',headless:true}:{headless:true});
+    try{
+      const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
+      const errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      await setup(page,true,executiveSample());
+      await page.waitForSelector('#app.show');
+      await page.selectOption('#kind','executive');
+      await page.selectOption('#executive','exec-a');
+      await page.fill('#from','2026-12-01');
+      await page.fill('#to','2026-12-10');
+      assert.deepEqual(await page.evaluate(()=>[...new Set(window.__reads)]),['perfiles','ejecutivos']);
+      const download=page.locator('[data-export="executive"]');
+      async function consult(){
+        await page.click('#load');
+        await page.locator('#results').waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
+        const ExcelJS=require(excel),wb=new ExcelJS.Workbook();
+        await wb.xlsx.load(await readFile(await file.path()));
+        assert.deepEqual(wb.worksheets.map(ws=>ws.name),['Por tienda','Por cliente','Detalle','Histórico declarado']);
+        return wb;
+      }
+      const first=await consult();
+      assert.match(await page.locator('#preview').textContent(),/Tienda A/);
+      assert.doesNotMatch(await page.locator('#preview').textContent(),/Tienda B/);
+      assert.equal(first.getWorksheet('Por tienda').getCell('A7').result,119.75);
+      assert.equal(first.getWorksheet('Por cliente').getCell('A11').value,'Cliente ficticio A');
+      assert.equal(first.getWorksheet('Por cliente').getCell('C11').value,119.75);
+      assert.equal(first.getWorksheet('Detalle').getCell('A7').result,100.25);
+      const history=first.getWorksheet('Histórico declarado');
+      assert.equal(history.getCell('A7').result,19.5);
+      assert.equal(history.getCell('A11').value,'2026-12-03');
+      assert.equal(history.rowCount,11);
+      await page.selectOption('#executive','exec-b');
+      assert.equal(await page.locator('#results').isHidden(),true);
+      assert.equal(await download.isDisabled(),true);
+      const second=await consult();
+      assert.equal(second.getWorksheet('Por tienda').getCell('A7').result,300);
+      assert.equal(second.getWorksheet('Por tienda').getCell('B11').value,'Tienda B');
+      assert.equal(second.getWorksheet('Histórico declarado').getCell('A7').value,0);
+      assert.doesNotMatch(await page.locator('#preview').textContent(),/Tienda A/);
+      assert.deepEqual(await page.evaluate(()=>window.__writes),[]);
+      assert.deepEqual(errors,[]);
+    }finally{await browser.close()}
+  });
+}

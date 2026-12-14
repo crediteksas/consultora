@@ -12,7 +12,25 @@ const tables={
  origenes:'codigo,nombre,tipo,activo,aliases',
  creditos_historicos_plataforma:'id,plataforma,codigo_credito,fecha_credito,cliente_nombre,cliente_documento,monto_credito,estado,establecimiento,archivo_origen,pago_neto_historico,historico_inicial,pagado_antes_inicio,tipo_establecimiento,calculo_historico_estado,politica_historica_snapshot,datos_origen'
 };let report=null,raw=null,stamp='',busy=false;
+const executiveColumns = {
+  payment_orders:'id,liquidation_id,valor,estado,fecha_pagada,payment_kind,cutoff_snapshot,platform_snapshot,bank_snapshot',
+  payment_items:'id,payment_order_id,operation_id,concepto,valor',
+  liquidation_operations:'id,liquidation_id,plataforma,external_id,establishment_name,origen_codigo,tipo_establecimiento,reconocida',
+  banco_creditek_cuentas:'id,numero_cuenta',
+  origenes:'codigo,nombre,tipo,activo,aliases,ejecutivo_id',
+  aliados:'id,nombre_comercial,ejecutivo_id',
+  aliados_sedes:'id,aliado_id,origen_codigo,nombre',
+  creditos_historicos_plataforma:[
+    'id,plataforma,codigo_credito,fecha_credito,estado,establecimiento,pago_neto_historico',
+    'tipo_establecimiento,pagado_antes_inicio,ejecutivo_historico_id',
+    'origen:datos_origen->>origen_codigo,fecha_real:datos_origen->>fecha_real_pago',
+    'origen_snapshot:politica_historica_snapshot->>origen_codigo',
+    'asociado:politica_historica_snapshot->origen_asociado',
+    'fecha_banco:politica_historica_snapshot->>fecha_pago_bancario'
+  ].join(',')
+};
 const fuentes = {
+  executive: Object.keys(executiveColumns),
   giros: ['payment_orders','payment_items','liquidation_operations','banco_creditek_cuentas'],
   bank: ['banco_creditek_movimientos','banco_creditek_cuentas','banco_creditek_pagos_proveedor','banco_creditek_aplicaciones_proveedor',
     'facturas_proveedor','proveedores','payment_orders','liquidation_beneficiaries','payment_dispatch_items','payment_dispatches',
@@ -40,6 +58,7 @@ function limpiar(){
 function bloquear(value){
   busy=value;
   for(const id of ['load','kind','from','to']) $(id).disabled=value;
+  $('executive').disabled=value || $('kind').value!=='executive';
 }
 async function all(table,columns){let out=[],expected=null;for(let start=0;;start+=500){let q=sb.from(table).select(columns,{count:'exact'});if(table==='banco_creditek_aplicaciones_proveedor')q=q.order('solicitud_id').order('orden').order('factura_id');else q=q.order(table==='origenes'?'codigo':'id');q=q.range(start,start+499);const {data,error,count}=await q;if(error)throw Error(table+': '+error.message);if(expected!==null&&count!==expected)throw Error('Los datos cambiaron durante la consulta. Vuelve a consultar.');expected=count;out.push(...data);if(data.length<500){if(out.length!==expected)throw Error('Consulta incompleta de '+table);return out;}}}
 function showTable(title,rs,open=false){if(!rs.length)return `<p>${esc(title)}: sin registros para el período.</p>`;const keys=[...new Set(rs.flatMap(r=>Object.keys(r)))];return `<details${open?' open':''}><summary>${esc(title)} · ${rs.length} registros</summary><p>${open?'Resumen completo del período.':'Vista previa: primeros 30. Excel incluye todos los registros.'}</p><div class="scroll"><table><thead><tr>${keys.map(k=>'<th>'+esc(k)+'</th>').join('')}</tr></thead><tbody>${(open?rs:rs.slice(0,30)).map(r=>'<tr>'+keys.map(k=>'<td>'+esc(typeof r[k]==='number'&&/Total girado|^Valor$|^Importe total del pago$/.test(k)?new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:0}).format(r[k]):r[k]??'Sin dato')+'</td>').join('')+'</tr>').join('')}</tbody></table></div></details>`}
@@ -47,29 +66,76 @@ function showGiros(g){
  const currency=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:0});
  return `<p>Giros del ${esc(g.from)} al ${esc(g.to)}, por fecha del pago. Solo tiendas aliadas. Pantalla en pesos enteros; Excel conserva los centavos.</p><div class="cards"><article><small>Total girado registrado</small><strong>${esc(currency.format(g.total))}</strong><small>${g.count} giros externos incluidos</small></article><article><small>Tiendas aliadas</small><strong>${g.stores.length}</strong></article><article><small>Por validar / excluidos</small><strong>${g.pending.length} / ${g.excluded.length}</strong><small>No están sumados al total</small></article></div><p>El tercero mostrado es el titular conservado en el pago. Su identidad fiscal debe validarse con el RUT. Históricos sin fecha comprobada y traslados internos quedan separados. Los giros son brutos, sin netear reintegros. Un pago puede aparecer en varias tiendas; el total cuenta pagos distintos.</p>`+showTable('Total girado por tienda aliada',g.stores,true)+showTable('Total girado por tercero registrado',g.thirdParties,true)+showTable('Detalle de giros',g.detail)+showTable('Giros por validar',g.pending)+showTable('Traslados internos y otras exclusiones',g.excluded);
 }
+let selectionVersion=0;
+async function cargarEjecutivos(){
+  const version=++selectionVersion;
+  const enabled=$('kind').value==='executive';
+  $('executive-filter').hidden=!enabled;
+  $('executive').disabled=true;
+  $('executive').replaceChildren(new Option('Selecciona un ejecutivo',''));
+  $('load').disabled=enabled;
+  if(!enabled)return;
+  try{
+    const list=await all('ejecutivos','id,nombre');
+    if(version!==selectionVersion)return;
+    if(!list.length)throw Error('No hay ejecutivos disponibles.');
+    list.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+    for(const row of list)$('executive').add(new Option(row.nombre,row.id));
+    $('executive').disabled=false;
+    $('load').disabled=false;
+  }catch(error){
+    if(version===selectionVersion)$('status').textContent='Vuelve a seleccionar el informe para reintentar. '+error.message;
+  }
+}
+
+function prepareExecutive(data,from,to){
+  for(const h of data.creditos_historicos_plataforma){
+    h.datos_origen={origen_codigo:h.origen,fecha_real_pago:h.fecha_real};
+    h.politica_historica_snapshot={origen_codigo:h.origen_snapshot,origen_asociado:h.asociado,fecha_pago_bancario:h.fecha_banco};
+  }
+  const option=$('executive').selectedOptions[0];
+  const transfers=KoraGirosAliados.build(data,from,to);
+  const portfolio=KoraGirosEjecutivo.build(data,transfers,{id:option.value,nombre:option.textContent});
+  return {
+    portfolio, executiveId:option.value,
+    sources:Object.entries(data).map(([Fuente,rows])=>({Fuente,Registros:rows.length}))
+  };
+}
+
+function showExecutive(p){
+  const cop=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:0});
+  const rows=p.tiendas.map(t=>({'Cliente comercial':t.cliente,Tienda:t.tienda,'Total acumulado':cop.format(t.total)}));
+  return '<div class="cards"><article><small>Total acumulado · '+esc(p.nombre)+'</small><strong>'+
+    esc(cop.format(p.total))+'</strong><small>'+p.ordenes+' órdenes y '+p.registros+
+    ' créditos históricos declarados pagados sin orden. Excel conserva los centavos y señala las fechas estimadas.</small></article></div>'+
+    showTable('Acumulado por tienda',rows,true);
+}
 async function load(event){
   event.preventDefault();
   if(busy) return;
   limpiar();
   const kind=$('kind').value, f=$('from').value, t=$('to').value;
+  const executiveId=$('executive').value;
+  if(kind==='executive'&&!executiveId)return;
   if(!Object.hasOwn(fuentes,kind)) return;
   bloquear(true);
   $('status').className='';
   try{
     KoraFinancialReports.build({},f,t);
-    const data={}, names=fuentes[kind];
+    const data={}, names=fuentes[kind], columns=kind==='executive'?executiveColumns:tables;
     for(let i=0;i<names.length;i+=3){
       $('status').textContent='Consultando el informe…';
-      await Promise.all(names.slice(i,i+3).map(async name=>{data[name]=await all(name,tables[name]);}));
+      await Promise.all(names.slice(i,i+3).map(async name=>{data[name]=await all(name,columns[name]);}));
     }
-    if(kind!==$('kind').value||f!==$('from').value||t!==$('to').value) throw Error('Los filtros cambiaron. Vuelve a consultar.');
+    if(kind!==$('kind').value||f!==$('from').value||t!==$('to').value||executiveId!==$('executive').value) throw Error('Los filtros cambiaron. Vuelve a consultar.');
     raw=data;
-    report=KoraFinancialReports.build(data,f,t,{calendarioHistorico:kind==='annual'});
+    report=kind==='executive'?prepareExecutive(data,f,t):KoraFinancialReports.build(data,f,t,{calendarioHistorico:kind==='annual'});
     stamp=new Date().toISOString();
     report.period={from:f,to:t}; report.consultedAt=stamp;
     if(['annual','commission','giros'].includes(kind))report.allyTransfers=KoraGirosAliados.build(data,f,t);
     const title=$('kind').selectedOptions[0].textContent;
     const previews = {
+      executive:()=>showExecutive(report.portfolio),
       bank:()=>showTable('Libro de Banco',report.ledger),
       reconciliation:()=>showTable('Esperado frente a confirmado',report.reconc)+showTable('Abonos',report.deposits),
       giros:()=>showGiros(report.allyTransfers),
@@ -89,12 +155,33 @@ async function load(event){
   }finally{bloquear(false);}
 }
 function sheet(wb,name,rs){const clean=rs.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v!==null&&typeof v==='object'?JSON.stringify(v):v??'Sin dato'])));const ws=XLSX.utils.json_to_sheet(clean.length?clean:[{Resultado:'Sin registros'}]);for(const [address,cell] of Object.entries(ws)){if(!address.startsWith('!')&&typeof cell.v==='string'){cell.t='s';delete cell.f;}}ws['!cols']=Object.keys(clean[0]||{Resultado:0}).map(()=>({wch:25}));if(ws['!ref'])ws['!autofilter']={ref:ws['!ref']};XLSX.utils.book_append_sheet(wb,ws,name.slice(0,31));}
-async function exportReport(kind){if(!report||!raw||busy||kind!==$('kind').value||report.period.from!==$('from').value||report.period.to!==$('to').value)return;if(kind==='annual'||kind==='commission'||kind==='giros'){bloquear(true);disable(true);try{if(kind==='giros')await KoraExogenaWorkbook.downloadGiros(report,raw);else if(kind==='commission')await KoraExogenaWorkbook.downloadCommission(report,raw);else await KoraExogenaWorkbook.download(report,raw);$('status').textContent=kind==='giros'?'Resumen de giros descargado.':kind==='commission'?'Informe de comisión descargado.':'Excel preparado. Si no se abrió la descarga, usa Guardar Excel de exógena.';}catch(e){$('status').textContent='No se generó el Excel: '+e.message;}finally{bloquear(false);disable(false);}return;}const wb=XLSX.utils.book_new();sheet(wb,'Leer primero',[{Informe:kind,Desde:report.period.from,Hasta:report.period.to,'Consultado UTC':stamp,Fuente:'KORA','Alcance':'Solo lectura. Base de revisión, no archivo DIAN. No certifica cobertura anual completa.','Históricos':'Declarados por Gerencia; sin fecha real se agrupan por fecha crédito. Separados de pagos registrados.','Banco':'Aperturas, ajustes y reversos son registros separados. Confirmación no equivale a conciliación de extracto.','Identidad':'Snapshot del pago cuando existe; ficha actual o asociación histórica deben validarse.','Soportes':'Rutas de referencia privadas; acceder con sesión autorizada de KORA.'}]);
+async function exportReport(kind){
+  if(!report||!raw||busy||kind!==$('kind').value||report.period.from!==$('from').value||report.period.to!==$('to').value)return;
+  if(kind==='executive'&&report.executiveId!==$('executive').value)return;
+  if(['executive','annual','commission','giros'].includes(kind)){
+    bloquear(true);
+    disable(true);
+    try{
+      if(kind==='executive')await KoraExogenaWorkbook.downloadExecutive(report.portfolio);
+      else if(kind==='giros')await KoraExogenaWorkbook.downloadGiros(report,raw);
+      else if(kind==='commission')await KoraExogenaWorkbook.downloadCommission(report,raw);
+      else await KoraExogenaWorkbook.download(report,raw);
+      const messages={
+        executive:'Excel por ejecutivo descargado.',giros:'Resumen de giros descargado.',
+        commission:'Informe de comisión descargado.',annual:'Excel preparado. Si no se abrió la descarga, usa Guardar Excel de exógena.'
+      };
+      $('status').textContent=messages[kind];
+    }catch(e){$('status').textContent='No se generó el Excel: '+e.message;}
+    finally{bloquear(false);disable(false);}
+    return;
+  }
+  const wb=XLSX.utils.book_new();sheet(wb,'Leer primero',[{Informe:kind,Desde:report.period.from,Hasta:report.period.to,'Consultado UTC':stamp,Fuente:'KORA','Alcance':'Solo lectura. Base de revisión, no archivo DIAN. No certifica cobertura anual completa.','Históricos':'Declarados por Gerencia; sin fecha real se agrupan por fecha crédito. Separados de pagos registrados.','Banco':'Aperturas, ajustes y reversos son registros separados. Confirmación no equivale a conciliación de extracto.','Identidad':'Snapshot del pago cuando existe; ficha actual o asociación histórica deben validarse.','Soportes':'Rutas de referencia privadas; acceder con sesión autorizada de KORA.'}]);
 if(kind==='bank'){sheet(wb,'Resumen',report.bankSummary);sheet(wb,'Libro Banco',report.ledger);sheet(wb,'Cuentas y cortes',raw.banco_creditek_cuentas);sheet(wb,'Aplicacion facturas',raw.banco_creditek_aplicaciones_proveedor);sheet(wb,'Facturas proveedor',raw.facturas_proveedor);}
 if(kind==='reconciliation'){sheet(wb,'Resumen conciliacion',report.reconciliationSummary);sheet(wb,'Esperado y confirmado',report.reconc);sheet(wb,'Abonos y evidencia',report.deposits);const ids=new Set(report.reconc.map(x=>x.ID)),deps=new Set(report.deposits.map(x=>x.ID));sheet(wb,'Aplicaciones',raw.cobros_allocations.filter(x=>ids.has(x.expected_id)||deps.has(x.deposit_id)));}
 sheet(wb,'Cobertura',report.sources);XLSX.writeFile(wb,`KORA-${kind==='annual'?'Exogena':kind==='bank'?'Libro-Banco':'Conciliacion'}-${report.period.from}-${report.period.to}.xlsx`);}
 async function init(){try{const {data:{session},error}=await sb.auth.getSession();if(error)throw error;if(!session)throw Error('Inicia sesión en KORA para consultar.');const {data:p,error:e}=await sb.from('perfiles').select('id,rol,activo').eq('id',session.user.id).single();if(e)throw e;if(!p?.activo||!['gerencia','auditoria'].includes(p.rol)||!['d1782db6-bacc-4caf-af6f-ce1b8d1c0391','6de0ad26-64af-4966-8cd9-d468880af627'].includes(p.id))throw Error('Informe reservado a los responsables financieros.');const today=KoraFinancialReports.date(new Date().toISOString());$('from').value=today.slice(0,4)+'-01-01';$('to').value=today;$('app').hidden=false;$('app').classList.add('show');$('status').textContent='Selecciona el informe y el período.';$('report-form').onsubmit=load;
 function alCambiarFiltro(){limpiar(); $('status').textContent='Pulsa Consultar para ver el informe.';}
-for(const id of ['from','to','kind']){ $(id).oninput=alCambiarFiltro; $(id).onchange=alCambiarFiltro; }
+for(const id of ['from','to','kind','executive']){ $(id).oninput=alCambiarFiltro; $(id).onchange=alCambiarFiltro; }
+$('kind').addEventListener('change',cargarEjecutivos);
 document.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>exportReport(b.dataset.export));}catch(e){$('status').textContent=e.message;$('status').className='error';}}
 init();})();

@@ -87,7 +87,7 @@
       { label: 'Presupuestos', href: 'presupuestos.html', icon: 'target', roles: ['gerencia', 'auditoria'] },
       { label: 'Banco Creditek', href: 'banco-creditek.html', icon: 'landmark', roles: ['gerencia', 'auditoria'], users: [...DOCUMENT_MANAGERS] },
       { label: 'PYG por negocio', href: 'pyg.html', icon: 'chart-no-axes-combined', roles: ['gerencia', 'auditoria'], users: [...FINANCIAL_CONTROLLERS] },
-      { label: 'Información exógena e informes', href: 'exogena.html', icon: 'landmark', roles: ['gerencia', 'auditoria'], users: [...DOCUMENT_MANAGERS] },
+      { label: 'Informes contables', href: 'exogena.html', icon: 'landmark', roles: ['gerencia', 'auditoria'], users: [...DOCUMENT_MANAGERS] },
       { label: 'Editar o anular documentos', href: 'documentos-gestion.html', icon: 'file-pen-line', roles: ['gerencia', 'auditoria'], users: [...DOCUMENT_MANAGERS] },
       { label: 'Ajustes de Gerencia', href: 'ajustes-gerencia.html', icon: 'scale', roles: ['gerencia', 'auditoria'], users: [...DOCUMENT_MANAGERS] },
       { label: 'Gastos y retiros', href: 'finanzas-programadas.html?vista=general', icon: 'hand-coins', users: [...FINANCIAL_CONTROLLERS] },

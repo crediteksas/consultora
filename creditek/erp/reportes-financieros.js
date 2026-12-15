@@ -1,6 +1,13 @@
 (function(){'use strict';
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const env=window.__KORA_ENV__,sb=supabase.createClient(env.KORA_ERP_SUPABASE_URL,env.KORA_ERP_SUPABASE_ANON_KEY);
+const bank=$('bankIncome');
+if(bank)window.KoraBankIncome=start;
+else {
+  const env=window.__KORA_ENV__;
+  start(supabase.createClient(env.KORA_ERP_SUPABASE_URL,env.KORA_ERP_SUPABASE_ANON_KEY));
+}
+function start(sb){
+const root=bank||document;
 const tables={
  banco_creditek_movimientos:'*',banco_creditek_cuentas:'*',banco_creditek_pagos_proveedor:'*',banco_creditek_aplicaciones_proveedor:'*',
  proveedores:'id,nombre,nit',facturas_proveedor:'id,proveedor_id,numero,fecha,saldo',
@@ -43,7 +50,7 @@ const fuentes = {
   review: Object.keys(tables),
 };
 function disable(value){
-  document.querySelectorAll('[data-export]').forEach(button=>{
+  root.querySelectorAll('[data-export]').forEach(button=>{
     button.hidden = !report || button.dataset.export !== $('kind').value;
     button.disabled = value || button.hidden;
   });
@@ -51,15 +58,15 @@ function disable(value){
 function limpiar(){
   report=null; raw=null;
   $('results').hidden=true;
-  $('annualDownload').replaceChildren(); $('annualDownload').hidden=true;
+  if(!bank){$('annualDownload').replaceChildren(); $('annualDownload').hidden=true;}
   $('coverage').replaceChildren(); $('preview').replaceChildren();
   window.KoraBankReview?.reset();
   disable(true);
 }
 function bloquear(value){
   busy=value;
-  for(const id of ['load','kind','from','to','incomePlatform']) $(id).disabled=value;
-  $('executive').disabled=value || $('kind').value!=='executive';
+  for(const id of ['load','kind','from','to','incomePlatform']) if($(id))$(id).disabled=value;
+  if(!bank)$('executive').disabled=value || $('kind').value!=='executive';
 }
 async function all(table,columns){let out=[],expected=null;for(let start=0;;start+=500){let q=sb.from(table).select(columns,{count:'exact'});if(table==='banco_creditek_aplicaciones_proveedor')q=q.order('solicitud_id').order('orden').order('factura_id');else q=q.order(table==='origenes'?'codigo':'id');q=q.range(start,start+499);const {data,error,count}=await q;if(error)throw Error(table+': '+error.message);if(expected!==null&&count!==expected)throw Error('Los datos cambiaron durante la consulta. Vuelve a consultar.');expected=count;out.push(...data);if(data.length<500){if(out.length!==expected)throw Error('Consulta incompleta de '+table);return out;}}}
 function showTable(title,rs,open=false){if(!rs.length)return `<p>${esc(title)}: sin registros para el período.</p>`;const keys=[...new Set(rs.flatMap(r=>Object.keys(r)))];return `<details${open?' open':''}><summary>${esc(title)} · ${rs.length} registros</summary><p>${open?'Resumen completo del período.':'Vista previa: primeros 30. Excel incluye todos los registros.'}</p><div class="scroll"><table><thead><tr>${keys.map(k=>'<th>'+esc(k)+'</th>').join('')}</tr></thead><tbody>${(open?rs:rs.slice(0,30)).map(r=>'<tr>'+keys.map(k=>'<td>'+esc(typeof r[k]==='number'&&/Total girado|^Valor$|^Importe total del pago$/.test(k)?new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:0}).format(r[k]):r[k]??'Sin dato')+'</td>').join('')+'</tr>').join('')}</tbody></table></div></details>`}
@@ -116,8 +123,9 @@ async function load(event){
   event.preventDefault();
   if(busy) return;
   limpiar();
-  const epoch=sessionEpoch,platform=$('incomePlatform').value,kind=$('kind').value, f=$('from').value, t=$('to').value;
-  const executiveId=$('executive').value;
+  const epoch=sessionEpoch,platform=$('incomePlatform')?.value,kind=$('kind').value, f=$('from').value, t=$('to').value;
+  const executiveId=$('executive')?.value;
+  if(Boolean(bank)!==(kind==='ingresos'))return;
   if(kind==='executive'&&!executiveId)return;
   if(!Object.hasOwn(fuentes,kind)) return;
   bloquear(true);
@@ -180,7 +188,7 @@ async function load(event){
 function sheet(wb,name,rs){const clean=rs.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v!==null&&typeof v==='object'?JSON.stringify(v):v??'Sin dato'])));const ws=XLSX.utils.json_to_sheet(clean.length?clean:[{Resultado:'Sin registros'}]);for(const [address,cell] of Object.entries(ws)){if(!address.startsWith('!')&&typeof cell.v==='string'){cell.t='s';delete cell.f;}}ws['!cols']=Object.keys(clean[0]||{Resultado:0}).map(()=>({wch:25}));if(ws['!ref'])ws['!autofilter']={ref:ws['!ref']};XLSX.utils.book_append_sheet(wb,ws,name.slice(0,31));}
 async function exportReport(kind){
   if(!report||!raw||busy||kind!==$('kind').value||report.period.from!==$('from').value||report.period.to!==$('to').value)return;
-  if(kind==='ingresos'){if(report.platform!==$('incomePlatform').value)return;const wb=XLSX.utils.book_new(),r=report.income,data=KoraIngresosInforme.rows(r);sheet(wb,'Leer primero',[{Informe:'Recibido de plataformas y Meico',Remitente:r.selected==='meico'?'Meico':KoraIngresosPlataformas.names[r.selected]||'Todos',Desde:r.from,Hasta:r.to,Cuenta:raw.documents[0].cuenta_referencia,'Consultado UTC':stamp,Alcance:'Informativo: no modifica saldos, caja, cartera ni liquidaciones. Abonos identificados, no utilidad.','Meses sin extracto':r.missingMonths.join(', ')||'Ninguno','Confirmaciones manuales':'No consultadas.'}]);if(r.selected!=='meico')for(const [name,key] of [['Por plataforma','resumen'],['Por mes','meses'],['Abonos del extracto','detalle'],['Remitentes pendientes','pendientes']])sheet(wb,name,data[key]);
+  if(kind==='ingresos'){if(!window.XLSX){$('status').textContent='Excel no está disponible. Recarga la página y vuelve a intentar.';return;}if(report.platform!==$('incomePlatform').value)return;const wb=XLSX.utils.book_new(),r=report.income,data=KoraIngresosInforme.rows(r);sheet(wb,'Leer primero',[{Informe:'Recibido de plataformas y Meico',Remitente:r.selected==='meico'?'Meico':KoraIngresosPlataformas.names[r.selected]||'Todos',Desde:r.from,Hasta:r.to,Cuenta:raw.documents[0].cuenta_referencia,'Consultado UTC':stamp,Alcance:'Informativo: no modifica saldos, caja, cartera ni liquidaciones. Abonos identificados, no utilidad.','Meses sin extracto':r.missingMonths.join(', ')||'Ninguno','Confirmaciones manuales':'No consultadas.'}]);if(r.selected!=='meico')for(const [name,key] of [['Por plataforma','resumen'],['Por mes','meses'],['Abonos del extracto','detalle'],['Remitentes pendientes','pendientes']])sheet(wb,name,data[key]);
     if(!r.selected||r.selected==='meico'){
       sheet(wb,'Meico por mes',[...data.mesesMeico,{Mes:'Total disponible',Cobertura:r.missingMonths.length?'Parcial':'Completa',Abonos:r.meico.length,'Meico COP':r.meicoTotal/100}]);
       sheet(wb,'Abonos Meico',data.meico);
@@ -208,10 +216,11 @@ async function exportReport(kind){
 if(kind==='bank'){sheet(wb,'Resumen',report.bankSummary);sheet(wb,'Libro Banco',report.ledger);sheet(wb,'Cuentas y cortes',raw.banco_creditek_cuentas);sheet(wb,'Aplicacion facturas',raw.banco_creditek_aplicaciones_proveedor);sheet(wb,'Facturas proveedor',raw.facturas_proveedor);}
 if(kind==='reconciliation'){sheet(wb,'Resumen conciliacion',report.reconciliationSummary);sheet(wb,'Esperado y confirmado',report.reconc);sheet(wb,'Abonos y evidencia',report.deposits);const ids=new Set(report.reconc.map(x=>x.ID)),deps=new Set(report.deposits.map(x=>x.ID));sheet(wb,'Aplicaciones',raw.cobros_allocations.filter(x=>ids.has(x.expected_id)||deps.has(x.deposit_id)));}
 sheet(wb,'Cobertura',report.sources);XLSX.writeFile(wb,`KORA-${kind==='annual'?'Exogena':kind==='bank'?'Libro-Banco':'Conciliacion'}-${report.period.from}-${report.period.to}.xlsx`);}
-async function init(){try{const {data:{session},error}=await sb.auth.getSession();if(error)throw error;if(!session)throw Error('Inicia sesión en KORA para consultar.');const {data:p,error:e}=await sb.from('perfiles').select('id,rol,activo').eq('id',session.user.id).single();if(e)throw e;if(!p?.activo||!['gerencia','auditoria'].includes(p.rol)||!['d1782db6-bacc-4caf-af6f-ce1b8d1c0391','6de0ad26-64af-4966-8cd9-d468880af627'].includes(p.id))throw Error('Informe reservado a los responsables financieros.');const today=KoraFinancialReports.date(new Date().toISOString());$('from').value=today.slice(0,4)+'-01-01';$('to').value=today;$('app').hidden=false;$('app').classList.add('show');$('status').textContent='Selecciona el informe y el período.';$('report-form').onsubmit=load;
+async function init(){try{const {data:{session},error}=await sb.auth.getSession();if(error)throw error;if(!session)throw Error('Inicia sesión en KORA para consultar.');const {data:p,error:e}=await sb.from('perfiles').select('id,rol,activo').eq('id',session.user.id).single();if(e)throw e;if(!p?.activo||!['gerencia','auditoria'].includes(p.rol)||!['d1782db6-bacc-4caf-af6f-ce1b8d1c0391','6de0ad26-64af-4966-8cd9-d468880af627'].includes(p.id))throw Error('Informe reservado a los responsables financieros.');const today=KoraFinancialReports.date(new Date().toISOString());$('from').value=today.slice(0,4)+'-01-01';$('to').value=today;$('app').hidden=false;$('app').classList.add('show');if(bank)bank.hidden=false;$('status').textContent=bank?'Selecciona el período y el remitente.':'Selecciona el informe y el período.';$('report-form').onsubmit=load;
 sb.auth.onAuthStateChange?.((event,session)=>{if(event==='SIGNED_OUT'||!session||session.user.id!==p.id){sessionEpoch++;limpiar();$('app').hidden=true;$('app').classList.remove('show');$('status').textContent='Inicia sesión en KORA para consultar.';}});
-function alCambiarFiltro(){limpiar(); $('incomePlatformField').hidden=$('kind').value!=='ingresos'; $('status').textContent='Pulsa Consultar para ver el informe.';}
-for(const id of ['from','to','kind','executive','incomePlatform']){ $(id).oninput=alCambiarFiltro; $(id).onchange=alCambiarFiltro; }
-$('kind').addEventListener('change',cargarEjecutivos);
-document.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>exportReport(b.dataset.export));}catch(e){$('status').textContent=e.message;$('status').className='error';}}
-init();})();
+function alCambiarFiltro(){limpiar(); $('status').textContent='Pulsa Consultar para ver el informe.';}
+for(const id of ['from','to','kind','executive','incomePlatform']){ if(!$(id))continue; $(id).oninput=alCambiarFiltro; $(id).onchange=alCambiarFiltro; }
+if(!bank)$('kind').addEventListener('change',cargarEjecutivos);
+root.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>exportReport(b.dataset.export));}catch(e){$('status').textContent=e.message;$('status').className='error';}}
+init();}
+})();

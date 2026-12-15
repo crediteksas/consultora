@@ -13,12 +13,40 @@
 body{margin:0;background:#f6f9fd;color:#10213b;font-family:Inter,Arial,sans-serif}
 .page{max-width:1120px;margin:auto;padding:28px 24px 60px}.panel{background:#fff;border:1px solid #dce5f0;border-top:3px solid #14b8c8;border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 3px 12px #10213b08}
 h1{font-size:29px;margin:0 0 9px}h2{font-size:20px;margin:0 0 10px}p{line-height:1.5;color:#516176}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:16px 0}.field{display:flex;flex-direction:column;gap:7px;font-weight:650}.field input,.field select,.field textarea{box-sizing:border-box;width:100%;font:inherit;color:#10213b;border:1px solid #cbd7e5;border-radius:10px;padding:11px 12px;background:#fff}.field textarea{min-height:80px;resize:vertical}.wide{grid-column:1/-1}.btn{border:1px solid #cbd7e5;border-radius:10px;background:#fff;color:#10213b;padding:10px 16px;font-weight:700;cursor:pointer}.btn.primary{background:#10213b;color:#fff;border-color:#10213b}.btn:disabled{opacity:.45;cursor:not-allowed}.card{border:1px solid #dce5f0;border-radius:12px;padding:16px;margin:12px 0}.tag{display:inline-block;background:#e9f4fc;border-radius:16px;padding:4px 10px;font-size:13px}.tag.pagado{background:#d9faec}.tag.rechazado{background:#ffe5e5}.tag.autorizado{background:#fff3d6}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.muted{font-size:13px}.error{color:#a32b24}.ok{color:#176d4e}#app[hidden]{display:none!important}
+
+#bankIncome summary{cursor:pointer;font-weight:700;padding:10px 0;color:#102641}
+#bankIncome>summary{font-size:19px;color:#006e76}
+#bankIncome .grid{align-items:end;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+#bankIncome .field,#bankIncome input,#bankIncome select{min-width:0;max-width:100%}
+#bankIncome .cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+#bankIncome article{padding:16px;background:#eef8fa;border-radius:12px;overflow-wrap:anywhere}
+#bankIncome strong{display:block;font-size:22px;margin:8px 0}
+#bankIncome .scroll{max-height:480px;overflow:auto}
+#bankIncome th,#bankIncome td{min-width:135px;overflow-wrap:anywhere;padding:10px}
+#bankIncome th{background:#102641;color:white}
+#bankIncome [hidden],#bankIncome[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/design-system/components/creditek-liquid.css?v=1.0.0" media="screen">
 <link rel="stylesheet" href="kora-finish.css?v=1.0.0" media="screen">
 </head><body data-kora-requires-auth="true" data-kora-finish="2026.11"><div id="app" hidden><main class="main-content"><div class="page">
-<h1>Banco Creditek</h1><p><a class="btn" href="exogena.html">Descargar Libro de Banco, conciliación y exógena</a></p>
+<h1>Banco Creditek</h1>
 <p>Cuenta empresarial terminada en 4006. Consulta aquí el saldo de control, los cobros bancarios y el libro de movimientos.</p>
+<details class="panel" id="bankIncome" hidden>
+  <summary>Informe de ingresos de plataformas y Meico</summary>
+  <form id="report-form" class="grid">
+    <input type="hidden" id="kind" value="ingresos">
+    <label class="field">Desde<input id="from" type="date" required></label>
+    <label class="field">Hasta<input id="to" type="date" required></label>
+    <label class="field">Remitente<select id="incomePlatform"><option value="">Todos</option><option value="payjoy">PayJoy</option><option value="alo">Aló Credit</option><option value="krediya">KrediYA</option><option value="addi">Addi</option><option value="meico">Meico</option></select></label>
+    <button class="btn primary" id="load" type="submit">Consultar ingresos</button>
+  </form>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section id="results" hidden>
+    <button class="btn primary" type="button" data-export="ingresos" hidden disabled>Descargar Excel</button>
+    <div id="preview"></div>
+    <details><summary>Extractos consultados</summary><div id="coverage"></div></details>
+  </section>
+</details>
 <section class="panel" aria-label="Cobros bancarios de plataformas">
   <p>Registra y concilia aquí únicamente los abonos de plataformas comprobados en el banco. Los importes esperados no son dinero recibido. Este control de cobros aún no actualiza automáticamente el saldo bancario de control mostrado arriba.</p>
   <div id="cobrosPlataformas" aria-live="polite">Consultando cobros de plataformas…</div>
@@ -26,4 +54,4 @@ h1{font-size:29px;margin:0 0 9px}h2{font-size:20px;margin:0 0 10px}p{line-height
 <section class="panel"><h2>Cuenta de origen</h2><div id="cuentaEstado" aria-live="polite">Cargando…</div></section>
 <p class="muted">El saldo de control parte del corte que registre Gerencia y descuenta los giros a proveedores registrados en Tesorería. Otros ingresos y salidas bancarias aún deben conciliarse; no se presentan aquí como movimientos verificados.</p>
 
-</div></main></div><script src="cobros-plataformas.js?v=1.4.0" defer></script><script src="banco-creditek.js?v=20261127.1" defer></script></body></html>
+</div></main></div><script src="cobros-plataformas.js?v=1.4.0" defer></script><script src="ingresos-plataformas-domain.js?v=20261215-2" defer></script><script src="ingresos-plataformas-informe.js?v=20261215-2" defer></script><script src="reportes-financieros-domain.js?v=20261214-ejecutivo1" defer></script><script src="reportes-financieros.js?v=20261215-3" defer></script><script src="banco-creditek.js?v=20261215-3" defer></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" defer></script></body></html>

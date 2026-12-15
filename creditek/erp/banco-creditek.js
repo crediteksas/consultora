@@ -174,6 +174,7 @@
     if(error||!p?.activo||!((p.id===MAITE&&p.rol==='auditoria')||(p.id===OSCAR&&p.rol==='gerencia')))return;
     perfil=p;if(!isTreasury)$('app').hidden=false;
     if(!isTreasury){
+      window.KoraBankIncome?.(sb);
       try{const result=await sb.from('banco_creditek_cuentas').select('*').eq('numero_cuenta','87600004006').maybeSingle();if(result.error)throw result.error;cuenta=result.data;renderCuenta();$('cuentaEstado').dataset.koraReportSource='banco';$('cuentaEstado').koraReportData=reportData;reporteListo=true;}
       catch(e){$('cuentaEstado').textContent='No fue posible cargar Banco: '+e.message;}
       try{if(!window.CreditekCobrosPlataformas)throw new Error('No se cargó el módulo de cobros.');const cobros=window.CreditekCobrosPlataformas.create({sb,canEdit:p.id===OSCAR,canVoid:p.id===OSCAR,compactBank:true,openDetails:new URLSearchParams(location.search).get('vista')==='cobros'});await cobros.mount($('cobrosPlataformas'));if(new URLSearchParams(location.search).get('vista')==='cobros')$('cobrosPlataformas').scrollIntoView({block:'start'});}catch(e){$('cobrosPlataformas').textContent='No fue posible consultar cobros de plataformas: '+e.message;}

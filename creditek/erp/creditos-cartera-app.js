@@ -156,7 +156,7 @@
         if(['hoy','futuro'].includes(vista.value))return grupo(r)==='activas' && r.proxima && (r.proxima<=hoy)===(vista.value==='hoy');
         return grupo(r)===vista.value;
       });
-      $('liqResumen').textContent=visibles.length+' visibles · '+ventas.filter(r=>r.excepcion==='revision').length+' con NOVA en revisión al vender (total) · '+ventas.filter(r=>grupo(r)==='revision').length+' por verificar en total · '+ventas.filter(r=>!r.revision&&r.proxima&&r.proxima<=hoy).length+' para hoy o vencidas';
+      $('liqResumen').textContent=visibles.length+' visibles · '+ventas.filter(r=>grupo(r)==='activas').length+' para gestión en total · '+ventas.filter(r=>grupo(r)==='revision').length+' con incidencias de liquidación · '+ventas.filter(r=>!r.revision&&r.proxima&&r.proxima<=hoy).length+' para hoy o vencidas';
       $('liqFilas').replaceChildren(...visibles.map(r=>{
         const tr=document.createElement('tr');
         const btn=document.createElement('button');btn.className='btn';btn.type='button';
@@ -164,7 +164,7 @@
         const celda=tr.insertCell();celda.append(btn);
         if(r.excepcion){
           const aviso=document.createElement('div');
-          aviso.textContent=r.excepcion==='revision'?'NOVA en revisión al vender':'Validación por comprobar';
+          aviso.textContent=r.excepcion==='revision'?'Historial · NOVA en revisión al vender':'Historial · Sin constancia de validación previa';
           celda.append(aviso);
         }
         for(const texto of [etiqueta(r),r.cliente||'Nombre pendiente',r.tienda||r.origen||'Por identificar',r.monto==null?'—':D.money(r.monto),r.lote])tr.insertCell().textContent=texto;
@@ -190,7 +190,7 @@
     }
     function historial(r){
       $('liqHistorial').replaceChildren(...r.historial.map(n=>{
-        const li=document.createElement('li');li.textContent=hora(n.creada)+' · '+n.nota+(n.proxima?' · Próxima revisión '+n.proxima:'');return li;
+        const li=document.createElement('li');li.textContent=hora(n.creada)+' · '+n.nota+(n.proxima?' · Próximo seguimiento '+n.proxima:'');return li;
       }));
     }
     async function abrirVenta(r){
@@ -206,10 +206,9 @@
         actual=fila;$('liqDia').min=datos.hoy;$('liqDia').value=fila.proxima>=datos.hoy?fila.proxima:'';
         $('liqEdicion').hidden=false;
         if(fila.excepcion){
-          $('liqExcepcion').textContent=(fila.excepcion==='revision'
-            ? 'Excepción de venta. NOVA seguía en revisión al registrar la venta.'
-            : 'Ventas registró una excepción de validación. Falta comprobar el estado de NOVA al vender.')
-            +' Verifica el soporte de entrega y registra una nota y la próxima revisión. Esta marca es histórica.';
+          $('liqExcepcion').textContent='Venta liquidada. No requiere otra aprobación. '+(fila.excepcion==='revision'
+            ? 'NOVA seguía en revisión al vender.'
+            : 'Sin constancia de validación previa en NOVA.');
           $('liqExcepcion').hidden=false;
         }
         const cruce=fila.cruce, corte=cruce?.corte;
@@ -222,16 +221,17 @@
           else if(fila.financiera==='payjoy') resumen=fecha+'Cuotas faltantes reportadas · '+(corte.faltantes??'Sin dato')+'. Pago y mora sin confirmar.';
         }
         $('liqCorte').textContent=resumen;
-        let mensaje='Por verificar · No contactar.';
-        if(corte?.cerrado) mensaje='Sin gestión activa · No contactar.';
-        else if(!corte?.conflicto && ['recorded','verified'].includes(cruce?.status) &&
+        let mensaje='Sin permiso de contacto confirmado para este crédito. No contactar.';
+        if(corte?.conflicto) mensaje='Datos del corte en conflicto. No contactar.';
+        else if(corte?.cerrado) mensaje='Sin gestión activa · No contactar.';
+        else if(['recorded','verified'].includes(cruce?.status) &&
           Array.isArray(cruce.channels) && cruce.channels.every(c=>['call','whatsapp'].includes(c))){
           if(cruce.status==='recorded'){
             const canales=[
               cruce.channels.includes('call')?'Llamada aceptada':'Llamada sin permiso',
               cruce.channels.includes('whatsapp')?'WhatsApp aceptado':'WhatsApp sin permiso'
             ].join(' · ');
-            mensaje='Elección del cliente en NOVA · '+canales+'. '+(cruce.revision_nova?'Solicitud en revisión. ':'')+'Entrega por verificar. No contactar.';
+            mensaje='Elección del cliente en NOVA · '+canales+'. Permiso registrado sin vínculo contractual confirmado en NOVA. No contactar.';
           } else mensaje=cruce.channels.length ? [
             cruce.channels.includes('call')?'Llamada autorizada':'Llamada sin permiso',
             cruce.channels.includes('whatsapp')?'WhatsApp autorizado':'WhatsApp sin permiso'
@@ -239,7 +239,7 @@
 
         }else if(cruce?.status==='no_current_authorization') mensaje='Sin permiso vigente · No contactar.';
         $('liqPermiso').textContent=mensaje;
-      }catch{$('liqPermiso').textContent='Por verificar. Cierra y actualiza las ventas.';}
+      }catch{$('liqPermiso').textContent='No se pudo consultar el permiso. No contactar. Cierra y actualiza las ventas.';}
     }
     form.onsubmit=async e=>{
       e.preventDefault();if(!actual||guardando)return;

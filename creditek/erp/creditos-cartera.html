@@ -87,13 +87,13 @@
     <section id="nova" class="panel"><div class="explainer"><article class="card"><b>Nova decide</b><p>Autoriza o niega antes de que se otorgue el crédito. Cada decisión conserva versión, monto y vigencia.</p></article><article class="card"><b>KORA controla</b><p>Al activarse oficialmente, no permitirá pagar créditos nuevos sin una autorización válida de Nova.</p></article><article class="card"><b>Histórico protegido</b><p>Los créditos anteriores quedan marcados como pre‑Nova y no serán bloqueados retroactivamente.</p></article></div><div class="card"><div id="novaContent"></div></div></section>
         <section class="panel card" id="liquidadas">
       <h2>Ventas de liquidaciones</h2>
-      <p>El valor financiado es el original. Verifica el saldo en la financiera y el permiso en NOVA antes de contactar.</p>
+      <p>Las ventas liquidadas entran automáticamente a Cartera. No requieren otra aprobación de NOVA. El valor financiado es el original.</p>
       <div class="tarea-cabecera">
         <input class="control" type="search" id="liqBusca" aria-label="Buscar cliente, contrato o tienda" placeholder="Cliente, contrato o tienda">
         <select class="control" id="liqEntidad" aria-label="Financiera"></select>
         <select class="control" id="liqVista" aria-label="Seguimiento">
-          <option value="activas">Para gestión</option><option value="excepcion">Excepciones · NOVA en revisión al vender</option><option value="incierta">Validación previa por comprobar</option><option value="hoy">Hoy y vencidas</option>
-          <option value="futuro">Programadas</option><option value="revision">Por verificar</option>
+          <option value="activas">Para gestión</option><option value="excepcion">Historial · NOVA en revisión al vender</option><option value="incierta">Historial · Sin constancia de validación previa</option><option value="hoy">Hoy y vencidas</option>
+          <option value="futuro">Programadas</option><option value="revision">Incidencias de liquidación</option>
           <option value="cerradas">Sin gestión activa</option></select>
         <button type="button" class="btn" id="liqActualizar">Actualizar ventas</button>
       </div>
@@ -104,8 +104,8 @@
           <h3 id="liqTitulo"></h3><p id="liqCliente"></p><p id="liqExcepcion" class="notice" hidden></p><p id="liqCorte"></p><p id="liqPermiso" class="notice" role="status"></p>
           <fieldset id="liqEdicion">
             <label>Nota interna<textarea class="control" id="liqNota" required maxlength="600"></textarea></label>
-            <label>Próxima revisión<input class="control" type="date" id="liqDia"></label>
-            <p>Deja la fecha vacía para quitar la próxima revisión. Esto no registra pagos ni envía mensajes.</p>
+            <label>Próximo seguimiento<input class="control" type="date" id="liqDia"></label>
+            <p>Deja la fecha vacía para quitar la fecha de seguimiento. Esto no registra pagos ni envía mensajes.</p>
             <button class="btn" type="submit">Guardar seguimiento</button>
           </fieldset>
           <p role="status" id="liqAviso"></p>
@@ -164,7 +164,7 @@
 <script src="/creditek/erp/cobra-krediya-domain.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-persistence.js?v=1.0.0"></script>
 <script src="/creditek/erp/cobra-krediya-connection.js?v=1.5.0"></script>
-<script src="creditos-cartera-app.js?v=1.5.2"></script>
+<script src="creditos-cartera-app.js?v=1.5.3"></script>
 <script src="/creditek/erp/krediya-independent-review.js?v=1.0.0"></script>
 <script src="/creditek/erp/krediya-xlsx-bound.js?v=1.1.0"></script>
 <script src="/creditek/erp/krediya-independent-file.js?v=1.0.0"></script>

@@ -32,12 +32,12 @@ h1{font-size:29px;margin:0 0 9px}h2{font-size:20px;margin:0 0 10px}p{line-height
 <h1>Banco Creditek</h1>
 <p>Cuenta empresarial terminada en 4006. Consulta aquí el saldo de control, los cobros bancarios y el libro de movimientos.</p>
 <details class="panel" id="bankIncome" hidden>
-  <summary>Informe de ingresos de plataformas y Meico</summary>
+  <summary>Libro de abonos · plataformas, Meico y otros</summary>
   <form id="report-form" class="grid">
     <input type="hidden" id="kind" value="ingresos">
     <label class="field">Desde<input id="from" type="date" required></label>
     <label class="field">Hasta<input id="to" type="date" required></label>
-    <label class="field">Remitente<select id="incomePlatform"><option value="">Todos</option><option value="payjoy">PayJoy</option><option value="alo">Aló Credit</option><option value="krediya">KrediYA</option><option value="addi">Addi</option><option value="meico">Meico</option></select></label>
+    <label class="field">Remitente<select id="incomePlatform"><option value="">Todos los abonos</option><option value="payjoy">PayJoy</option><option value="alo">Aló Credit</option><option value="krediya">KrediYA</option><option value="addi">Addi</option><option value="meico">Meico</option></select></label>
     <button class="btn primary" id="load" type="submit">Consultar ingresos</button>
   </form>
   <p id="status" role="status" aria-live="polite"></p>
@@ -54,4 +54,4 @@ h1{font-size:29px;margin:0 0 9px}h2{font-size:20px;margin:0 0 10px}p{line-height
 <section class="panel"><h2>Cuenta de origen</h2><div id="cuentaEstado" aria-live="polite">Cargando…</div></section>
 <p class="muted">El saldo de control parte del corte que registre Gerencia y descuenta los giros a proveedores registrados en Tesorería. Otros ingresos y salidas bancarias aún deben conciliarse; no se presentan aquí como movimientos verificados.</p>
 
-</div></main></div><script src="cobros-plataformas.js?v=1.4.0" defer></script><script src="ingresos-plataformas-domain.js?v=20261215-2" defer></script><script src="ingresos-plataformas-informe.js?v=20261215-2" defer></script><script src="reportes-financieros-domain.js?v=20261214-ejecutivo1" defer></script><script src="reportes-financieros.js?v=20261215-3" defer></script><script src="banco-creditek.js?v=20261215-3" defer></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" defer></script></body></html>
+</div></main></div><script src="cobros-plataformas.js?v=1.4.0" defer></script><script src="ingresos-plataformas-domain.js?v=20261215-libro1" defer></script><script src="ingresos-plataformas-informe.js?v=20261215-libro1" defer></script><script src="reportes-financieros-domain.js?v=20261214-ejecutivo1" defer></script><script src="reportes-financieros.js?v=20261215-libro1" defer></script><script src="banco-creditek.js?v=20261215-3" defer></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" defer></script></body></html>

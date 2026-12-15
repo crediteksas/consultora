@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {chromium,webkit} from '@playwright/test';
 const require=createRequire(import.meta.url),XLSX=require('xlsx');
 const account={id:'fixture-month',cuenta_referencia:'Banco ficticio 0001',mes:'2026-01-01',archivo:'ficticio.pdf',archivo_sha256:'a'.repeat(64),contenido_sha256:'b'.repeat(64),cantidad:3,abonos:[{key:'01-3',amount:'47.25',date:'2026-01-03',description:'PAGO DE PROV MEICO S.A.',source:'ficticio.pdf',page:1},{key:'01-1',amount:'100.25',date:'2026-01-02',description:'PAGO DE PROV PAYJOY COLOMBIA',source:'ficticio.pdf',page:1},{key:'01-2',amount:'20.50',date:'2026-01-03',description:'PAGO DE PROV ALO CREDIT SAS',source:'ficticio.pdf',page:1}]};
-async function setup(page,{session=true,active=true,large=false,integrated=false}={}){
+async function setup(page,{session=true,active=true,large=false,integrated=false,fixture=account}={}){
  await page.route('**/*',route=>route.abort());
  let html=await readFile('creditek/erp/banco-creditek.html','utf8');html=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,'');await page.setContent(html);
  await page.evaluate(({account,session,active,large})=>{
@@ -21,7 +21,7 @@ async function setup(page,{session=true,active=true,large=false,integrated=false
     const data=table==='ingresos_plataformas_extractos'?[account]:table==='cobros_deposits'?[{id:'manual',plataforma:'payjoy',importe:'100.25',fecha:null,estado:'activo'}]:[];
     return {data:data.slice(a,b+1),count:data.length};
    }};for(const method of ['insert','update','delete','upsert'])q[method]=()=>{window.__writes.push(method);throw Error('Escritura prohibida');};return q;},rpc(){window.__writes.push('rpc');throw Error('RPC prohibida');}})};
- },{account,session,active,large});
+ },{account:fixture,session,active,large});
  for(const f of ['node_modules/xlsx/dist/xlsx.full.min.js','creditek/erp/reportes-financieros-domain.js','creditek/erp/ingresos-plataformas-domain.js','creditek/erp/ingresos-plataformas-informe.js','creditek/erp/reportes-financieros.js'])await page.addScriptTag({content:await readFile(f,'utf8')});
  if(integrated)await page.addScriptTag({content:await readFile("creditek/erp/banco-creditek.js","utf8")});
  else await page.evaluate(()=>window.KoraBankIncome(window.supabase.createClient()));
@@ -79,4 +79,29 @@ test('el inicio real de Banco permite consultar sin navegar ni registrar movimie
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(await p.evaluate(()=>window.__writes),[]);
  }finally{await browser.close();}
+});
+
+test('libro completo muestra abonos adicionales sin duplicar plataformas y oculta exportación sin cobertura',async()=>{
+ const fixture=structuredClone(account);
+ fixture.abonos.push({...fixture.abonos[1],key:'01-4',description:'TRANSFERENCIA DESDE NEQUI',amount:'1.20'},
+  {...fixture.abonos[1],key:'01-5',description:'REV TRANSFERENCIA',amount:'2.40'});
+ fixture.cantidad=fixture.abonos.length;
+ const b=await chromium.launch({channel:'chrome',headless:true});
+ try{
+  const p=await b.newPage({acceptDownloads:true});
+  await setup(p,{fixture});await query(p);
+  const [file]=await Promise.all([p.waitForEvent('download'),p.click('[data-export="ingresos"]')]);
+  const wb=XLSX.read(await readFile(await file.path()),{type:'buffer'}),rows=k=>XLSX.utils.sheet_to_json(wb.Sheets[k]);
+  assert.equal(rows('Libro completo').length,5);
+  assert.equal(rows('Libro por mes')[0]['Total COP'],171.60);
+  assert.equal(rows('Libro por mes')[1].Cobertura,'Sin extracto');
+  assert.equal(rows('Por identificar')[0]['Importe COP'],1.20);
+  assert.equal(rows('Leer primero')[0]['Reversos y devoluciones COP'],2.40);
+  assert.equal(rows('Leer primero')[0]['Total bruto COP'],171.60);
+  await p.fill('#from','2026-02-01');await p.click('#load');
+  await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Sin extractos'));
+  assert(await p.locator('#results').isHidden());
+  assert(await p.locator('[data-export="ingresos"]').isDisabled());
+  assert.deepEqual(await p.evaluate(()=>window.__writes),[]);
+ }finally{await b.close();}
 });

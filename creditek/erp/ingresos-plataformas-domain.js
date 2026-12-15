@@ -17,8 +17,8 @@ function platform(description){
 }
 function build(data,from,to,selected=''){
  day(from);day(to);if(Number(to.slice(0,4))-Number(from.slice(0,4))>10)throw Error('Consulta hasta diez años por vez');if(from>to)throw Error('Período invertido');
- if(selected&&selected!=='meico'&&!names[selected])throw Error('Plataforma inválida');
- const seen=new Map(),details=[],meico=[],unclassified=[];let duplicates=0;
+ if(selected&&selected!=='meico'&&!Object.hasOwn(names,selected))throw Error('Plataforma inválida');
+ const seen=new Map(),credits=[],details=[],meico=[],unclassified=[];let duplicates=0;
  for(const r of data.bank){
   day(r.date);
   if(!r.key||!r.source||!r.page)throw Error('Falta procedencia del extracto');
@@ -26,6 +26,7 @@ function build(data,from,to,selected=''){
   if(seen.has(r.key)){if(seen.get(r.key)!==signature)throw Error('Conflicto en una línea del extracto');duplicates++;continue;}
   seen.set(r.key,signature);
   if(r.date<from||r.date>to||value<=0)continue;
+  if(!selected)credits.push({...r,cents:value});
   if(r.description==='PAGO DE PROV MEICO S.A.'){
    if(!selected||selected==='meico')meico.push({...r,cents:value});
    continue;
@@ -54,7 +55,7 @@ function build(data,from,to,selected=''){
  meico.sort((a,b)=>a.date.localeCompare(b.date)||a.key.localeCompare(b.key));
  const meicoTotal=meico.reduce((sum,x)=>sum+x.cents,0);
  if(!Number.isSafeInteger(meicoTotal))throw Error('Total fuera de rango');
- return {meico,meicoTotal,from,to,selected,total,details,months,byPlatform,manual,unclassified,duplicates,missingMonths:months.filter(m=>!m.covered).map(m=>m.month)};
+ return {book:selected?null:ledger(credits,months),meico,meicoTotal,from,to,selected,total,details,months,byPlatform,manual,unclassified,duplicates,missingMonths:months.filter(m=>!m.covered).map(m=>m.month)};
 }
 function archive(documents,manual=[]){
  const seen=new Set(),bank=[],coveredMonths=[];
@@ -67,14 +68,62 @@ function archive(documents,manual=[]){
   const rowKeys=new Set();
   for(const row of d.abonos){
    day(row.date);
-   if(!row.date.startsWith(d.mes.slice(0,7))||row.source!==d.archivo||!Number.isInteger(row.page)||row.page<1||!row.key||rowKeys.has(row.key)||cents(row.amount)<=0)throw Error('Abono documental inválido');
-   rowKeys.add(row.key);bank.push({...row,key:d.cuenta_referencia+':'+d.mes+':'+row.key});
+   if(typeof row.description!=='string'||!row.description.trim()||!row.date.startsWith(d.mes.slice(0,7))||row.source!==d.archivo||!Number.isInteger(row.page)||row.page<1||!row.key||rowKeys.has(row.key)||cents(row.amount)<=0)throw Error('Abono documental inválido');
+   rowKeys.add(row.key);bank.push({...row,line:row.key,key:d.cuenta_referencia+':'+d.mes+':'+row.key});
   }
   coveredMonths.push(d.mes.slice(0,7));
  }
  // Coverage is safe only for one selected bank account, never union partial accounts.
  if(new Set(documents.map(d=>d.cuenta_referencia)).size>1)throw Error('Consulta una cuenta bancaria a la vez');
  return {bank,coveredMonths,manual:manual.map(r=>({id:r.id,platform:r.plataforma,amount:r.importe,bankDate:r.fecha,state:r.estado}))};
+}
+function identify(row){
+ const text=row.description;
+ const p=platform(text);
+ if(p)return {group:'platforms',origin:names[p],code:p,kind:'Plataforma'};
+ if(text==='PAGO DE PROV MEICO S.A.')return {group:'meico',origin:'Meico',kind:'Abono de Meico'};
+ if(/^REV(?: |$)/.test(text))return {group:'returned',origin:'Reverso bancario',kind:'Reverso'};
+ if(/^PAGO NO APLICADO(?: |$)/.test(text))return {group:'returned',origin:'Pago no aplicado',kind:'Devolución'};
+ if(text==='ABONO INTERESES AHORROS')return {group:'interest',origin:'Intereses de ahorros',kind:'Intereses'};
+ if(/^RETIRO ENCARGO FIDUCIARIO(?: |$)/.test(text))return {group:'other',origin:'Retiro fiduciario',kind:row.verifiedBy&&row.concept?row.concept:'Retiro fiduciario'};
+ const provider=/^PAGO (?:DE PROV|INTERBANC) (.+)$/.exec(text);
+ if(provider)return {group:'other',origin:provider[1],kind:'Remitente indicado en el extracto'};
+ // Un soporte de cartera acredita la aplicación, no la identidad del ordenante.
+ if(/^TRANSFERENCIA /.test(text)&&typeof row.appliedTo==='string'&&row.appliedTo.trim()&&
+   typeof row.verifiedBy==='string'&&row.verifiedBy.trim()&&/^[a-f0-9]{64}$/.test(row.proofHash||'')&&row.applicationDate){
+  return {group:'b2b',origin:'Cartera B2B · '+row.appliedTo.trim(),
+   kind:'Aplicado en KORA el '+day(row.applicationDate)+' · titular de origen sin confirmar'};
+ }
+ return {group:'pending',origin:'Por identificar',kind:'Falta identificar al remitente'};
+}
+function totalOf(rows){
+ const sum=rows.reduce((s,x)=>s+x.cents,0);
+ if(!Number.isSafeInteger(sum))throw Error('Importe fuera de rango');
+ return sum;
+}
+
+// El libro completo se calcula solo en Todos. Los subtotales son vistas de
+// las mismas líneas positivas del extracto, nunca importes adicionales.
+function ledger(credits,months){
+ const rows=credits.map(x=>({...x,...identify(x)}))
+   .sort((a,b)=>a.date.localeCompare(b.date)||a.key.localeCompare(b.key));
+ const sources=new Map();
+ for(const row of rows){
+  const key=row.group+'|'+row.origin;
+  if(!sources.has(key))sources.set(key,{origin:row.origin,kind:row.group,count:0,total:0});
+  const entry=sources.get(key);
+  entry.count++;entry.total+=row.cents;
+ }
+ const monthly=months.map(({month,covered})=>{
+  if(!covered)return {month,covered};
+  const list=rows.filter(x=>x.date.startsWith(month));
+  const sums=Object.fromEntries(['platforms','meico','b2b','other','interest','returned','pending']
+   .map(k=>[k,totalOf(list.filter(x=>x.group===k))]));
+  return {month,covered,count:list.length,total:totalOf(list),...sums};
+ });
+ const pending=rows.filter(x=>x.group==='pending');
+ return {rows,monthly,pending,unknown:totalOf(pending),total:months.some(m=>m.covered)?totalOf(rows):null,
+  returned:totalOf(rows.filter(x=>x.group==='returned')),sources:[...sources.values()].sort((a,b)=>b.total-a.total)};
 }
 const api={build,cents,platform,names,archive};if(typeof module!=='undefined')module.exports=api;else root.KoraIngresosPlataformas=api;
 })(typeof window==='undefined'?globalThis:window);

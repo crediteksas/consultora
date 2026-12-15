@@ -46,3 +46,27 @@ test('Meico se cuenta aparte por línea positiva y concepto exacto',()=>{
  assert.equal(report('payjoy').meico.length,0);
  assert.equal(report('meico').meico.length,2);
 });
+test('el libro suma cada línea una vez y separa los subtotales sin sumar confirmaciones',()=>{
+ const entradas=['PAGO DE PROV PAYJOY COLOMBIA','PAGO DE PROV MEICO S.A.','ABONO INTERESES AHORROS','REV TRANSFERENCIA','PAGO NO APLICADO EJEMPLO','PAGO INTERBANC EMPRESA FICTICIA','TRANSFERENCIA DESDE NEQUI','RETIRO ENCARGO FIDUCIARIO'];
+ const items=entradas.map((d,i)=>row(String(i),'1.10',d));
+ const r=build(data([...items,items[0],row('extra','-1.10')]),'2026-01-01','2026-02-28');
+ assert.equal(r.book.total,880);assert.equal(r.book.monthly[0].platforms,r.total);
+ assert.equal(r.book.monthly[0].meico,r.meicoTotal);
+ assert.equal(r.book.monthly[0].other,220);assert.equal(r.book.returned,220);
+ assert.equal(r.book.unknown,110);assert.equal(r.book.pending.length,1);
+ assert.equal(r.book.monthly[0].interest,110);assert.equal(r.book.monthly[1].total,undefined);
+ assert.equal(r.book.sources.reduce((s,v)=>s+v.total,0),r.book.total);
+ assert.equal(build(data(items),'2026-02-01','2026-02-28').book.total,null);
+ for(const x of ['meico','payjoy'])assert.equal(build(data(items),'2026-01-02','2026-01-02',x).book,null);
+});
+test('el soporte de cartera acredita la aplicación y conserva la fecha y el origen sin confirmar',()=>{
+ const b={...row('abono','123.45','TRANSFERENCIA DESDE NEQUI'),appliedTo:'Cliente ficticio',
+  applicationDate:'2026-01-03',verifiedBy:'Soporte ficticio',proofHash:'c'.repeat(64)};
+ const book=x=>build(data([x]),'2026-01-01','2026-01-31').book;
+ const r=book(b);
+ assert.deepEqual([r.total,r.monthly[0].b2b,r.unknown,r.rows.length],[12345,12345,0,1]);
+ assert.equal(r.rows[0].date,'2026-01-02');
+ assert.match(r.rows[0].kind,/2026-01-03.*titular de origen sin confirmar/);
+ for(const k of ['proofHash','verifiedBy','appliedTo','applicationDate'])assert.equal(book({...b,[k]:''}).unknown,12345);
+ assert.equal(book({...b,description:'REV TRANSFERENCIA'}).returned,12345);
+});

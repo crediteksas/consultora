@@ -172,9 +172,9 @@ async function load(event){
       }
       const sheets=KoraLiquidado.build(data,f,t,book);
       report={period:{from:f,to:t},sheets};
-      const fmt=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:2});
+      const fmt=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:0});
       const pretty=rows=>rows.map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v==='number'?fmt.format(v):v])));
-      $('preview').innerHTML='<h2>Liquidaciones a aliados</h2><p>Por corte del lote o fecha histórica estimada. Los históricos declarados se incluyen aunque falte el cruce bancario. Cada vista agrupa las mismas partidas.</p>'+
+      $('preview').innerHTML='<h2>Liquidaciones a aliados</h2><p>Pantalla en pesos enteros. El Excel conserva los centavos. Por corte del lote o fecha histórica estimada. Los históricos declarados se incluyen aunque falte el cruce bancario. Cada vista agrupa las mismas partidas.</p>'+
         sheets.slice(0,3).map(([name,rs])=>showTable(name,pretty(rs),true)).join('')+
         showTable('Por revisar',sheets[6][1]);
       $('coverage').textContent='Pagado al aliado. Si falta el receptor histórico, se usa el beneficiario único del comercio según Gerencia. La hoja Detalle indica la fuente. Banco compara movimientos internos de KORA y no certifica el extracto.';

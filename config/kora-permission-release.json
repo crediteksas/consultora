@@ -140,6 +140,10 @@
       "sha256": "52f010be471afb8e6dc37a9ef38e2f546bf3a1937df0f99531eef5c34c0f9a3f"
     },
     {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/release.json",
+      "sha256": "9ed4439183c024236a99c4af75d19da90ecec338aac077b0495bef2a74c41943"
+    },
+    {
       "path": "tests/fixtures/supabase-compat/krediya-comercios/release.json",
       "sha256": "80438bffda1ab81703b68ffc4cf9c158a279423dc426396840554ae93b55c287"
     },

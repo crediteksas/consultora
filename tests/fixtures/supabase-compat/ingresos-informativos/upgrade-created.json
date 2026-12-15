@@ -1,0 +1,7 @@
+[
+  {
+    "schema": "public",
+    "name": "ingresos_plataformas_extractos",
+    "kind": "r"
+  }
+]

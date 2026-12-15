@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Archivo documental informativo de solo lectura. PG17 aislado, instalación completa ficticia de Cartera; no certifica toda producción.",
+  "migration_sha256": {
+    "supabase/migrations/20261211201714_ingresos_plataformas_informativos.sql": "1305419989a9adddefc0d4544df00fc0747c0a184a128d6b8ac6b10845c6b074"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-ingresos-informativos.test.mjs",
+      "sha256": "e8e4c126b75862cda4a0e930620bb0cbb3deb495fcf3ab08d1fa7445ac6bda6d"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/upgrade-before.json",
+      "sha256": "71b8c76d5e795861304708cc7eab1790d997957b7de7d8967b49b4df4a8711e9"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/upgrade-after.json",
+      "sha256": "a4cb207c7ccfb6ef2f639b80730c2d113e6cea01f380e3393606114b4a314956"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/upgrade-contract.json",
+      "sha256": "6e678876f4668d3873d5ed443250632fe450a0c39b6ab16fdf262e4ab7a2f8ce"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/upgrade-created.json",
+      "sha256": "9adb8e3382bc79c3d52673bfcbebb10ad71bee80d710606157b38b2ea5cef1e3"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/rebuild-before.json",
+      "sha256": "a322fa353a8a4ad65f10b9545106dbb9a4f53bcb0baf1be355d6a810dda0439b"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/rebuild-after.json",
+      "sha256": "4cd62c1cb2cb1879892dc80d9033597c3a30c4a5ea789713465e2030ff7cbbb7"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/rebuild-contract.json",
+      "sha256": "6e678876f4668d3873d5ed443250632fe450a0c39b6ab16fdf262e4ab7a2f8ce"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/ingresos-informativos/rebuild-created.json",
+      "sha256": "9adb8e3382bc79c3d52673bfcbebb10ad71bee80d710606157b38b2ea5cef1e3"
+    }
+  }
+}

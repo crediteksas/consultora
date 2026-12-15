@@ -228,6 +228,14 @@ test('abonos externos B2B: Banco, cartera y Tesorería son atómicos; no se reap
 });
 
 test('formulario distingue deuda del cliente, Banco externo y pago directo al proveedor',()=>{
+  // Un rótulo intercambiado puede enviar el abono al destino incorrecto.
+  const destino = pagina.match(/<select[^>]*id="fDestino"[^>]*>([\s\S]*?)<\/select>/)?.[1];
+  assert.ok(destino);
+  const opciones = [...destino.matchAll(/<option[^>]*value="([^"]+)"[^>]*>([^<]+)<\/option>/g)];
+  assert.deepEqual(opciones.map(([,valor,texto])=>[valor,texto.trim()]), [
+    ['creditek','A Banco Creditek · reduce cartera y aumenta Banco'],
+    ['proveedor','Directamente a un proveedor · reduce cartera, sin mover Banco'],
+  ]);
   assert.match(pagina,/A Banco Creditek · reduce cartera y aumenta Banco/);
   assert.match(pagina,/Directamente a un proveedor · reduce cartera, sin mover Banco/);
   assert.match(pagina,/las compensaciones internas no van aquí/);

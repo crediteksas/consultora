@@ -15,6 +15,7 @@
     "health:kora": "node scripts/check-kora-supabase-health.mjs",
     "test": "node --test tests/security/*.test.mjs tests/agentes/*.test.mjs tests/erp/*.test.mjs",
     "test:erp": "node --test tests/erp/*.test.mjs",
+    "pretest:local": "node --test tests/erp/banco-abonos-clientes-b2b.test.mjs tests/erp/payjoy-utilidad-historica.test.mjs tests/e2e/ingresos-plataformas-local.test.mjs",
     "test:local": "node scripts/run-kora-local-tests.mjs",
     "test:config": "node --test tests/config/*.test.mjs",
     "test:design-system": "node --test tests/design-system/*.test.mjs",

@@ -1,7 +1,23 @@
+import lists from '../../creditek/erp/b2b-listas-domain.js';
+import whatsapp from '../../creditek/erp/b2b-whatsapp-domain.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import UI from '../../creditek/erp/b2b-whatsapp-ui.js';
 import {readFileSync} from 'node:fs';
+
+import {runInNewContext} from 'node:vm';
+
+test('Pedidos carga sin window y conserva la misma API en navegador y Node',()=>{
+ const browser={KoraB2BListas:lists, KoraB2BWhatsApp:whatsapp};
+ runInNewContext(readFileSync('creditek/erp/b2b-whatsapp-ui.js','utf8'),browser);
+ const web=browser.KoraB2BWhatsAppUI;
+ assert.equal(typeof web.mount,'function');
+ assert.deepEqual(Object.keys(web).sort(),Object.keys(UI).sort());
+ const items=[row(1),row(2,{producto_id:''})];
+ const before=structuredClone(items);
+ assert.deepEqual(Array.from(web.classify(items),x=>x.state),UI.classify(items).map(x=>x.state));
+ assert.deepEqual(items,before);
+});
 
 const row=(n,extra={})=>({row:n,reference:`Equipo ${n}`,original:`Equipo ${n} $200.000`,producto_id:`p${n}`,proveedor_id:'s',costo:200000,precio_tienda:220000,included:true,...extra});
 test('Revisión separa productos excluidos de encabezados explícitos y conserva todos los datos',()=>{

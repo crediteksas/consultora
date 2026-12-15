@@ -36,7 +36,13 @@ test('rectifica histórico sin pagos nuevos, mantiene cierres y restaura guardas
  insert into treasury_movements(unit,direction,type,amount,status,idempotency_key,liquidation_id) select 'tercerizacion','credit','comision_aliado',1000,'pagado','commission-operation:'||id,liquidation_id from liquidation_operations where cierre_utilidad_at is null;
  insert into liquidation_treasury_destinations select id,39000 from liquidations;`);
  const guards=(await db.query("select pg_get_functiondef('aliados_impedir_cambio_operacion_aprobada()'::regprocedure) def")).rows[0].def;
+ const giros = async () => (await db.query(
+   'select operation_id, pagamos, pago_aliado, total_bonos from liquidation_calculations order by operation_id'
+ )).rows;
+ const originales = await giros();
+ assert.equal(originales.length,57);
  await db.exec(sql);
+ assert.deepEqual(await giros(),originales);
  const r=(await db.query('select count(*) n,sum(diferencia) delta,sum(closed_delta) closed,sum(treasury_delta) treasury from kora_private.rectificacion_payjoy_utilidad_20260910')).rows[0];
  assert.equal(Number(r.n),57);assert.equal(Number(r.delta),8269440);assert.equal(Number(r.closed),1800000);assert.equal(Number(r.treasury),6469440);
  assert.equal((await db.query('select count(*) n from liquidation_operations where cierre_utilidad_at is not null and utilidad_creditek<>resultado_cerrado')).rows[0].n,0);

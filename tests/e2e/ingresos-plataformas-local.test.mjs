@@ -4,13 +4,13 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {chromium,webkit} from '@playwright/test';
 const require=createRequire(import.meta.url),XLSX=require('xlsx');
-const account={id:'fixture-month',cuenta_referencia:'Banco ficticio 0001',mes:'2026-01-01',archivo:'ficticio.pdf',archivo_sha256:'a'.repeat(64),contenido_sha256:'b'.repeat(64),cantidad:2,abonos:[{key:'01-1',amount:'100.25',date:'2026-01-02',description:'PAGO DE PROV PAYJOY COLOMBIA',source:'ficticio.pdf',page:1},{key:'01-2',amount:'20.50',date:'2026-01-03',description:'PAGO DE PROV ALO CREDIT SAS',source:'ficticio.pdf',page:1}]};
+const account={id:'fixture-month',cuenta_referencia:'Banco ficticio 0001',mes:'2026-01-01',archivo:'ficticio.pdf',archivo_sha256:'a'.repeat(64),contenido_sha256:'b'.repeat(64),cantidad:3,abonos:[{key:'01-3',amount:'47.25',date:'2026-01-03',description:'PAGO DE PROV MEICO S.A.',source:'ficticio.pdf',page:1},{key:'01-1',amount:'100.25',date:'2026-01-02',description:'PAGO DE PROV PAYJOY COLOMBIA',source:'ficticio.pdf',page:1},{key:'01-2',amount:'20.50',date:'2026-01-03',description:'PAGO DE PROV ALO CREDIT SAS',source:'ficticio.pdf',page:1}]};
 async function setup(page,{session=true,active=true,large=false}={}){
  await page.route('**/*',route=>route.abort());
  let html=await readFile('creditek/erp/exogena.html','utf8');html=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<link\b[^>]*>/gi,'');await page.setContent(html);
  await page.evaluate(({account,session,active,large})=>{
   const id='6de0ad26-64af-4966-8cd9-d468880af627';
-  if(large){account.abonos=Array.from({length:1501},(_,i)=>({...account.abonos[0],key:'fiction-'+i,amount:'0.01'}));account.cantidad=1501;}
+  if(large){account.abonos=Array.from({length:1501},(_,i)=>({...account.abonos[1],key:'fiction-'+i,amount:'0.01'}));account.cantidad=1501;}
   window.__reads=[];window.__writes=[];window.__fail=false;window.__delay=0;
   window.__KORA_ENV__={KORA_ERP_SUPABASE_URL:'https://fiction.invalid',KORA_ERP_SUPABASE_ANON_KEY:'fiction'};
   window.KoraBankReview={reset(){}};
@@ -35,6 +35,11 @@ for(const [name,engine] of [['Chrome',chromium],['WebKit',webkit]])test(name+': 
   const wb=XLSX.read(await readFile(await download.path()),{type:'buffer'}),summary=XLSX.utils.sheet_to_json(wb.Sheets['Por plataforma']);
   assert.equal(summary[0]['Total recibido COP'],100.25);assert.equal(summary[1]['Total recibido COP'],20.5);
   assert.equal(XLSX.utils.sheet_to_json(wb.Sheets['Abonos del extracto']).length,2);
+  assert.equal(XLSX.utils.sheet_to_json(wb.Sheets['Abonos Meico']).length,1);
+  assert.equal(XLSX.utils.sheet_to_json(wb.Sheets['Meico por mes']).at(-1)['Meico COP'],47.25);
+  await p.selectOption('#incomePlatform','meico');await p.click('#load');await p.locator('#results').waitFor();
+  assert.match(await p.locator('#preview .cards').textContent(),/Meico.*47/);
+  assert.doesNotMatch(await p.locator('#preview').textContent(),/PayJoy/);
   await p.selectOption('#incomePlatform','alo');assert.equal(await p.locator('#results').isHidden(),true);await p.click('#load');await p.locator('#results').waitFor();assert.match(await p.locator('#preview .cards').textContent(),/21/);
   await p.evaluate(()=>window.__fail=true);await p.click('#load');await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('No se generó'));assert.equal(await p.locator('#results').isHidden(),true);
   await p.evaluate(()=>window.__fail=false);await p.click('#load');await p.locator('#results').waitFor();

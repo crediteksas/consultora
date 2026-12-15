@@ -17,8 +17,8 @@ function platform(description){
 }
 function build(data,from,to,selected=''){
  day(from);day(to);if(Number(to.slice(0,4))-Number(from.slice(0,4))>10)throw Error('Consulta hasta diez años por vez');if(from>to)throw Error('Período invertido');
- if(selected&&!names[selected])throw Error('Plataforma inválida');
- const seen=new Map(),details=[],unclassified=[];let duplicates=0;
+ if(selected&&selected!=='meico'&&!names[selected])throw Error('Plataforma inválida');
+ const seen=new Map(),details=[],meico=[],unclassified=[];let duplicates=0;
  for(const r of data.bank){
   day(r.date);
   if(!r.key||!r.source||!r.page)throw Error('Falta procedencia del extracto');
@@ -26,8 +26,13 @@ function build(data,from,to,selected=''){
   if(seen.has(r.key)){if(seen.get(r.key)!==signature)throw Error('Conflicto en una línea del extracto');duplicates++;continue;}
   seen.set(r.key,signature);
   if(r.date<from||r.date>to||value<=0)continue;
+  if(r.description==='PAGO DE PROV MEICO S.A.'){
+   if(!selected||selected==='meico')meico.push({...r,cents:value});
+   continue;
+  }
+  if(selected==='meico')continue;
   const p=platform(r.description);
-  if(!p){if(/PAGO (DE PROV|INTERBANC)/.test(r.description)&&!r.description.includes('MEICO'))unclassified.push({...r,cents:value});continue;}
+  if(!p){if(/PAGO (DE PROV|INTERBANC)/.test(r.description))unclassified.push({...r,cents:value});continue;}
   if(!selected||selected===p)details.push({...r,platform:p,cents:value});
  }
  details.sort((a,b)=>a.date.localeCompare(b.date)||a.key.localeCompare(b.key));
@@ -46,7 +51,10 @@ function build(data,from,to,selected=''){
   candidates:details.filter(b=>b.platform===r.platform&&b.cents===cents(r.amount)).map(b=>b.key)}));
  const total=details.reduce((s,r)=>s+r.cents,0);
  if(!Number.isSafeInteger(total))throw Error('Total fuera de rango');
- return {from,to,selected,total,details,months,byPlatform,manual,unclassified,duplicates,missingMonths:months.filter(m=>!m.covered).map(m=>m.month)};
+ meico.sort((a,b)=>a.date.localeCompare(b.date)||a.key.localeCompare(b.key));
+ const meicoTotal=meico.reduce((sum,x)=>sum+x.cents,0);
+ if(!Number.isSafeInteger(meicoTotal))throw Error('Total fuera de rango');
+ return {meico,meicoTotal,from,to,selected,total,details,months,byPlatform,manual,unclassified,duplicates,missingMonths:months.filter(m=>!m.covered).map(m=>m.month)};
 }
 function archive(documents,manual=[]){
  const seen=new Set(),bank=[],coveredMonths=[];

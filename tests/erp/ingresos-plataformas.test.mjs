@@ -34,3 +34,15 @@ test('la misma pagina y linea en meses diferentes cuenta dos abonos',()=>{
  const r=build(archive([a,b]),'2026-01-01','2026-02-28');
  assert.equal(r.total,20050);assert.equal(new Set(r.details.map(x=>x.key)).size,2);
 });
+
+test('Meico se cuenta aparte por línea positiva y concepto exacto',()=>{
+ const x=row('x','12.34','PAGO DE PROV MEICO S.A.');
+ const bank=data([x,x,{...x,key:'y'},row(),{...x,key:'z',amount:'-1'},{...x,key:'q',description:x.description+' OTRO'}]);
+ const report=filter=>build(bank,'2026-01-01','2026-01-31',filter);
+ assert.equal(report('').total,10025);
+ assert.equal(report('').meicoTotal,2468);
+ assert.equal(report('').unclassified.length,1);
+ assert.equal(report('meico').details.length,0);
+ assert.equal(report('payjoy').meico.length,0);
+ assert.equal(report('meico').meico.length,2);
+});

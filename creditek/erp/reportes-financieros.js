@@ -132,7 +132,7 @@ async function load(event){
       const income=KoraIngresosPlataformas.build(KoraIngresosPlataformas.archive(documents),f,t,platform);
       raw={documents};stamp=new Date().toISOString();
       report={period:{from:f,to:t},platform,income,consultedAt:stamp};
-      $('preview').innerHTML='<h2>Recibido de plataformas</h2>'+KoraIngresosInforme.render(income,showTable,documents[0].cuenta_referencia);
+      $('preview').innerHTML='<h2>Recibido de plataformas y Meico</h2>'+KoraIngresosInforme.render(income,showTable,documents[0].cuenta_referencia);
       $('coverage').innerHTML=showTable('Extractos documentales',documents.map(d=>({Cuenta:d.cuenta_referencia,Mes:d.mes,Archivo:d.archivo,'SHA-256 del archivo':d.archivo_sha256,'Abonos documentales':d.cantidad})))+'<p>Consulta exclusivamente informativa. Solo se incluyen extractos documentales. Un mes sin extracto no equivale a cero ingresos.</p>';
       $('status').textContent='Período consultado: '+f+' a '+t+'. Sin movimientos operativos.';
       $('results').hidden=false;disable(false);return;
@@ -180,7 +180,12 @@ async function load(event){
 function sheet(wb,name,rs){const clean=rs.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v!==null&&typeof v==='object'?JSON.stringify(v):v??'Sin dato'])));const ws=XLSX.utils.json_to_sheet(clean.length?clean:[{Resultado:'Sin registros'}]);for(const [address,cell] of Object.entries(ws)){if(!address.startsWith('!')&&typeof cell.v==='string'){cell.t='s';delete cell.f;}}ws['!cols']=Object.keys(clean[0]||{Resultado:0}).map(()=>({wch:25}));if(ws['!ref'])ws['!autofilter']={ref:ws['!ref']};XLSX.utils.book_append_sheet(wb,ws,name.slice(0,31));}
 async function exportReport(kind){
   if(!report||!raw||busy||kind!==$('kind').value||report.period.from!==$('from').value||report.period.to!==$('to').value)return;
-  if(kind==='ingresos'){if(report.platform!==$('incomePlatform').value)return;const wb=XLSX.utils.book_new(),r=report.income,data=KoraIngresosInforme.rows(r);sheet(wb,'Leer primero',[{Informe:'Recibido de plataformas',Desde:r.from,Hasta:r.to,Cuenta:raw.documents[0].cuenta_referencia,'Consultado UTC':stamp,Alcance:'Informativo: no modifica saldos, caja, cartera ni liquidaciones. Abonos identificados, no utilidad.','Meses sin extracto':r.missingMonths.join(', ')||'Ninguno','Confirmaciones manuales':'No consultadas.'}]);for(const [name,key] of [['Por plataforma','resumen'],['Por mes','meses'],['Abonos del extracto','detalle'],['Remitentes pendientes','pendientes']])sheet(wb,name,data[key]);XLSX.writeFile(wb,`KORA-Recibido-Plataformas-${r.from}-${r.to}.xlsx`);return;}
+  if(kind==='ingresos'){if(report.platform!==$('incomePlatform').value)return;const wb=XLSX.utils.book_new(),r=report.income,data=KoraIngresosInforme.rows(r);sheet(wb,'Leer primero',[{Informe:'Recibido de plataformas y Meico',Remitente:r.selected==='meico'?'Meico':KoraIngresosPlataformas.names[r.selected]||'Todos',Desde:r.from,Hasta:r.to,Cuenta:raw.documents[0].cuenta_referencia,'Consultado UTC':stamp,Alcance:'Informativo: no modifica saldos, caja, cartera ni liquidaciones. Abonos identificados, no utilidad.','Meses sin extracto':r.missingMonths.join(', ')||'Ninguno','Confirmaciones manuales':'No consultadas.'}]);if(r.selected!=='meico')for(const [name,key] of [['Por plataforma','resumen'],['Por mes','meses'],['Abonos del extracto','detalle'],['Remitentes pendientes','pendientes']])sheet(wb,name,data[key]);
+    if(!r.selected||r.selected==='meico'){
+      sheet(wb,'Meico por mes',[...data.mesesMeico,{Mes:'Total disponible',Cobertura:r.missingMonths.length?'Parcial':'Completa',Abonos:r.meico.length,'Meico COP':r.meicoTotal/100}]);
+      sheet(wb,'Abonos Meico',data.meico);
+    }
+    XLSX.writeFile(wb,`KORA-Recibido-Plataformas-${r.from}-${r.to}.xlsx`);return;}
   if(kind==='executive'&&report.executiveId!==$('executive').value)return;
   if(['executive','annual','commission','giros'].includes(kind)){
     bloquear(true);

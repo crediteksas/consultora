@@ -201,6 +201,7 @@
       try{
         const datos=await consulta({p_id:r.id});if(id!==turno)return;
         const fila=datos.ventas[0];if(datos.ventas.length!==1||fila.id!==r.id||fila.contrato!==r.contrato||fila.financiera!==r.financiera)throw Error();
+        $('liqCliente').textContent=[fila.cliente,fila.tienda,fila.tipo,fila.vendedor && "Vendedor · "+fila.vendedor].filter(Boolean).join(' · ');
         historial(fila);
         if(fila.revision){$('liqPermiso').textContent=fila.revision+' · No contactar.';return;}
         actual=fila;$('liqDia').min=datos.hoy;$('liqDia').value=fila.proxima>=datos.hoy?fila.proxima:'';
@@ -212,7 +213,7 @@
           $('liqExcepcion').hidden=false;
         }
         const cruce=fila.cruce, corte=cruce?.corte;
-        let resumen='Sin corte vinculado. Confirma el saldo antes de gestionar.';
+        let resumen='Sin corte vinculado. Saldo pendiente de confirmar en la financiera.';
         if(corte?.conflicto) resumen='Corte por verificar. Los datos del archivo y la venta no coinciden.';
         else if(corte?.fecha){
           const fecha='Corte del '+corte.fecha+' · ';
@@ -224,19 +225,20 @@
         let mensaje='Sin permiso de contacto confirmado para este crédito. No contactar.';
         if(corte?.conflicto) mensaje='Datos del corte en conflicto. No contactar.';
         else if(corte?.cerrado) mensaje='Sin gestión activa · No contactar.';
-        else if(['recorded','verified'].includes(cruce?.status) &&
-          Array.isArray(cruce.channels) && cruce.channels.every(c=>['call','whatsapp'].includes(c))){
-          if(cruce.status==='recorded'){
-            const canales=[
-              cruce.channels.includes('call')?'Llamada aceptada':'Llamada sin permiso',
-              cruce.channels.includes('whatsapp')?'WhatsApp aceptado':'WhatsApp sin permiso'
-            ].join(' · ');
-            mensaje='Elección del cliente en NOVA · '+canales+'. Permiso registrado sin vínculo contractual confirmado en NOVA. No contactar.';
-          } else mensaje=cruce.channels.length ? [
+        // En el detalle de liquidaciones, recorded solo se devuelve tras el cruce
+        // único de venta y consentimiento vigente. No acredita entrega en NOVA.
+        else if((cruce?.status==='verified' ||
+            (cruce?.status==='recorded' && typeof cruce.revision_nova==='boolean' &&
+             typeof fila.contrato==='string' && fila.contrato.trim() && fila.financiera)) &&
+            Array.isArray(cruce.channels) && new Set(cruce.channels).size===cruce.channels.length &&
+            cruce.channels.every(c=>['call','whatsapp'].includes(c))){
+          const canales=cruce.channels.length ? [
             cruce.channels.includes('call')?'Llamada autorizada':'Llamada sin permiso',
             cruce.channels.includes('whatsapp')?'WhatsApp autorizado':'WhatsApp sin permiso'
-          ].join(' · '):'Sin canales autorizados.';
-
+          ].join(' · '):'Sin canales autorizados. No contactar.';
+          mensaje=cruce.status==='recorded' && cruce.channels.length
+            ? canales+'. Permiso de NOVA vinculado por la venta liquidada. Confirma el saldo antes de cobrar.'
+            : canales;
         }else if(cruce?.status==='no_current_authorization') mensaje='Sin permiso vigente · No contactar.';
         $('liqPermiso').textContent=mensaje;
       }catch{$('liqPermiso').textContent='No se pudo consultar el permiso. No contactar. Cierra y actualiza las ventas.';}

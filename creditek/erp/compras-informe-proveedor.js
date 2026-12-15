@@ -45,7 +45,7 @@
 
   async function consultar(sb, rango) {
     const respuesta = await global.CreditekReportesQueryCache.todas(() => sb.from('facturas_proveedor')
-      .select('id, proveedor_id, total, saldo, proveedores:proveedor_id(nombre)')
+      .select('id, proveedor_id, total, saldo, valor_remision_definitiva, proveedores:proveedor_id(nombre)')
       .gte('fecha', rango.desde).lte('fecha', rango.hasta).order('id'));
     if (respuesta?.error) throw respuesta.error;
     if (!Array.isArray(respuesta?.data)) throw new Error('Respuesta incompleta del informe de compras.');
@@ -58,7 +58,7 @@
       }
       for (const fila of [proveedores.get(id), total]) {
         fila.documentos += 1;
-        fila.comprado += Number(factura.total || 0);
+        fila.comprado += Number(factura.valor_remision_definitiva ?? factura.total ?? 0);
         fila.saldo += Number(factura.saldo || 0);
       }
     }

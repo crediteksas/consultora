@@ -142,6 +142,10 @@
     {
       "path": "tests/fixtures/supabase-compat/krediya-comercios/release.json",
       "sha256": "80438bffda1ab81703b68ffc4cf9c158a279423dc426396840554ae93b55c287"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/release.json",
+      "sha256": "2c69e90cbc9db1f9094230357a70bdade74bb1afcab07aabd596c95b06fc01d9"
     }
   ],
   "upgrade": {

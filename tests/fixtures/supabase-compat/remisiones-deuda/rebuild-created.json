@@ -1,0 +1,14 @@
+[
+  {
+    "schema": "kora_private",
+    "name": "compensar_remision",
+    "kind": "function",
+    "identity": "p_id uuid"
+  },
+  {
+    "schema": "kora_private",
+    "name": "reconocer_remision_proveedor",
+    "kind": "function",
+    "identity": ""
+  }
+]

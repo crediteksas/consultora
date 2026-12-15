@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "objects": [
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "compensar_remision",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "kora_private",
+      "identity": "p_id uuid",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "10bd5d20f22f25fb602bb816fb65a871",
+      "security_definer": false,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-remisiones-deuda.test.mjs",
+      "justification": "Mantiene permisos existentes para recepción y retenciones. Compensación interna sin acceso directo."
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "reconocer_remision_proveedor",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "kora_private",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "2b1478b5a3b74d81d185cdf1a646ffec",
+      "security_definer": false,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-remisiones-deuda.test.mjs",
+      "justification": "Mantiene permisos existentes para recepción y retenciones. Compensación interna sin acceso directo."
+    }
+  ],
+  "allow_catalog_changes": {
+    "triggers": "[{\"definition_md5\":\"ae2a51270b46a38d445e70f84d9aed26\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"validar_retencion_compra_automatica\",\"function_schema\":\"kora_private\",\"name\":\"compra_exige_retencion_automatica\",\"schema\":\"public\",\"table\":\"facturas_proveedor\"},{\"definition_md5\":\"3bbecaa881ef07ad432e7216c976abbe\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"reconocer_remision_proveedor\",\"function_schema\":\"kora_private\",\"name\":\"reconocer_remision_proveedor\",\"schema\":\"public\",\"table\":\"facturas_proveedor\"},{\"definition_md5\":\"2308368debfb78e0870750d0401f372e\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"proteger_retencion_automatica\",\"function_schema\":\"kora_private\",\"name\":\"proteger_retencion_automatica\",\"schema\":\"public\",\"table\":\"retenciones_factura_proveedor\"}]"
+  }
+}

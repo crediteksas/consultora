@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Remisiones y anticipos de proveedor. Modelo ficticio local.",
+  "migration_sha256": {
+    "supabase/migrations/20261215170418_remisiones_proveedor_deuda.sql": "d7204cd329ffe26b5bf0082d878f291e98f0e68cf5326d2273f806cc0a2eace0"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-remisiones-deuda.test.mjs",
+      "sha256": "bb863ffb837e56c3d9db9c8dc1d0772224103533dfdc2a078c5779ea013b30ca"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/upgrade-before.json",
+      "sha256": "42aa7f1f04b0cee4c6d61ca596ad8c7c3530412ecedf3257eb1d22cacf30ba08"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/upgrade-after.json",
+      "sha256": "e8602be2b7959eb9d184be7a276d4327792839fd72fc3664a92686a5042834d7"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/upgrade-contract.json",
+      "sha256": "c7b52f3798bdba6e1353e33e3cc63582a2c14b34c57fa260f92be918787d9f4f"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/upgrade-created.json",
+      "sha256": "dd023766673a30c5db6e147fc9f4994b315e302f918203d7facfd9aebf3940d5"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/rebuild-before.json",
+      "sha256": "42aa7f1f04b0cee4c6d61ca596ad8c7c3530412ecedf3257eb1d22cacf30ba08"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/rebuild-after.json",
+      "sha256": "e8602be2b7959eb9d184be7a276d4327792839fd72fc3664a92686a5042834d7"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/rebuild-contract.json",
+      "sha256": "c7b52f3798bdba6e1353e33e3cc63582a2c14b34c57fa260f92be918787d9f4f"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/remisiones-deuda/rebuild-created.json",
+      "sha256": "dd023766673a30c5db6e147fc9f4994b315e302f918203d7facfd9aebf3940d5"
+    }
+  }
+}

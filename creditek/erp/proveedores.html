@@ -650,10 +650,10 @@ async function cargarProveedores() {
   // Saldos pendientes agregados
   const fact = await proveedoresDomain.leerTodas(() => SB
     .from('facturas_proveedor')
-    .select('id, proveedor_id, numero, fecha, total, saldo, fecha_vencimiento, origen_registro').or('origen_registro.is.null,origen_registro.neq.remision_definitiva').order('id'));
+    .select('id, proveedor_id, numero, fecha, total, saldo, fecha_vencimiento, origen_registro, valor_remision_definitiva').order('id'));
   if (solicitud !== solicitudCartera) return;
   proveedores = data || [];
-  facturas = fact || [];
+  facturas = (fact || []).map(f => ({...f, total: f.valor_remision_definitiva ?? f.total}));
   saldoPorProveedor = {};
   facturas.forEach(f => {
     saldoPorProveedor[f.proveedor_id] = (saldoPorProveedor[f.proveedor_id] || 0) + Number(f.saldo || 0);
@@ -751,7 +751,7 @@ function renderVencimientos(filtrados) {
     <td>${f.fecha_vencimiento ? fecha(f.fecha_vencimiento) : 'Sin fecha'}</td>
     <td><span class="vencimiento-badge vencimiento-${f.situacion}">${f.situacion === 'vencidas' ? 'Vencida' : f.situacion === 'sinVencimiento' ? 'Sin vencimiento' : f.fecha_vencimiento === hoy ? 'Vence hoy' : 'Por vencer'}</span></td>
     <td class="text-right">${money(f.saldo)}</td>
-    <td><button type="button" data-detalle-factura="${esc(f.id)}" data-proveedor-id="${esc(f.proveedor_id)}">Ver factura</button></td>
+    <td><button type="button" data-detalle-factura="${esc(f.id)}" data-proveedor-id="${esc(f.proveedor_id)}">${f.origen_registro === 'remision_definitiva' ? 'Ver remisión' : 'Ver factura'}</button></td>
   </tr>`).join('') : '<tr><td colspan="6">No hay facturas pendientes para estos filtros.</td></tr>';
   etiquetarTablas();
 }
@@ -1274,7 +1274,7 @@ async function mostrarFacturas(provId) {
           <td class="px-3 py-2 text-right font-mono ${Number(f.saldo) > 0 ? 'text-orange-600' : 'text-gray-400'}">${money(f.saldo)}</td>
           <td class="px-3 py-2 text-center">${badge}</td>
           <td class="px-3 py-2 text-gray-500 text-xs">${esc(f.nota) || '—'}</td>
-          <td class="px-3 py-2 text-center">${f.origen_registro === 'remision_definitiva' ? `<button type="button" data-soporte="${esc(f.soporte_path)}">Ver remisión</button>` : `<button data-detalle-factura="${f.id}" class="text-teal-600 hover:text-teal-800 text-xs font-semibold">Ver detalle</button>`}</td>
+          <td class="px-3 py-2 text-center">${f.origen_registro === 'remision_definitiva' ? `<button type="button" data-soporte="${esc(f.soporte_path)}">Ver remisión</button> <button type="button" data-detalle-factura="${f.id}" class="text-teal-700 font-semibold">Ver detalle y abonar</button>` : `<button data-detalle-factura="${f.id}" class="text-teal-600 hover:text-teal-800 text-xs font-semibold">Ver detalle</button>`}</td>
         </tr>
       `;
     }).join('');
@@ -1430,15 +1430,19 @@ function renderDetalleFactura(datos) {
   const detalle = proveedoresDomain.normalizarDetalle(datos);
   detalleFacturaActual = detalle;
   const f = detalle.factura;
+  const remision = facturas.find(doc => doc.id === f.id && doc.origen_registro === 'remision_definitiva');
+  const esRemision = !!remision;
+  if (remision) f.total = Number(remision.valor_remision_definitiva);
   const remisionar = document.getElementById('btn-remisionar-factura');
+  remisionar.textContent = esRemision ? 'Despachar a tiendas' : 'Remisionar esta factura';
   remisionar.classList.toggle('hidden', !f.id || !detalle.lineas.length);
   if (f.id) remisionar.href = `bodega-central.html?factura=${encodeURIComponent(f.id)}`;
   document.getElementById('detalle-factura-titulo').textContent =
     `${f.proveedor_nombre || 'Proveedor'} · ${f.numero || 'Sin número'}`;
-  document.getElementById('detalle-factura-sub').textContent = `Factura del ${fecha(f.fecha)}`;
+  document.getElementById('detalle-factura-sub').textContent = `${esRemision ? 'Remisión' : 'Factura'} del ${fecha(f.fecha)}`;
   document.getElementById('detalle-factura-resumen').innerHTML = `
-    <div class="rounded bg-gray-50 p-3"><div class="text-xs text-gray-500">Total factura</div><div class="font-semibold">${money(f.total)}</div></div>
-    <div class="rounded bg-green-50 p-3"><div class="text-xs text-green-700">Total pagado</div><div class="font-semibold text-green-800">${money(detalle.totalPagado)}</div></div>
+    <div class="rounded bg-gray-50 p-3"><div class="text-xs text-gray-500">${esRemision ? 'Total remisión' : 'Total factura'}</div><div class="font-semibold">${money(f.total)}</div></div>
+    <div class="rounded bg-green-50 p-3"><div class="text-xs text-green-700">${esRemision ? 'Total aplicado (incluye anticipos)' : 'Total pagado'}</div><div class="font-semibold text-green-800">${money(esRemision ? f.total - f.saldo : detalle.totalPagado)}</div></div>
     <div class="rounded bg-orange-50 p-3"><div class="text-xs text-orange-700">${f.saldo<0?'Saldo a favor de Creditek':'Saldo pendiente'}</div><div class="font-semibold text-orange-800">${money(Math.abs(f.saldo))}</div></div>
   `;
   document.getElementById('tbody-detalle-lineas').innerHTML = detalle.lineas.length
@@ -1486,7 +1490,7 @@ async function cargarEvidenciaFactura(facturaId) {
     .select('total,origen_registro').eq('id', facturaId).single();
   if (detalleFacturaActual?.factura?.id !== facturaId) return;
   if (facturaError || !(Number(factura?.total) > 0)
-    || ['saldo_inicial', 'ajuste_gerencia', 'anticipo_proveedor'].includes(factura.origen_registro)) {
+    || ['saldo_inicial', 'ajuste_gerencia', 'anticipo_proveedor', 'remision_definitiva'].includes(factura.origen_registro)) {
     panel.classList.add('hidden');
     return;
   }

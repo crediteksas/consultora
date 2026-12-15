@@ -38,6 +38,7 @@ const executiveColumns = {
 };
 const fuentes = {
   ingresos: [],
+  liquidado: [],
   executive: Object.keys(executiveColumns),
   giros: ['payment_orders','payment_items','liquidation_operations','banco_creditek_cuentas'],
   bank: ['banco_creditek_movimientos','banco_creditek_cuentas','banco_creditek_pagos_proveedor','banco_creditek_aplicaciones_proveedor',
@@ -66,6 +67,7 @@ function limpiar(){
 function bloquear(value){
   busy=value;
   for(const id of ['load','kind','from','to','incomePlatform']) if($(id))$(id).disabled=value;
+  if(!bank)$('support-file').disabled=value;
   if(!bank)$('executive').disabled=value || $('kind').value!=='executive';
 }
 async function all(table,columns){let out=[],expected=null;for(let start=0;;start+=500){let q=sb.from(table).select(columns,{count:'exact'});if(table==='banco_creditek_aplicaciones_proveedor')q=q.order('solicitud_id').order('orden').order('factura_id');else q=q.order(table==='origenes'?'codigo':'id');q=q.range(start,start+499);const {data,error,count}=await q;if(error)throw Error(table+': '+error.message);if(expected!==null&&count!==expected)throw Error('Los datos cambiaron durante la consulta. Vuelve a consultar.');expected=count;out.push(...data);if(data.length<500){if(out.length!==expected)throw Error('Consulta incompleta de '+table);return out;}}}
@@ -147,18 +149,38 @@ async function load(event){
     }
 
     const data={};
-    const columns=kind==='annual'?{
+    const columns=kind==='liquidado'?KoraLiquidado.columns:kind==='annual'?{
       ...tables,
       aliados:'id,nombre_comercial,razon_social,identificacion,email,telefono',
       aliados_sedes:'id,aliado_id,origen_codigo,nombre,direccion,ciudad'
     }:kind==='executive'?executiveColumns:tables;
-    const names=kind==='annual'?[...fuentes.annual,'aliados','aliados_sedes']:fuentes[kind];
+    const names=kind==='liquidado'?Object.keys(columns):kind==='annual'?[...fuentes.annual,'aliados','aliados_sedes']:fuentes[kind];
     for(let i=0;i<names.length;i+=3){
       $('status').textContent='Consultando el informe…';
       await Promise.all(names.slice(i,i+3).map(async name=>{data[name]=await all(name,columns[name]);}));
     }
     if(epoch!==sessionEpoch||kind!==$('kind').value||f!==$('from').value||t!==$('to').value||executiveId!==$('executive').value) throw Error('Los filtros cambiaron. Vuelve a consultar.');
     raw=data;
+    if(kind==='liquidado'){
+      const file=$('support-file').files[0];
+      let book;
+      if(file){
+        if(file.size>5*1024*1024)throw Error('El Excel de apoyo supera 5 MB.');
+        const parsed=XLSX.read(await file.arrayBuffer(),{type:'array',sheets:['Detalle','Banco'],sheetRows:25000,cellFormula:false});
+        book=Object.fromEntries(['Detalle','Banco'].map(name=>[name,parsed.Sheets[name]&&XLSX.utils.sheet_to_json(parsed.Sheets[name],{header:1,range:'A1:L25000',blankrows:true})]));
+        if(epoch!==sessionEpoch||file!==$('support-file').files[0])throw Error('Vuelve a consultar.');
+      }
+      const sheets=KoraLiquidado.build(data,f,t,book);
+      report={period:{from:f,to:t},sheets};
+      const fmt=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:2});
+      const pretty=rows=>rows.map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v==='number'?fmt.format(v):v])));
+      $('preview').innerHTML='<h2>Liquidaciones a aliados</h2><p>Por corte del lote o fecha histórica estimada. Los históricos declarados se incluyen aunque falte el cruce bancario. Cada vista agrupa las mismas partidas.</p>'+
+        sheets.slice(0,3).map(([name,rs])=>showTable(name,pretty(rs),true)).join('')+
+        showTable('Por revisar',sheets[6][1]);
+      $('coverage').textContent='Pagado al aliado. Si falta el receptor histórico, se usa el beneficiario único del comercio según Gerencia. La hoja Detalle indica la fuente. Banco compara movimientos internos de KORA y no certifica el extracto.';
+      $('status').textContent='Período '+f+' a '+t+' · '+sheets[3][1].length+' partidas.';
+      $('results').hidden=false;disable(false);return;
+    }
     report=kind==='executive'?prepareExecutive(data,f,t):KoraFinancialReports.build(data,f,t,{calendarioHistorico:kind==='annual'});
     stamp=new Date().toISOString();
     report.period={from:f,to:t}; report.consultedAt=stamp;
@@ -195,15 +217,17 @@ async function exportReport(kind){
     }
     XLSX.writeFile(wb,`KORA-Recibido-Plataformas-${r.from}-${r.to}.xlsx`);return;}
   if(kind==='executive'&&report.executiveId!==$('executive').value)return;
-  if(['executive','annual','commission','giros'].includes(kind)){
+  if(['executive','annual','commission','giros','liquidado'].includes(kind)){
     bloquear(true);
     disable(true);
     try{
-      if(kind==='executive')await KoraExogenaWorkbook.downloadExecutive(report.portfolio);
+      if(kind==='liquidado')await KoraExogenaWorkbook.downloadLiquidado(report);
+      else if(kind==='executive')await KoraExogenaWorkbook.downloadExecutive(report.portfolio);
       else if(kind==='giros')await KoraExogenaWorkbook.downloadGiros(report,raw);
       else if(kind==='commission')await KoraExogenaWorkbook.downloadCommission(report,raw);
       else await KoraExogenaWorkbook.download(report,raw);
       const messages={
+        liquidado:'Excel de liquidaciones generado.',
         executive:'Excel por ejecutivo descargado.',giros:'Resumen de giros descargado.',
         commission:'Informe de comisión descargado.',annual:'Excel preparado. Si no se abrió la descarga, usa Guardar Excel de exógena.'
       };
@@ -217,9 +241,15 @@ if(kind==='bank'){sheet(wb,'Resumen',report.bankSummary);sheet(wb,'Libro Banco',
 if(kind==='reconciliation'){sheet(wb,'Resumen conciliacion',report.reconciliationSummary);sheet(wb,'Esperado y confirmado',report.reconc);sheet(wb,'Abonos y evidencia',report.deposits);const ids=new Set(report.reconc.map(x=>x.ID)),deps=new Set(report.deposits.map(x=>x.ID));sheet(wb,'Aplicaciones',raw.cobros_allocations.filter(x=>ids.has(x.expected_id)||deps.has(x.deposit_id)));}
 sheet(wb,'Cobertura',report.sources);XLSX.writeFile(wb,`KORA-${kind==='annual'?'Exogena':kind==='bank'?'Libro-Banco':'Conciliacion'}-${report.period.from}-${report.period.to}.xlsx`);}
 async function init(){try{const {data:{session},error}=await sb.auth.getSession();if(error)throw error;if(!session)throw Error('Inicia sesión en KORA para consultar.');const {data:p,error:e}=await sb.from('perfiles').select('id,rol,activo').eq('id',session.user.id).single();if(e)throw e;if(!p?.activo||!['gerencia','auditoria'].includes(p.rol)||!['d1782db6-bacc-4caf-af6f-ce1b8d1c0391','6de0ad26-64af-4966-8cd9-d468880af627'].includes(p.id))throw Error('Informe reservado a los responsables financieros.');const today=KoraFinancialReports.date(new Date().toISOString());$('from').value=today.slice(0,4)+'-01-01';$('to').value=today;$('app').hidden=false;$('app').classList.add('show');if(bank)bank.hidden=false;$('status').textContent=bank?'Selecciona el período y el remitente.':'Selecciona el informe y el período.';$('report-form').onsubmit=load;
-sb.auth.onAuthStateChange?.((event,session)=>{if(event==='SIGNED_OUT'||!session||session.user.id!==p.id){sessionEpoch++;limpiar();$('app').hidden=true;$('app').classList.remove('show');$('status').textContent='Inicia sesión en KORA para consultar.';}});
-function alCambiarFiltro(){limpiar(); $('status').textContent='Pulsa Consultar para ver el informe.';}
+sb.auth.onAuthStateChange?.((event,session)=>{if(event==='SIGNED_OUT'||!session||session.user.id!==p.id){sessionEpoch++;if(!bank)$('support-file').value='';limpiar();$('app').hidden=true;$('app').classList.remove('show');$('status').textContent='Inicia sesión en KORA para consultar.';}});
+function alCambiarFiltro(){
+  if(!bank){
+    $('support-filter').hidden=$('kind').value!=='liquidado';
+    if($('support-filter').hidden)$('support-file').value='';
+  }
+  limpiar(); $('status').textContent='Pulsa Consultar para ver el informe.';}
 for(const id of ['from','to','kind','executive','incomePlatform']){ if(!$(id))continue; $(id).oninput=alCambiarFiltro; $(id).onchange=alCambiarFiltro; }
+if(!bank)$('support-file').onchange=alCambiarFiltro;
 if(!bank)$('kind').addEventListener('change',cargarEjecutivos);
 root.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>exportReport(b.dataset.export));}catch(e){$('status').textContent=e.message;$('status').className='error';}}
 init();}

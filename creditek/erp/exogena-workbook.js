@@ -134,6 +134,24 @@ async function saveGiros(wb,filename){
  a.click();
  setTimeout(()=>URL.revokeObjectURL(url),3600000);
 }
+async function liquidadoWorkbook(ExcelJS,report,logo){
+ const wb=await workbook(ExcelJS,report,{},logo,report.sheets);
+ wb.eachSheet(ws=>{
+   ws.getColumn(1).width=44;
+   ws.eachRow((row,i)=>{
+     if(i<=6)return;
+     row.eachCell(c=>{
+       if(typeof c.value==='number')c.numFmt='"$" #,##0.00;[Red]-"$" #,##0.00';
+       if(row.getCell(1).value==='TOTAL')c.font={...c.font,bold:true};
+     });
+   });
+ });
+ return wb;
+}
+async function downloadLiquidado(report){
+ const wb=await liquidadoWorkbook(root.ExcelJS,report,await girosLogo());
+ await saveGiros(wb,`KORA-Liquidaciones-Aliados-${report.period.from}-${report.period.to}.xlsx`);
+}
 async function downloadGiros(report,raw){
  const logo=await girosLogo();
  const sheets=[...allySections(report),['Notas',report.allyTransfers.notes]];
@@ -270,5 +288,5 @@ async function downloadExecutive(portfolio){
  const name=portfolio.nombre.replace(/[^\p{L}\p{N}]+/gu,'-');
  await saveGiros(wb,`KORA-Giros-${name}-${portfolio.desde}-${portfolio.hasta}.xlsx`);
 }
-const api={platform,sections,monthly,personTotals,allyDirectory,workbook,download,downloadCommission,downloadGiros,executiveSections,executiveWorkbook,downloadExecutive};if(typeof module!=='undefined')module.exports=api;else root.KoraExogenaWorkbook=api;
+const api={downloadLiquidado,liquidadoWorkbook,platform,sections,monthly,personTotals,allyDirectory,workbook,download,downloadCommission,downloadGiros,executiveSections,executiveWorkbook,downloadExecutive};if(typeof module!=='undefined')module.exports=api;else root.KoraExogenaWorkbook=api;
 })(typeof window!=='undefined'?window:globalThis);

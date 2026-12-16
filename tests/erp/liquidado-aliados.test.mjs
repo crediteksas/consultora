@@ -84,3 +84,34 @@ test('una orden sin ficha no hereda el titular actual',()=>{
  assert.equal(s[6][1].length,1);
  assert.equal(s[0][1][0].Total,16.44);
 });
+test('separa anulados, firmados pendientes y un histórico dudoso sin alterar los importes',()=>{
+ const r=fixture(),base=run(r);
+ r.liquidations.push({id:'k',plataforma:'krediya',fecha_corte:'2025-10-02'});
+ for(let i=0;i<6;i++){
+  const id='caso'+i;
+  r.liquidation_operations.push({id,liquidation_id:'k',source_key:id,external_id:id,plataforma:'krediya',tipo_establecimiento:'aliado',establishment_name:'Local '+i});
+  r.liquidation_source_rows.push({id,liquidation_id:'k',source_key:id,contrato:i<2?' ANULADO ':'FIRMADO',pago:'pendiente'});
+ }
+ r.creditos_historicos_plataforma.push({...r.creditos_historicos_plataforma[0],id:'duda',codigo_credito:'X1',tipo_establecimiento:null,pago_neto_historico:null,rec:[{netos_en_fuentes:['-2']}]});
+ const copy=structuredClone(r),s=run(r),issues=s[6][1].filter(x=>x.Registro!=='orden');
+ assert.deepEqual(r,copy);assert.deepEqual(s.slice(0,6),base.slice(0,6));
+ assert.equal(issues.length,5);
+ assert.deepEqual(issues.filter(x=>x.Motivo.startsWith('Pendiente de liquidar')).map(x=>x.Registro),['caso2','caso3','caso4','caso5']);
+ assert.match(issues.find(x=>x.Registro==='duda').Motivo,/Pendiente de confirmar .*X1/);
+});
+test('una fila ajena o ambigua no oculta operaciones y las órdenes pagadas se conservan',()=>{
+ const r=fixture(),o=r.liquidation_operations[0];
+ Object.assign(o,{source_key:'key',plataforma:'krediya'});
+ const row={id:'a',liquidation_id:'l',source_key:'key',contrato:'ANULADO'};
+ r.liquidation_source_rows.push(row);
+ r.liquidation_operations.push({...o,id:'sin',external_id:'nuevo',liquidation_id:'otro'});
+ r.liquidations.push({...r.liquidations[0],id:'otro'});
+ const check=()=>{
+  const s=run(r);
+  assert.ok(s[3][1].some(x=>x.Registro==='orden'));
+  assert.ok(s[6][1].some(x=>x.Registro==='sin'));
+ };
+ check();
+ r.liquidation_source_rows.push({...row,id:'b',liquidation_id:'otro'},{...row,id:'c',liquidation_id:'otro',contrato:'FIRMADO'});
+ check();
+});

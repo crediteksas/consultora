@@ -3,7 +3,8 @@
 const columns={
  payment_orders:'id,liquidation_id,beneficiary_id,valor,estado,fecha_pagada,payment_kind,cuenta:bank_snapshot->>account_number',
  payment_items:'id,payment_order_id,operation_id,valor',
- liquidation_operations:'id,liquidation_id,plataforma,external_id,establishment_name,tipo_establecimiento,pago_neto_beneficiario,reconocida',
+ liquidation_operations:'id,liquidation_id,plataforma,external_id,establishment_name,tipo_establecimiento,pago_neto_beneficiario,reconocida,source_key',
+ liquidation_source_rows:'id,liquidation_id,source_key,contrato:original_data->>"estado del contrato",pago:original_data->>"estado del pago"',
  liquidations:'id,fecha_corte,plataforma,estado',
  liquidation_beneficiaries:'id,nombre',
  aliados:'id,nombre_comercial,payment_beneficiary_id',
@@ -120,7 +121,7 @@ function build(raw,from,to,reference){
   const key=opKey(h.plataforma,h.codigo_credito),matches=grouped.get(key)||[];
   const n=h.establecimiento;
   if(!h.tipo_establecimiento&&historicalStores.has(nameKey(n))&&cent(h.pago_neto_historico)===null&&!matches.length){
-   const day=cut(h);if(within(day))issue(h.plataforma,day,n,h.id,'Sin clasificación ni neto histórico confirmado');continue;
+   const day=cut(h);if(within(day))issue(h.plataforma,day,n,h.id,`Pendiente de confirmar · Crédito ${h.codigo_credito||'sin código'} · Sin clasificación ni neto histórico confirmado`);continue;
   }
   if(h.tipo_establecimiento!=='aliado'&&!matches.some(o=>o.tipo_establecimiento==='aliado')&&!ops.some(o=>o.tipo_establecimiento==='aliado'&&store(o.establishment_name)===store(n)&&store(n)))continue;
   for(const o of matches)covered.add(o.id);
@@ -138,10 +139,23 @@ function build(raw,from,to,reference){
   bank.push({Registro:h.id,Plataforma:platform(h.plataforma),Destino:n,Valor:v/100,Estado:'Histórico declarado. Sin orden vinculada'});
   history.push({Comercio:n,Plataforma:platform(h.plataforma),Corte:d,Valor:v/100,Registro:h.id,Fuente:lot?'Lote':nets.length?'Archivo de liquidación':'Neto histórico'});
  }
+ // La fila original manda solo para operaciones sin giro ni histórico.
+ const rowKey=x=>JSON.stringify([x.liquidation_id,x.source_key]);
+ const sources=group(raw.liquidation_source_rows.filter(x=>x.liquidation_id&&txt(x.source_key)),rowKey);
  for(const o of ops){
   if(o.tipo_establecimiento!=='aliado'||linked.has(o.id)||covered.has(o.id))continue;
   const d=date(maps.liquidations.get(o.liquidation_id)?.fecha_corte);
-  if(within(d))issue(o.plataforma,d,o.establishment_name,o.id,'Sin orden pagada ni histórico declarado');
+  if(!within(d))continue;
+  let reason='Sin orden pagada ni histórico declarado';
+  if(txt(o.plataforma)==='KREDIYA'){
+   const rows=sources.get(rowKey(o))||[];
+   const row=rows.length===1?rows[0]:null;
+   if(txt(row?.contrato)==='ANULADO')continue;
+   if(txt(row?.contrato)==='FIRMADO'&&txt(row?.pago)==='PENDIENTE'&&cent(o.pago_neto_beneficiario)===null){
+    reason=`Pendiente de liquidar · Crédito ${o.external_id||'sin código'} · Contrato firmado, pago pendiente según KrediYA`;
+   }
+  }
+  issue(o.plataforma,d,o.establishment_name,o.id,reason);
  }
  const byStore=directory(raw,maps);
  for(const x of detail){

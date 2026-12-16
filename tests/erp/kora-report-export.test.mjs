@@ -219,7 +219,7 @@ test('fábricas COP de pantallas operativas muestran pesos enteros; las fuentes 
   'resumen-saldos-b2b-app.js':/const reportMoney =/,'kora-report-export.js':/const money = value/,'banco-creditek.js':/const exact=/,
   'gastos.html':/data-kora-report-value=/,'aliados-v1-1-app.js':/const reportCop =/,
  };
- let visible=0,exact=0;
+ let visible=0,exact=0,extractos=0;
  for(const directory of ['creditek/erp','creditek/agentes'])for(const name of await readdir(directory)){
   if(!/\.(?:js|mjs|html)$/.test(name)||/\.min\./.test(name))continue;
   const code=await read(directory+'/'+name);
@@ -227,11 +227,19 @@ test('fábricas COP de pantallas operativas muestran pesos enteros; las fuentes 
    const prefix=code.slice(code.lastIndexOf('\n',match.index)+1,match.index);
    const editing=name==='finanzas-programadas-domain.js'&&code.slice(0,match.index).lastIndexOf('function formatMoneyInput(')>code.slice(0,match.index).lastIndexOf('function parseMoneyInput(');
    if((raw[name]?.test(prefix))||editing){exact++;continue;}
-   const options=vm.runInNewContext('('+match[0]+')');assert.equal(options.maximumFractionDigits,0,directory+'/'+name);
+   const options=vm.runInNewContext('('+match[0]+')');
+   if(directory==='creditek/erp'&&name==='ingresos-plataformas-informe.js'&&prefix.startsWith('const currency=')){
+    assert.equal(options.minimumFractionDigits,2);
+    assert.equal(options.maximumFractionDigits,2);
+    assert.match(new Intl.NumberFormat('es-CO',options).format(1234.75),/1\.234,75/);
+    extractos++;continue;
+   }
+   assert.equal(options.maximumFractionDigits,0,directory+'/'+name);
    for(const n of [1234.75,-1234.75,0,1234.25])assert.doesNotMatch(new Intl.NumberFormat('es-CO',options).format(n),/,\d/,directory+'/'+name);
    visible++;
   }
  }
+ assert.equal(extractos,1,'El libro de abonos debe conservar los centavos del extracto');
  assert.ok(visible>=50,'Cubre las fábricas existentes de todos los negocios');assert.equal(exact,10,'Fuentes exactas autorizadas, incluido el informe fiscal de proveedores');
 });
 

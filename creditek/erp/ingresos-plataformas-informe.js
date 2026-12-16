@@ -1,6 +1,7 @@
 (function(root){'use strict';
 const D=root.KoraIngresosPlataformas;
-const money=value=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0,maximumFractionDigits:0}).format(value/100);
+const currency=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:2,maximumFractionDigits:2});
+const money=value=>currency.format(value/100);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function bookRows(book){
  const detail=x=>({'Fecha bancaria':x.date,'Origen o aplicación':x.origin,'Importe COP':x.cents/100,
@@ -41,17 +42,62 @@ function render(r,showTable,account){
  const meico=!r.selected||r.selected==='meico',platforms=r.selected!=='meico';
  const b=r.book;
  return title+(note?'<p role="status">'+note+'El total es parcial.</p>':'')+
-  '<div class="cards">'+(b?card('Abonos del extracto',b.total,b.rows.length):'')+
+  '<div class="cards'+(b?' total-bank':'')+'">'+(b?card('Abonos del extracto',b.total,b.rows.length):'')+
   (platforms?card('Recibido de plataformas',r.total,r.details.length):'')+
   (meico?card('Meico',r.meicoTotal,r.meico.length):'')+(b?card('Por identificar',b.unknown,b.pending.length):'')+'</div>'+
-  (b?'<p>El total incluye los subtotales y '+esc(money(b.returned))+' en reversos y pagos devueltos. El Excel conserva los centavos.</p>'+
-   showTable('Por origen o aplicación',display(data.origenes),true)+
-   (b.pending.length?showTable('Abonos por identificar',display(data.sinOrigen)):'')+
-   showTable('Libro por mes',display(data.mensual))+showTable('Libro completo',display(data.libro)):'')+
+  (b?'<p>El total incluye los subtotales y '+esc(money(b.returned))+' en reversos y pagos devueltos.</p>'+
+   showTable('Libro completo',display(data.libro))+
+   showTable('Libro por mes',display(data.mensual))+
+   showTable('Por origen o aplicación',display(data.origenes))+
+   (b.pending.length?showTable('Abonos por identificar',display(data.sinOrigen)):''):'')+
   (platforms?showTable('Recibido por plataforma',display(data.resumen),!b)+
    showTable('Recibido por mes',display(data.meses),!b)+
    showTable('Detalle de plataformas',display(data.detalle)):'')+
   (meico?showTable('Meico por mes',display(data.mesesMeico),!b)+showTable('Abonos de Meico',display(data.meico)):'');
 }
-root.KoraIngresosInforme={rows,render};
+// Solo el informe del banco pagina sobre los datos de la consulta en memoria.
+function mount(container, report, account){
+ const pageSize=30, tables=[];
+ function table(title, entries, open=false){
+  if(!entries.length)return '<p>'+esc(title)+' · Sin registros.</p>';
+  const index=tables.push(entries)-1;
+  return `<details data-income-table="${index}"${open?' open':''}>
+   <summary>${esc(title)} · ${entries.length} registros</summary>
+   ${entries.length>pageSize?`<div class="income-pages">
+    <button type="button" class="btn" data-prev>Anterior</button>
+    <label>Página <select class="btn" aria-label="Página de ${esc(title)}"></select></label>
+    <button type="button" class="btn" data-next>Siguiente</button>
+    <output aria-live="polite"></output>
+   </div>`:''}
+   <div class="scroll"><table aria-label="${esc(title)}"><thead></thead><tbody></tbody></table></div>
+  </details>`;
+ }
+ container.innerHTML='<h2>Abonos según extractos</h2>'+render(report,table,account);
+ for(const section of container.querySelectorAll('[data-income-table]')){
+  const entries=tables[section.dataset.incomeTable];
+  const columns=Object.keys(entries[0]);
+  const find=selector=>section.querySelector(selector);
+  const select=find('select'), count=Math.ceil(entries.length/pageSize);
+  find('thead').innerHTML='<tr>'+columns.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+'</tr>';
+  function draw(page){
+   const start=(page-1)*pageSize, visible=entries.slice(start,start+pageSize);
+   find('tbody').innerHTML=visible.map(row=>'<tr>'+columns.map(c=>
+    '<td>'+esc(row[c]??'Sin dato')+'</td>').join('')+'</tr>').join('');
+   find('.scroll').scrollTop=0;
+   if(!select)return;
+   select.value=String(page);
+   find('[data-prev]').disabled=page===1;
+   find('[data-next]').disabled=page===count;
+   find('output').textContent=`${start+1}–${start+visible.length} de ${entries.length}`;
+  }
+  if(select){
+   for(let n=1;n<=count;n++)select.add(new Option(String(n),String(n)));
+   select.onchange=()=>draw(Number(select.value));
+   find('[data-prev]').onclick=()=>draw(Number(select.value)-1);
+   find('[data-next]').onclick=()=>draw(Number(select.value)+1);
+  }
+  draw(1);
+ }
+}
+root.KoraIngresosInforme={rows,render,mount};
 })(window);

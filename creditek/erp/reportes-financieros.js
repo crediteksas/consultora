@@ -146,9 +146,9 @@ async function load(event){
       }
       raw={documents};stamp=new Date().toISOString();
       report={period:{from:f,to:t},platform,income,consultedAt:stamp};
-      $('preview').innerHTML='<h2>Abonos según extractos</h2>'+KoraIngresosInforme.render(income,showTable,documents[0].cuenta_referencia);
+      KoraIngresosInforme.mount($('preview'),income,documents[0].cuenta_referencia);
       $('coverage').innerHTML=showTable('Extractos documentales',documents.map(d=>({Cuenta:d.cuenta_referencia,Mes:d.mes,Archivo:d.archivo,'SHA-256 del archivo':d.archivo_sha256,'Abonos documentales':d.cantidad})))+'<p>Consulta exclusivamente informativa. Solo se incluyen extractos documentales. Un mes sin extracto no equivale a cero ingresos.</p>';
-      $('status').textContent='Período consultado: '+f+' a '+t+'. Sin movimientos operativos.';
+      $('status').textContent='Período consultado: '+f+' a '+t+'. Solo lectura.';
       $('results').hidden=false;disable(false);return;
     }
 

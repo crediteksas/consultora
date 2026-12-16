@@ -24,6 +24,15 @@ h1{font-size:29px;margin:0 0 9px}h2{font-size:20px;margin:0 0 10px}p{line-height
 #bankIncome .scroll{max-height:480px;overflow:auto}
 #bankIncome th,#bankIncome td{min-width:135px;overflow-wrap:anywhere;padding:10px}
 #bankIncome th{background:#102641;color:white}
+#bankIncome .cards.total-bank{grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr))}
+#bankIncome .total-bank article:first-child{grid-column:1/-1;background:#0b1e3d;color:white}
+#bankIncome .total-bank article:first-child :is(strong,small){color:inherit}
+#bankIncome .total-bank article:first-child strong{font-size:clamp(18px,5.3vw,28px)}
+#bankIncome .cards strong,#bankIncome .scroll td{font-variant-numeric:tabular-nums}
+#bankIncome .income-pages{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+#bankIncome .income-pages :is(button,select){min-height:44px;padding:6px 12px}
+#bankIncome .income-pages output{font-size:14px;color:#44566d}
+#bankIncome .scroll th{position:sticky;top:0}
 #bankIncome [hidden],#bankIncome[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/design-system/components/creditek-liquid.css?v=1.0.0" media="screen">
@@ -31,8 +40,8 @@ h1{font-size:29px;margin:0 0 9px}h2{font-size:20px;margin:0 0 10px}p{line-height
 </head><body data-kora-requires-auth="true" data-kora-finish="2026.11"><div id="app" hidden><main class="main-content"><div class="page">
 <h1>Banco Creditek</h1>
 <p>Cuenta empresarial terminada en 4006. Consulta aquí el saldo de control, los cobros bancarios y el libro de movimientos.</p>
-<details class="panel" id="bankIncome" hidden>
-  <summary>Libro de abonos · plataformas, Meico y otros</summary>
+<details class="panel" id="bankIncome" open hidden>
+  <summary>Ingresos según extractos · Libro de abonos</summary>
   <form id="report-form" class="grid">
     <input type="hidden" id="kind" value="ingresos">
     <label class="field">Desde<input id="from" type="date" required></label>
@@ -54,4 +63,4 @@ h1{font-size:29px;margin:0 0 9px}h2{font-size:20px;margin:0 0 10px}p{line-height
 <section class="panel"><h2>Cuenta de origen</h2><div id="cuentaEstado" aria-live="polite">Cargando…</div></section>
 <p class="muted">El saldo de control parte del corte que registre Gerencia y descuenta los giros a proveedores registrados en Tesorería. Otros ingresos y salidas bancarias aún deben conciliarse; no se presentan aquí como movimientos verificados.</p>
 
-</div></main></div><script src="cobros-plataformas.js?v=1.4.0" defer></script><script src="ingresos-plataformas-domain.js?v=20261215-libro1" defer></script><script src="ingresos-plataformas-informe.js?v=20261215-libro1" defer></script><script src="reportes-financieros-domain.js?v=20261214-ejecutivo1" defer></script><script src="reportes-financieros.js?v=20261215-libro1" defer></script><script src="banco-creditek.js?v=20261215-3" defer></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" defer></script></body></html>
+</div></main></div><script src="cobros-plataformas.js?v=1.4.0" defer></script><script src="ingresos-plataformas-domain.js?v=20261215-libro1" defer></script><script src="ingresos-plataformas-informe.js?v=20261215-libro2" defer></script><script src="reportes-financieros-domain.js?v=20261214-ejecutivo1" defer></script><script src="reportes-financieros.js?v=20261215-libro2" defer></script><script src="banco-creditek.js?v=20261215-3" defer></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" defer></script></body></html>

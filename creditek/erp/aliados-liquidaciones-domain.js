@@ -95,14 +95,121 @@
     const establecimiento = matches[0];
     return { tipo: establecimiento.tipo === 'aliado' ? 'aliado' : 'propia', establecimiento, incidencia: null };
   }
-  function importarPayjoy(rows, establecimientos) {
-    const originales = filasObjetos(rows);
+  // Una línea de inicial ausente solo representa cero cuando el archivo completo
+  // permite conciliar todas sus compras e iniciales con el resumen de PayJoy.
+  function validarResumenPayjoy(resumenRows, grupos) {
+    const invalida = { confirmada: false };
+    if (!Array.isArray(resumenRows) || !grupos.length) return invalida;
+    const buscar = label => {
+      const indices = resumenRows.flatMap((row, i) => Array.isArray(row) && clave(row[0]) === clave(label) ? [i] : []);
+      return indices.length === 1 ? indices[0] : -1;
+    };
+    const money = value => {
+      if (typeof value !== 'string' && typeof value !== 'number') return null;
+      let raw = String(value).trim().replace(/^\$\s*/, '').trim();
+      if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(raw)) return null;
+      raw = raw.replace(/,/g, '');
+      const n = Number(raw);
+      const cents = Math.round(n * 100);
+      return Number.isFinite(n) && n >= 0 && Number.isSafeInteger(cents) && Math.abs(n * 100 - cents) < 0.00001 ? cents : null;
+    };
+    const columnas = target => resumenRows.flatMap((row, i) => Array.isArray(row)
+      ? row.flatMap((value, col) => clave(value) === target ? [{i,col}] : []) : []);
+    const payjoy = columnas('a pagar a payjoy'), creditek = columnas('a pagar a creditek s a s');
+    if (payjoy.length !== 1 || creditek.length !== 1 || payjoy[0].i !== creditek[0].i || payjoy[0].col === creditek[0].col) return invalida;
+    const a = payjoy[0].col, b = creditek[0].col;
+    const ventas = buscar('Ventas Totales:'), canceladas = buscar('Ventas Canceladas:');
+    const iniciales = buscar('Total Enganches:'), compras = buscar('Total Compra:');
+    const subtotalInicial = buscar('Enganches:'), subtotalCompra = buscar('Compras:'), transferencia = buscar('Transferencia Total COP');
+    const inicialesCanceladas = buscar('Enganches Cancelados:'), comprasCanceladas = buscar('Compras Canceladas:');
+    const parcialidades = buscar('Total Parcialidades:'), comisiones = buscar('Total Comisiones:');
+    const fuerzaVentas = buscar('Total Comisiones Fuerza de Ventas:');
+    const partidasExtras = [
+      ['Parcialidades:',a], ['Total Parcialidades Canceladas:',a],
+      ['Comisiones Parcialidades:',b], ['Comisiones Canceladas Parcialidades:',b],
+      ['Comisiones Fuerza de Ventas:',b], ['Comisiones Canceladas Fuerza de ventas:',b],
+    ].map(([label,col]) => ({row:buscar(label),col}));
+    if ([ventas,canceladas,iniciales,compras,subtotalInicial,subtotalCompra,transferencia,inicialesCanceladas,comprasCanceladas,parcialidades,comisiones,fuerzaVentas,...partidasExtras.map(x=>x.row)].some(i => i < 0)) return invalida;
+    const ventasNumero = money(resumenRows[ventas + 1]?.[0]);
+    const canceladasNumero = money(resumenRows[canceladas + 1]?.[0]);
+    const resumenInicial = money(resumenRows[iniciales]?.[a]);
+    const resumenCompra = money(resumenRows[compras]?.[b]);
+    const subtotalInicialValor = money(resumenRows[subtotalInicial]?.[a]);
+    const subtotalCompraValor = money(resumenRows[subtotalCompra]?.[b]);
+    const transferenciaInicial = money(resumenRows[transferencia]?.[a]);
+    const transferenciaCompra = money(resumenRows[transferencia]?.[b]);
+    const anulacionInicial = money(resumenRows[inicialesCanceladas]?.[a]);
+    const anulacionCompra = money(resumenRows[comprasCanceladas]?.[b]);
+    const otros = [money(resumenRows[parcialidades]?.[a]),money(resumenRows[comisiones]?.[b]),money(resumenRows[fuerzaVentas]?.[b]),...partidasExtras.map(({row,col})=>money(resumenRows[row]?.[col]))];
+    const filasPayjoy = new Set([iniciales,subtotalInicial,inicialesCanceladas,parcialidades,...partidasExtras.filter(x=>x.col===a).map(x=>x.row)]);
+    const filasCreditek = new Set([compras,subtotalCompra,comprasCanceladas,comisiones,fuerzaVentas,...partidasExtras.filter(x=>x.col===b).map(x=>x.row)]);
+    for (let i=0; i<resumenRows.length; i++) {
+      if (i===payjoy[0].i || i===transferencia || !Array.isArray(resumenRows[i])) continue;
+      for (const col of [a,b]) {
+        if ((col===a && filasPayjoy.has(i)) || (col===b && filasCreditek.has(i))) continue;
+        const value = resumenRows[i][col];
+        if (value == null || /^[-\s–—]*$/.test(String(value))) continue;
+        if (money(value) !== 0) return invalida;
+      }
+    }
+    if ([ventasNumero,canceladasNumero,resumenInicial,resumenCompra,subtotalInicialValor,subtotalCompraValor,transferenciaInicial,transferenciaCompra,anulacionInicial,anulacionCompra,...otros].some(v => v === null || v % 100 !== 0) ||
+        subtotalInicialValor !== resumenInicial || subtotalCompraValor !== resumenCompra || transferenciaInicial !== resumenInicial || transferenciaCompra !== resumenCompra ||
+        ventasNumero !== grupos.length * 100 || canceladasNumero !== 0 || anulacionInicial !== 0 || anulacionCompra !== 0 || otros.some(v => v !== 0)) return invalida;
+    let totalCompras = 0, totalIniciales = 0;
+    const devices = new Set();
+    for (const movimientos of grupos) {
+      const amounts = movimientos.filter(item => clave(valor(item.row,'transaction type')) === 'purchaseamount');
+      const pockets = movimientos.filter(item => clave(valor(item.row,'transaction type')) === 'purchaseoutofpocket');
+      if (amounts.length !== 1 || pockets.length > 1 || movementsContainUnknown(movimientos)) return invalida;
+      const base = amounts[0].row;
+      const identidad = ['device','imei','national id','merchant name','transaction time'].map(field => texto(valor(base,field)));
+      if (identidad.some(v => !v) || !fecha(identidad[4])) return invalida;
+      const device = clave(identidad[0]);
+      if (devices.has(device)) return invalida;
+      devices.add(device);
+      const importe = money(valor(base,'owed by PayJoy'));
+      const inicial = pockets.length ? money(valor(pockets[0].row,'owed by CREDITEK S.A.S.')) : 0;
+      const opuestoCompra = valor(base,'owed by CREDITEK S.A.S.');
+      const opuestoInicial = pockets.length ? valor(pockets[0].row,'owed by PayJoy') : null;
+      if (importe === null || importe <= 0 || importe % 100 !== 0 || inicial === null || inicial % 100 !== 0 || inicial > importe ||
+          (opuestoCompra !== null && money(opuestoCompra) !== 0) || (opuestoInicial !== null && money(opuestoInicial) !== 0)) return invalida;
+      totalCompras += importe;
+      totalIniciales += inicial;
+      if (!Number.isSafeInteger(totalCompras) || !Number.isSafeInteger(totalIniciales)) return invalida;
+    }
+    if (totalCompras !== resumenCompra || totalIniciales !== resumenInicial) return invalida;
+    const celda = (column, row) => {
+      let x = column + 1, col = '';
+      while (x) { x--; col = String.fromCharCode(65 + x % 26) + col; x = Math.floor(x / 26); }
+      return `${col}${row + 1}`;
+    };
+    return {confirmada:true, hoja:'Resumen', ventas:ventasNumero / 100,
+      totalCompras:resumenCompra / 100, totalIniciales:resumenInicial / 100,
+      celdas:{ventas:celda(0,ventas + 1), compras:celda(b,compras), iniciales:celda(a,iniciales)}};
+  }
+  function movementsContainUnknown(movimientos) {
+    return movimientos.some(item => !['purchaseamount','purchaseoutofpocket'].includes(clave(valor(item.row,'transaction type'))));
+  }
+  function importarPayjoy(rows, establecimientos, {resumenRows = null, detalleFilaInicial = 1} = {}) {
+    const camposNecesarios = ['device','imei','national id','merchant name','transaction time','transaction type','owed by PayJoy','owed by CREDITEK S.A.S.'];
+    const headersValidos = Array.isArray(rows) && Array.isArray(rows[0]) && Number.isSafeInteger(detalleFilaInicial) && detalleFilaInicial > 0 &&
+      camposNecesarios.every(field => rows[0].filter(header => clave(header) === clave(field)).length === 1);
+    const conIndice = Array.isArray(rows) && Array.isArray(rows[0])
+      ? rows.slice(1).map((row, index) => ({row, index:index + (Number.isSafeInteger(detalleFilaInicial) && detalleFilaInicial > 0 ? detalleFilaInicial : 1) + 1})).filter(item => Array.isArray(item.row) && item.row.some(value => texto(value) !== '')).map(item => ({row:filaObjeto(rows[0],item.row), index:item.index}))
+      : filasObjetos(rows).map((row,index) => ({row,index:index + 2}));
+    const originales = conIndice.map(item => item.row);
     const grupos = new Map();
-    originales.forEach((row, index) => {
+    conIndice.forEach(({row, index}) => {
       const key = [valor(row,'device'),valor(row,'imei'),valor(row,'national id'),valor(row,'merchant name'),valor(row,'transaction time')].map(clave).join('|');
       if (!grupos.has(key)) grupos.set(key, []);
-      grupos.get(key).push({ row, index: index + 2 });
+      grupos.get(key).push({ row, index });
     });
+    const evidenciaInicialCero = headersValidos ? validarResumenPayjoy(resumenRows, [...grupos.values()]) : {confirmada:false};
+    const conteoDevices = new Map();
+    for (const movimientos of grupos.values()) {
+      const device = clave(valor(movimientos[0].row,'device'));
+      if (device) conteoDevices.set(device, (conteoDevices.get(device) || 0) + 1);
+    }
     const operaciones = [];
     const incidencias = [];
     for (const [sourceKey, movimientos] of grupos) {
@@ -111,8 +218,9 @@
       const base = (amounts[0] || pockets[0])?.row || {};
       const clasificacion = clasificarEstablecimiento(valor(base,'merchant name'), establecimientos);
       const problemas = [];
-      if (amounts.length !== 1 || pockets.length !== 1) problemas.push('movimiento_payjoy_incompleto');
-      if (amounts.length > 1 || pockets.length > 1) problemas.push('operacion_duplicada');
+      const inicialCeroConfirmada = amounts.length === 1 && pockets.length === 0 && evidenciaInicialCero.confirmada;
+      if (amounts.length !== 1 || (pockets.length !== 1 && !inicialCeroConfirmada)) problemas.push('movimiento_payjoy_incompleto');
+      if (amounts.length > 1 || pockets.length > 1 || (conteoDevices.get(clave(valor(base,'device'))) || 0) > 1) problemas.push('operacion_duplicada');
       if (!texto(valor(base,'imei'))) problemas.push('imei_vacio');
       if (!texto(valor(base,'national id'))) problemas.push('documento_vacio');
       if (clasificacion.incidencia) problemas.push(clasificacion.incidencia);
@@ -127,10 +235,11 @@
         plazo: Number(valor(base,'months') || 0), productoFinanciero: texto(valor(base,'finance product')),
         montoBase: dinero(valor(amounts[0]?.row || {},'owed by PayJoy')),
         inicial: dinero(valor(pockets[0]?.row || {},'owed by CREDITEK S.A.S.')),
-        reconocida: amounts.length === 1 && pockets.length === 1,
+        reconocida: amounts.length === 1 && (pockets.length === 1 || inicialCeroConfirmada) && !problemas.includes('operacion_duplicada'),
         movimientos: movimientos.map(item => ({ fila: item.index, tipo: texto(valor(item.row,'transaction type')), original: item.row })),
         incidencias: [...new Set(problemas)],
       };
+      if (inicialCeroConfirmada) operacion.evidenciaInicialCero = {...evidenciaInicialCero, criterio:'inicial ausente con resumen conciliado'};
       operacion.montoCredito = operacion.montoBase;
       operacion.valorCredito = operacion.montoCredito;
       operacion.inicialPlataforma = operacion.inicial;
@@ -138,7 +247,7 @@
       operaciones.push(operacion);
       operacion.incidencias.forEach(tipo => incidencias.push({ tipo, sourceKey }));
     }
-    return { plataforma: 'payjoy', filasOriginales: originales, operaciones, incidencias };
+    return { plataforma: 'payjoy', filasOriginales: originales, operaciones, incidencias, evidenciaInicialCero };
   }
   function importarAlo(rows, establecimientos) {
     const originales = filasObjetos(rows);

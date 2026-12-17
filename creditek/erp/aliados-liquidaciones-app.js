@@ -18,6 +18,8 @@
   let batches = [];
   let addiRecords = [];
   let ecreditRecords = [];
+  let ecreditRequest = 0, addiRequest = 0;
+  const confirmingECredit = new Set();
   let addiStores = new Map();
   let addiBuyerDocuments = new Map();
   let monthlyExpenses = null;
@@ -46,24 +48,45 @@
   const canConfirmECredit = () => profile?.rol === 'auditoria'
     && profile.id === 'd1782db6-bacc-4caf-af6f-ce1b8d1c0391';
 
-  async function loadECredit() {
+  async function loadECredit(confirmedId) {
     if (!canConfirmECredit() && profile?.rol !== 'gerencia') return;
-    $('ecreditLiquidaciones').hidden = false;
+    const request = ++ecreditRequest;
     const status = $('ecreditEstado');
+    closeECreditDetail();
     status.textContent = 'Consultando ventas eCredit…';
     const {data, error} = await sb.rpc('ecredit_listar');
+    if (request !== ecreditRequest) return;
     if (error || !Array.isArray(data)) {
-      status.textContent = 'No se pudieron consultar las ventas eCredit. Pulsa Actualizar eCredit para reintentar.';
-      $('ecreditVentas').replaceChildren();
+      status.textContent = 'No se pudieron consultar las ventas eCredit. Pulsa Actualizar para reintentar.';
+      ecreditRecords = [];
+      renderBatches();
       return;
     }
     ecreditRecords = data;
+    status.textContent = confirmedId && data.some(r => String(r.venta_id) === confirmedId && r.confirmado_at)
+      ? 'Desembolso confirmado. Puedes consultarlo en el historial.' : '';
     renderBatches();
-    status.textContent = data.length
-      ? `${data.filter(row => !row.confirmado_at).length} por liquidar`
-      : 'No hay ventas eCredit registradas.';
-    $('ecreditVentas').innerHTML = data.map(row => `
-      <details class="card" data-ecredit-detail="${esc(row.venta_id)}">
+  }
+
+  function closeECreditDetail() {
+    $('ecreditLiquidaciones').hidden = true;
+    $('ecreditVentas').replaceChildren();
+  }
+
+  function showECreditDetail(id) {
+    const row = ecreditRecords.find(item => String(item.venta_id) === id);
+    if (!row || confirmingECredit.has(id) || (listMode === 'pending' ? row.confirmado_at : !row.confirmado_at)) {
+      $('ecreditEstado').textContent = confirmingECredit.has(id)
+        ? 'Confirmación en curso.' : 'Esta venta ya no corresponde a la vista actual. Pulsa Actualizar.';
+      return;
+    }
+    selected = null;
+    selectedAddiId = null;
+    $('detail').classList.add('hidden');
+    $('addiFollowup').classList.add('hidden');
+    $('ecreditLiquidaciones').hidden = false;
+    $('ecreditVentas').innerHTML = `
+      <details open data-ecredit-detail="${esc(row.venta_id)}">
         <summary>Venta #${esc(row.consecutivo)} · ${esc(row.tienda || row.tienda_codigo)}
           · ${esc(row.fecha)} · ${row.confirmado_at ? 'Desembolso confirmado' : 'Pendiente de desembolso'}</summary>
         <p>Precio de venta ${money(row.total)} · Inicial en efectivo ${money(row.cuota_inicial)}
@@ -79,13 +102,18 @@
             <button class="btn primary" type="submit">Confirmar liquidación</button>
             <p role="status"></p>
           </form>` : ''}
-      </details>`).join('');
+      </details>`;
+    $('ecreditLiquidaciones').scrollIntoView({block:'start'});
   }
 
   async function confirmECredit(event) {
     const form = event.target.closest('form[data-ecredit-venta]');
     if (!form || !canConfirmECredit()) return;
     event.preventDefault();
+    const id = form.dataset.ecreditVenta;
+    if (listMode !== 'pending' || confirmingECredit.has(id) ||
+        !ecreditRecords.some(row => String(row.venta_id) === id && !row.confirmado_at)) return;
+    confirmingECredit.add(id);
     const values = new FormData(form);
     const button = form.querySelector('button');
     const status = form.querySelector('[role="status"]');
@@ -99,33 +127,36 @@
         p_referencia: values.get('referencia'),
       });
       if (error) throw error;
-      await loadECredit();
+      await loadECredit(id);
     } catch (error) {
       status.textContent = error.message || 'No se pudo confirmar la liquidación.';
     } finally {
+      confirmingECredit.delete(id);
       button.disabled = false;
     }
   }
 
   async function loadAddiFollowup() {
+    const request = ++addiRequest;
     const status = $('addiFollowupStatus');
     const body = $('addiFollowupRows');
     const [{ data, error }, stores] = await Promise.all([
       sb.rpc('addi_liquidaciones_listar'),
       sb.from('origenes').select('codigo,nombre,ciudad,tipo'),
     ]);
+    if (request !== addiRequest) return;
     if (error || !Array.isArray(data) || stores.error || !Array.isArray(stores.data)) {
       status.textContent = 'No se pudieron consultar las liquidaciones o los nombres de las tiendas. Actualiza para reintentar.';
       body.innerHTML = '';
       $('addiFollowupTotals').innerHTML = '';
+      $('addiListError').textContent = 'No se pudo consultar Addi. Pulsa Actualizar para reintentar.';
       addiRecords = [];
       renderBatches();
       return;
     }
     const storeByCode = new Map(stores.data.map(store => [store.codigo, store]));
-    addiStores = storeByCode;
     const rows = data.filter(row => row.estado !== 'anulada');
-    addiBuyerDocuments = new Map();
+    const documents = new Map();
     let buyerLookupFailed = false;
     const saleIds = [...new Set(rows.map(row => row.venta_id).filter(Boolean))];
     if (saleIds.length) {
@@ -136,10 +167,14 @@
         buyerLookupFailed = true;
       } else {
         for (const sale of sales.flatMap(result => result.data || [])) {
-          addiBuyerDocuments.set(sale.id, sale.cliente?.cedula || null);
+          documents.set(sale.id, sale.cliente?.cedula || null);
         }
       }
     }
+    if (request !== addiRequest) return;
+    $('addiListError').textContent = '';
+    addiBuyerDocuments = documents;
+    addiStores = storeByCode;
     addiRecords = rows;
     const pending = rows.filter(row => row.estado === 'pendiente_revision' || row.estado === 'revisada').length;
     status.textContent = rows.length ? `${pending} pendiente(s) · ${rows.length} venta(s) Addi registradas${buyerLookupFailed ? ' · No se pudo consultar la cédula; actualiza para reintentar' : ''}` : 'No hay ventas Addi registradas.';
@@ -149,14 +184,14 @@
       const store = storeByCode.get(row.tienda_codigo);
       const storeName = String(store?.nombre || '').trim();
       const location = String(store?.ciudad || '').trim();
-      const action = !storeName ? 'Revisar nombre de tienda en catálogo'
+      const action = row.aprobada_at && row.estado !== 'aprobada' ? 'Aprobada' : !storeName ? 'Revisar nombre de tienda en catálogo'
         : row.estado === 'pendiente_revision'
         ? `<button class="btn secondary" data-addi-action="revisar" data-addi-venta="${esc(row.venta_id)}">Revisar</button>`
         : row.estado === 'revisada' && profile?.rol === 'gerencia'
           ? `<button class="btn primary" data-addi-action="aprobar" data-addi-venta="${esc(row.venta_id)}">Aprobar</button>`
           : row.estado === 'revisada' ? 'Espera aprobación de Gerencia'
             : '<a href="banco-creditek.html?vista=cobros">Ver en Banco Creditek</a>';
-      const stateName = { pendiente_revision:'Pendiente', revisada:'Revisada', aprobada:'Aprobada' }[row.estado] || row.estado;
+      const stateName = row.aprobada_at ? 'Aprobada' : { pendiente_revision:'Pendiente', revisada:'Revisada', aprobada:'Aprobada' }[row.estado] || row.estado;
       const difference = Number(row.diferencia_base || 0);
       const sourceNote = row.base_fuente === 'credito_kora_sin_reporte_addi' ? 'Sin reporte Addi' : row.referencia_addi ? `Ref. ${esc(row.referencia_addi)}` : 'Base informada por Gerencia';
       const baseNote = difference || row.base_fuente === 'credito_kora_sin_reporte_addi'
@@ -170,7 +205,13 @@
     }).join('');
     $('addiFollowupTotals').innerHTML = rows.length ? `<tr><th>TOTAL ${rows.length}</th><th>${addiMoney(totals.credito_bruto)}</th><th>${addiMoney(totals.tarifa_addi)}<span class="addi-secondary">IVA ${addiMoney(totals.iva_tarifa)}</span></th><th>${addiMoney(totals.neto_estimado)}</th><th>${addiMoney(totals.pago_tienda)}${totals.otra_forma_pago_venta ? `<span class="addi-secondary">Otros pagos de venta ${addiMoney(totals.otra_forma_pago_venta)}</span>` : ''}</th><th>${addiMoney(totals.utilidad_creditek)}<span class="addi-secondary">${totals.credito_bruto ? (100 * totals.utilidad_creditek / totals.credito_bruto).toFixed(2) : '0.00'} %</span></th><th>—</th><th>—</th></tr>` : '';
     renderBatches();
-    if (selectedAddiId) showAddiDetail(selectedAddiId, false);
+    if (selectedAddiId) {
+      const current = rows.find(row => String(row.id) === selectedAddiId);
+      if (!current || (listMode === 'pending' && (current.aprobada_at || current.estado === 'aprobada'))) {
+        selectedAddiId = null;
+        $('addiFollowup').classList.add('hidden');
+      } else showAddiDetail(selectedAddiId, false);
+    }
   }
   async function actOnAddi(event) {
     const button = event.target.closest('button[data-addi-action]');
@@ -211,15 +252,13 @@
   const operationCount = (batch) => awaitingCalculation(batch)
     ? (batch.liquidation_operations || []).filter((operation) => batch.plataforma !== 'krediya' || operation.reconocida).length
     : Number(batch.operaciones_tiendas || 0) + Number(batch.operaciones_aliados || 0);
-  const isolatedCommerce = b => b.plataforma==='krediya' && b.liquidation_operations?.length===1 &&
-    b.idempotency_key && b.idempotency_key===b.liquidation_operations[0].id;
   const provisionalBatch = batch => (batch.liquidation_operations || []).some(o=>o.reconocida && o.tipo_establecimiento==='aliado' && !o.ejecutivo_id);
   const KREDIYA_FOLLOWUP_TYPES = new Set(['krediya_regla_precio_ausente','krediya_precio_venta_diferente','krediya_pagamos_diferente','novedad_administrativa']);
 
   const PENDING_STATES = ['importada', 'validada', 'con_novedades', 'calculada', 'revisada'];
   const HISTORY_STATES = ['aprobada', 'programada', 'pagada', 'conciliada', 'cerrada', 'anulada'];
   const isHistoricalBatch = (batch) => Boolean(batch.approved_at) || HISTORY_STATES.includes(batch.estado) ||
-    (batch.plataforma !== 'addi' && batch.plataforma !== 'krediya' && String(batch.fecha_corte || '') < '2026-09-01');
+    (!batch.ecredit && batch.plataforma !== 'addi' && batch.plataforma !== 'krediya' && String(batch.fecha_corte || '') < '2026-09-01');
 
   function statesForMode() {
     return listMode === 'pending' ? PENDING_STATES : listMode === 'history' ? HISTORY_STATES : [...PENDING_STATES,...HISTORY_STATES];
@@ -284,10 +323,18 @@
     $('openKrediyaTariff').onclick = () => tarifarioKrediya.openTariff();
     gestionKrediya = CreditekKrediyaGestiones.create({ sb, userId:session.user.id, capability:operator.capacidad, money, onReport:()=>loadTab('management'), onOperation:openInstructionOperation });
     $('liquidationsContent').classList.remove('hidden');
-    $('ecreditActualizar').addEventListener('click', loadECredit);
+    $('ecreditClose').addEventListener('click', closeECreditDetail);
     $('ecreditVentas').addEventListener('submit', confirmECredit);
     void loadECredit();
-    $('refreshBatches').addEventListener('click', async()=>{await loadAddiFollowup();await loadBatches();});
+    $('refreshBatches').addEventListener('click', () => {
+      selected = null;
+      activeTabRequest = null;
+      selectedAddiId = null;
+      $('detail').classList.add('hidden');
+      $('addiFollowup').classList.add('hidden');
+      void loadECredit();
+      void loadAddiFollowup();
+    });
     $('addiFollowupRows').addEventListener('click', actOnAddi);
     const requestedPlatform=new URLSearchParams(location.search).get('plataforma');
     if(['payjoy','alo','krediya','addi','ecredit'].includes(requestedPlatform))$('filterPlatform').value=requestedPlatform;
@@ -297,7 +344,11 @@
     const requestedBatch=new URLSearchParams(location.search).get('lote');
     const requestedAddi=new URLSearchParams(location.search).get('addi');
     if(new URLSearchParams(location.search).get('vista')==='historial')setListMode('history');
-    if(requestedAddi && addiRecords.some(row=>String(row.id)===requestedAddi))showAddiDetail(requestedAddi);
+    const linkedAddi = requestedAddi && addiRecords.find(row => String(row.id) === requestedAddi);
+    if (linkedAddi) {
+      setListMode(linkedAddi.aprobada_at || linkedAddi.estado === 'aprobada' ? 'history' : 'pending');
+      showAddiDetail(requestedAddi);
+    }
     if(requestedBatch && batches.some(b=>b.id===requestedBatch)) {
       await openDetail(requestedBatch);
       if(new URLSearchParams(location.search).get('tab')==='incidents')await loadTab('incidents');
@@ -318,6 +369,8 @@
     }
     if (request !== batchesRequest) return;
     if (error) { $('batches').innerHTML = `<tr><td colspan="10">${esc(error.message)}</td></tr>`; $('monthlySummary').textContent='No se pudo consultar la utilidad del mes. Actualiza para reintentar.'; return; }
+    await Promise.all([readPendingIssues(data, request), readSplitScopes(data, request)]);
+    if (request !== batchesRequest) return;
     batches = data || [];
     $('showPending').textContent = `Pendientes (${batches.filter((batch) => !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado)).length})`;
     $('showHistory').textContent = `Consultar historial (${batches.filter(isHistoricalBatch).length})`;
@@ -331,7 +384,8 @@
       monthlyExpenses=null;
       monthlyExpensesError=expenseError.message || 'No se pudieron consultar los gastos.';
     }
-    if(request===batchesRequest)renderBatches();
+    if(request!==batchesRequest)return;
+    renderBatches();
     await Promise.all(batches.filter(b=>b.plataforma==='krediya'&&awaitingCalculation(b)&&!b.approved_at&&!b.frozen_at).map(async b=>{
       try {
         const result=await sb.rpc('aliados_contextos_precios_krediya',{p_liquidation_id:b.id});
@@ -340,6 +394,10 @@
         const recognized=(b.liquidation_operations||[]).filter(o=>o.reconocida);
         if(result.error||!recognized.length||contexts.length!==recognized.length||recognized.some(o=>contexts.filter(c=>c.operation_id===o.id).length!==1)||contexts.some(c=>!c.automatica?.disponible||['giro','bonos','utilidad_neta'].some(k=>c.automatica[k]==null||!Number.isFinite(Number(c.automatica[k]))))){
           b.previewError=result.error?'No se pudo consultar':'Faltan datos';
+          if (!result.error) {
+            const reasons = contexts.filter(c => !c.automatica?.disponible).map(c => c.automatica?.motivo).filter(Boolean);
+            b.previewReason = [...new Set(reasons)].join(' · ');
+          }
         }else{
           const sum=key=>contexts.reduce((n,c)=>n+Number(c.automatica[key]),0);
           const allied=contexts.filter(c=>recognized.find(o=>o.id===c.operation_id)?.tipo_establecimiento==='aliado').reduce((n,c)=>n+Number(c.automatica.giro),0);
@@ -351,6 +409,108 @@
     if(request===batchesRequest)renderBatches();
   }
 
+  function isolatedCommerce(b) {
+    return b.plataforma === 'krediya' && b.liquidation_operations?.length === 1 &&
+      b.idempotency_key && b.idempotency_key === b.liquidation_operations[0].id;
+  }
+
+  // Read both sides. A visible child alone cannot prove that every sibling was loaded.
+  async function readSplitScopes(data, request) {
+    const lots = data.filter(b => b.plataforma === 'krediya');
+    if (!lots.length) return;
+    const byId = new Map(lots.map(b => [b.id, b]));
+    const children = lots.filter(isolatedCommerce);
+    for (const child of children) {
+      child.cutScope = {
+        label: 'Lote complementario',
+        count: '1 venta · total del corte por verificar',
+        store: child.liquidation_operations[0].establishment_name || ''
+      };
+    }
+    async function auditBy(column, rows) {
+      const links = new Map();
+      for (let i = 0; i < rows.length; i += 50) {
+        const ids = rows.slice(i, i + 50).map(b => b.id);
+        for (let start = 0; ; start += 500) {
+          if (request !== batchesRequest) return null;
+          const page = await sb.from('audit_log')
+            .select('registro_id,destino:detalle->>destino,operacion:detalle->>operacion')
+            .eq('tabla', 'liquidations').eq('accion', 'separar_comercio_pendiente')
+            .in(column, ids).order('id').range(start, start + 499);
+          if (page.error || !Array.isArray(page.data)) return null;
+          for (const link of page.data) {
+            const key = column === 'registro_id' ? link.registro_id : link.destino;
+            if (!links.has(key)) links.set(key, []);
+            links.get(key).push(link);
+          }
+          if (page.data.length < 500) break;
+        }
+      }
+      return links;
+    }
+    const [byChild, byParent] = await Promise.all([
+      auditBy('detalle->>destino', children).catch(() => null),
+      auditBy('registro_id', lots.filter(b => !isolatedCommerce(b))).catch(() => null)
+    ]);
+    if (request !== batchesRequest) return;
+    const parents = new Set(byParent?.keys());
+    const incomplete = new Set();
+    for (const child of children) {
+      const matches = byChild?.get(child.id) || [];
+      for (const link of matches) parents.add(link.registro_id);
+      // A missing or conflicting audit must not silently reduce the denominator.
+      if (matches.length !== 1 || !byParent?.get(matches[0].registro_id)?.some(link =>
+          link.destino === child.id && link.operacion === child.idempotency_key)) incomplete.add(child.fecha_corte);
+    }
+    for (const id of parents) {
+      const parent = byId.get(id);
+      if (!parent || isolatedCommerce(parent)) continue;
+      parent.cutScope = { label: 'Lote principal', store: '', count: 'Total del corte por verificar' };
+      const links = byParent?.get(id);
+      if (!links?.length || !byChild || !parent.fecha_corte || incomplete.has(parent.fecha_corte) ||
+          !parent.liquidation_operations?.length || parent.estado === 'anulada') continue;
+      const family = [parent];
+      for (const link of links) {
+        const child = byId.get(link.destino);
+        const matches = byChild.get(link.destino);
+        if (!child || !isolatedCommerce(child) || child.estado === 'anulada' ||
+            child.fecha_corte !== parent.fecha_corte || link.operacion !== child.idempotency_key ||
+            matches?.length !== 1 || matches[0].registro_id !== id || matches[0].operacion !== link.operacion) break;
+        family.push(child);
+      }
+      if (family.length !== links.length + 1) continue;
+      const operations = family.flatMap(b => b.liquidation_operations);
+      if (operations.some(op => !op.id) || new Set(operations.map(op => op.id)).size !== operations.length) continue;
+      for (const b of family) {
+        b.cutScope.count = `${b.liquidation_operations.length} de ${operations.length} ventas del corte`;
+      }
+    }
+  }
+
+  // Only unresolved lots need incident metadata. A failed read must not imply resolution.
+  async function readPendingIssues(data, request) {
+    const pending = data.filter(b => !isHistoricalBatch(b) && PENDING_STATES.includes(b.estado));
+    for (let i = 0; i < pending.length; i += 50) {
+      if (request !== batchesRequest) return;
+      const group = pending.slice(i, i + 50);
+      const byId = new Map(group.map(b => [b.id, []]));
+      try {
+        for (let start = 0; ; start += 500) {
+          const page = await sb.from('liquidation_incidents')
+            .select('liquidation_id,operation_id,tipo,estado,bloquea_aprobacion')
+            .in('liquidation_id', [...byId.keys()]).order('id').range(start, start + 499);
+          if (request !== batchesRequest) return;
+          if (page.error || !Array.isArray(page.data)) throw Error('Novedades no disponibles');
+          for (const issue of page.data) byId.get(issue.liquidation_id)?.push(issue);
+          if (page.data.length < 500) break;
+        }
+        for (const b of group) b.listIssues = byId.get(b.id);
+      } catch {
+        for (const b of group) b.listIssues = null;
+      }
+    }
+  }
+
   function renderBatches() {
     const periodo=Summary.periodos();
     const addiInList=(typeof addiRecords==='undefined'?[]:addiRecords).map(row=>{
@@ -358,7 +518,9 @@
       return {id:`addi:${row.id}`,addiId:row.id,consecutivo:row.consecutivo,
         plataforma:'addi',fecha_corte:row.fecha_venta,imported_at:row.created_at||`${row.fecha_venta}T12:00:00Z`,
         approved_at:row.aprobada_at,estado:row.estado==='pendiente_revision'?'validada':row.estado,
-        addiEstado:row.estado,operaciones_tiendas:1,operaciones_aliados:0,
+        missingStore:!String(store.nombre || '').trim(), addiEstado:row.estado,
+        missingReport:row.base_fuente === 'credito_kora_sin_reporte_addi', baseDifference:Number(row.diferencia_base || 0),
+        operaciones_tiendas:1,operaciones_aliados:0,
         total_pago_aliados:0,total_pago_tiendas:row.pago_tienda,total_bonos:0,
         total_utilidad_creditek:row.utilidad_creditek,total_pagar:row.pago_tienda,
         liquidation_operations:[{establishment_name:store.nombre,origen_codigo:row.tienda_codigo}],
@@ -381,7 +543,8 @@
     const month=Summary.utilidadMes(addiNeedsCorrection?batches:[...batches,...addiInList],periodo);
     const expensesTotal=monthlyExpenses?.reduce((total,row)=>total-row.value,0);
     const netAvailable=!addiNeedsCorrection&&month.total!==null&&monthlyExpenses!==null;
-    const weeklyBatches=visibleBatches.filter(batch=>Summary.deSemana(batch,periodo));
+    const inWeek = batch => (!batch.ecredit || Boolean(batch.approved_at)) && Summary.deSemana(batch,periodo);
+    const weeklyBatches=visibleBatches.filter(inWeek);
     const weeklyOperations=weeklyBatches.reduce((total,batch)=>total+operationCount(batch),0);
     $('monthlySummary').innerHTML=`<div class="page-top"><div><h2>Utilidad neta de Aliados · ${esc(periodo.mesEtiqueta)}</h2><p class="muted">${month.cantidad} liquidaciones aprobadas · por fecha de corte · todas las plataformas</p></div><strong class="monthly-utility">${netAvailable?money(month.total-expensesTotal):'No disponible'}</strong></div><p class="muted">Del ${UX.fechaCorta(periodo.mesDesde)} al ${UX.fechaCorta(periodo.hoy)}. Margen liquidado ${month.total==null?'no disponible':money(month.total)}${monthlyExpenses===null?'':` − gastos autorizados ${money(expensesTotal)}`}. Los gastos se reconocen en la fecha de autorización; los retiros no son gasto ni saldo bancario.${month.faltantes?' Hay liquidaciones sin margen informado.':''}${addiNeedsCorrection?' La utilidad de Addi requiere rectificación antes de incluirla.':''}${monthlyExpensesError?' No se pudieron verificar todos los gastos; actualiza o consulta a Gerencia.':''}</p>`;
     $('showWeek').textContent=`Liquidado esta semana (${weeklyBatches.length})`;
@@ -390,45 +553,78 @@
     $('showPending').textContent = `Pendientes (${visibleBatches.filter((batch) => !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado)).length})`;
     $('showHistory').textContent = `Consultar historial (${visibleBatches.filter(isHistoricalBatch).length})`;
     const search = $('filterSearch').value.trim().toLowerCase();
+    $('batchStateHeader').textContent = listMode === 'pending' ? 'Qué falta' : 'Estado';
     const stateFilter = $('filterState').value;
-    const rows = visibleBatches.filter((b) => listMode === 'week' ? Summary.deSemana(b,periodo) : listMode === 'history' ? isHistoricalBatch(b) : !isHistoricalBatch(b) && PENDING_STATES.includes(b.estado))
+    const rows = visibleBatches.filter((b) => listMode === 'week' ? inWeek(b) : listMode === 'history' ? isHistoricalBatch(b) : !isHistoricalBatch(b) && PENDING_STATES.includes(b.estado))
       .filter((b) => !stateFilter || b.estado === stateFilter)
-      .filter((b) => !search || [b.id,b.plataforma,b.fecha_corte,UX.traducirEstado(b.estado),...(b.liquidation_operations||[]).flatMap(o=>[o.establishment_name,o.origen_codigo,o.imei])].some(value=>String(value||'').toLowerCase().includes(search)));
+      .filter((b) => !search || [b.id,b.plataforma,b.fecha_corte,b.consecutivo,b.consecutivo && '#'+b.consecutivo,UX.traducirEstado(b.estado),...(b.liquidation_operations||[]).flatMap(o=>[o.establishment_name,o.origen_codigo,o.imei])].some(value=>String(value||'').toLowerCase().includes(search)));
     const from=$('historyFrom')?.value,until=$('historyUntil')?.value;
     if(listMode==='history')rows.splice(0,rows.length,...rows.filter(b=>(!from||b.fecha_corte>=from)&&(!until||b.fecha_corte<=until)));
     $('batches').innerHTML = rows.map((b) => b.ecredit ? `<tr>
       <td>${UX.fechaAuditoria(b.approved_at||b.imported_at)}</td><td>eCredit<small>#${esc(b.consecutivo)} · ${esc(b.storeName)}</small></td>
-      <td>${UX.fechaCorta(b.fecha_corte)}</td><td>${b.approved_at?'Desembolso confirmado':'Pendiente de desembolso'}</td>
+      <td>${UX.fechaCorta(b.fecha_corte)}</td><td>${listMode==='pending'?pendingStep(b):b.approved_at?'Desembolso confirmado':'Pendiente de desembolso'}</td>
       <td>1</td><td>${b.approved_at?money(b.pagamos):'Por definir'}</td><td>—</td>
       <td>${b.approved_at?money(b.total_utilidad_creditek):'Por definir'}</td><td>${b.approved_at?money(b.pagamos):'Por definir'}</td>
       <td><button class="btn secondary" data-open-ecredit="${esc(b.id)}">Ver detalle</button></td></tr>` : b.addiId ? `<tr>
       <td>${UX.fechaAuditoria(b.approved_at||b.imported_at)}</td><td>Addi<small>#${esc(b.consecutivo)} · ${esc(b.storeName)}</small></td><td>${UX.fechaCorta(b.fecha_corte)}</td>
-      <td>${b.calculoPendiente?'<span class="badge con_novedades">Revisar cálculo</span>':state(b.estado)}</td><td>1</td><td>${money(b.total_pago_tiendas)}<small>${b.calculoPendiente?'Pendiente de rectificación':'Tiendas: '+money(b.total_pago_tiendas)}</small></td>
+      <td>${listMode==='pending'?pendingStep(b):b.calculoPendiente?'<span class="badge con_novedades">Revisar cálculo</span>':state(b.approved_at?'aprobada':b.estado)}</td><td>1</td><td>${money(b.total_pago_tiendas)}<small>${b.calculoPendiente?'Pendiente de rectificación':'Tiendas: '+money(b.total_pago_tiendas)}</small></td>
       <td>${money(0)}</td><td>${b.calculoPendiente?'Por rectificar':money(b.total_utilidad_creditek)}</td><td>${money(b.total_pagar)}</td>
       <td><button class="btn secondary" data-open-addi="${esc(b.addiId)}">Ver detalle</button></td></tr>` : `<tr>
       <td>${UX.fechaAuditoria(listMode==='pending'?b.imported_at:(b.approved_at||b.imported_at))}</td><td>${platformName(b.plataforma)}</td><td>${UX.fechaCorta(b.fecha_corte)}</td>
-      <td>${state(b.approved_at?'aprobada':b.estado)}</td><td>${operationCount(b)}${isolatedCommerce(b)?'<small>'+esc(b.liquidation_operations[0].establishment_name||'Comercio')+' · '+(b.liquidation_operations[0].reconocida?'Lote separado':'Revisión de Auditoría')+'</small>':''}</td>
+      <td>${listMode==='pending'?pendingStep(b):state(b.approved_at?'aprobada':b.estado)}</td><td>${b.cutScope ? cutScopeHTML(b.cutScope) : operationCount(b)}</td>
       ${(awaitingCalculation(b)&&b.previewValues?b.previewValues:[b.total_pago_aliados,b.total_bonos,businessUtility(b),b.total_pagar]).map((v,i) => `<td>${i===0?commercePayment(b):awaitingCalculation(b) ? b.previewValues?money(v)+'<small>Automático · sin aprobar</small>':esc(b.previewError||(b.plataforma==='krediya'?'Consultando…':'Por calcular')) : v==null?'No informado':money(v)}${!awaitingCalculation(b)&&i>0&&provisionalBatch(b)?'<small>Provisional</small>':''}</td>`).join('')}
       <td><button class="btn secondary" data-open="${b.id}">Ver detalle</button></td></tr>`).join('') || `<tr><td colspan="10">${listMode === 'week' ? 'No hay liquidaciones en esta semana. Puedes consultar otras fechas en el historial.' : listMode === 'pending' ? 'No hay liquidaciones pendientes.' : 'No hay liquidaciones en el historial para este rango.'}</td></tr>`;
     document.querySelectorAll('[data-open]').forEach((button) => { button.onclick = () => openDetail(button.dataset.open); });
     document.querySelectorAll('[data-open-ecredit]').forEach(button => {
-      button.onclick = () => {
-        const detail = Array.from($('ecreditVentas').children)
-          .find(item => item.dataset.ecreditDetail === button.dataset.openEcredit);
-        if (detail) { detail.open = true; detail.scrollIntoView({block:'start'}); }
-      };
+      button.onclick = () => showECreditDetail(button.dataset.openEcredit);
     });
     document.querySelectorAll('[data-open-addi]').forEach((button) => { button.onclick = () => showAddiDetail(button.dataset.openAddi); });
   }
 
+  function cutScopeHTML(scope) {
+    return `<div class="cut-scope"><strong>${esc(scope.label)}</strong><span>${esc(scope.count)}</span>${scope.store ? '<small>'+esc(scope.store)+'</small>' : ''}</div>`;
+  }
+
+  function pendingStep(b) {
+    const step = (action, note = '') => `<div class="pending-step"><strong>${esc(action)}</strong>${note ? `<span>${esc(note)}</span>` : ''}</div>`;
+    if (b.ecredit) return step('Confirmar desembolso', 'Auditoría debe verificar el ingreso y registrar la referencia.');
+    if (b.addiId) {
+      if (b.missingStore) return step('Identificar tienda', 'Revisar el nombre en el catálogo.');
+      if (b.addiEstado === 'revisada') return step('Aprobar en Gerencia', 'Revisión completada.');
+      if (b.missingReport) return step('Revisar venta', 'Sin reporte Addi. Verificar la base de KORA.');
+      if (b.baseDifference) return step('Revisar venta', 'Validar la diferencia de base de ' + money(b.baseDifference) + '.');
+      return step('Revisar venta', 'Validar los valores en el detalle de Addi.');
+    }
+    if (b.frozen_at) return step('Verificar bloqueo', 'Lote congelado sin aprobación registrada.');
+    if (!Array.isArray(b.listIssues)) return step('Verificar novedades', 'No se pudieron consultar. Pulsa Actualizar.');
+    const ops = b.liquidation_operations || [];
+    const open = Commerce.pending(b.listIssues, awaitingCalculation(b) ? ops : []);
+    const unknown = open.filter(i => Commerce.types.has(i.tipo));
+    if (unknown.length) return step('Vincular comercio', 'Verificar el comercio en Novedades.');
+    const adminTypes = ['aliado_sin_ejecutivo','beneficiario_sin_identificacion','cuenta_bancaria_no_validada','bono_beneficiario_sin_cuenta'];
+    const blockers = open.filter(i => i.bloquea_aprobacion && !adminTypes.includes(i.tipo)
+      && !(b.plataforma === 'krediya' && KREDIYA_FOLLOWUP_TYPES.has(i.tipo)));
+    if (blockers.length) return step('Resolver en Novedades', [...new Set(blockers.map(i => String(i.tipo).replaceAll('_',' ')))].join(' · '));
+    if (b.estado === 'revisada') return step('Aprobar en Gerencia', 'Revisión completada.');
+    if (b.estado === 'calculada') return step('Marcar como revisada', 'Falta la revisión administrativa del cálculo.');
+    if (!ops.some(o => o.reconocida)) return step('Revisar operaciones', 'Sin operaciones reconocidas para liquidar.');
+    if (b.previewError === 'No se pudo consultar') return step('Actualizar cálculo', 'No se pudo consultar la vista previa.');
+    if (b.previewError) return step('Revisar cálculo', b.previewReason || 'Faltan datos de la operación. Verificar importes en el detalle.');
+    if (b.plataforma === 'krediya' && awaitingCalculation(b) && !b.previewValues) return step('Comprobando valores…');
+    const resolved = b.listIssues.length && b.listIssues.every(i => i.estado === 'resuelta');
+    return step('Liquidar lote', resolved ? 'Novedades resueltas. Falta calcular.' :
+      open.length ? 'Seguimiento pendiente en el detalle.' : 'Falta calcular y revisar.');
+  }
+
   function showAddiDetail(id, scroll=true) {
+    closeECreditDetail();
     $('detail').classList.add('hidden');
     const row=addiRecords.find(item=>String(item.id)===String(id));
     if(!row)return;
     selectedAddiId=String(id);
     const panel=$('addiFollowup');
     panel.classList.remove('hidden');
-    $('addiFollowupStatus').textContent=`Venta #${row.consecutivo} · ${addiStores.get(row.tienda_codigo)?.nombre||'Tienda sin identificar'} · ${row.estado==='aprobada'?'Aprobada':row.estado==='revisada'?'Revisada':'Pendiente de revisión'}`;
+    $('addiFollowupStatus').textContent=`Venta #${row.consecutivo} · ${addiStores.get(row.tienda_codigo)?.nombre||'Tienda sin identificar'} · ${row.aprobada_at||row.estado==='aprobada'?'Aprobada':row.estado==='revisada'?'Revisada':'Pendiente de revisión'}`;
     $('addiFollowupTotals').classList.add('hidden');
     panel.querySelectorAll('[data-addi-id]').forEach(item=>item.classList.toggle('hidden',item.dataset.addiId!==String(id)));
     if(scroll)panel.scrollIntoView({behavior:'smooth',block:'start'});
@@ -455,7 +651,11 @@
     $('validate').classList.add('hidden');
     $('review').classList.toggle('hidden',frozen);
     document.querySelector('[data-tab="differences"]').classList.toggle('hidden',!krediya);
-    $('currentState').textContent = UX.traducirEstado(selected.estado);
+    $('currentState').textContent = selected.approved_at && PENDING_STATES.includes(selected.estado) ? 'Aprobada' :
+      selected.estado === 'con_novedades' && selected.listIssues?.length &&
+      selected.listIssues.every(i => i.estado === 'resuelta') &&
+      !Commerce.pending([], selected.liquidation_operations || []).length
+        ? 'Novedades resueltas' : UX.traducirEstado(selected.estado);
     $('validate').disabled = !['importada', 'con_novedades'].includes(selected.estado);
     $('calculate').disabled = frozen || !['importada','validada','con_novedades','calculada','revisada'].includes(selected.estado);
     if(krediya && Array.isArray(selected.liquidation_operations) && !selected.liquidation_operations.some(o=>o.reconocida)){
@@ -524,6 +724,7 @@
   }
 
   async function openDetail(id, {preservePosition = false} = {}) {
+    if (!preservePosition) closeECreditDetail();
     const previousSelected = selected;
     const previousScroll = preservePosition ? window.scrollY : 0;
     selectedAddiId=null;
@@ -544,6 +745,8 @@
     $('workflowError').classList.add('hidden');
     $('workflowError').textContent = '';
     $('detailTitle').textContent = `${platformName(selected.plataforma)} · ${UX.fechaCorta(selected.fecha_corte)}`;
+    const scope = selected.cutScope;
+    $('batchScope').innerHTML = scope ? cutScopeHTML(scope) : '';
     document.getElementById('aloDuplicateReport')?.remove();
     renderMetrics();
     await loadReversalSummary(id);
@@ -1194,10 +1397,18 @@
       catch(error){form.querySelector('[role=alert]').textContent=error.message;button.disabled=false;}
     };
   };
-  $('approve').onclick = () => { const message = `Confirma la aprobación de ${platformName(selected.plataforma)}\nFecha de corte: ${UX.fechaCorta(selected.fecha_corte)}\nOperaciones de tiendas propias: ${selected.operaciones_tiendas || 0}\nOperaciones de aliados: ${selected.operaciones_aliados || 0}\nPago tiendas: ${money(selected.total_pago_tiendas)}\nPago aliados: ${money(selected.total_pago_aliados)}\nBonos: ${money(selected.total_bonos)}\nUtilidad total del negocio: ${money(businessUtility(selected))}\nTotal a girar: ${money(selected.total_pagar)}${selected.plataforma === 'krediya' ? '\n\nLas diferencias comerciales quedan en un único informe de 7 días y no modifican PAGAMOS.' : ''}`; if (confirm(message)) stateRpc('aprobada'); };
+  $('approve').onclick = () => {
+    const scope = selected.cutScope;
+    const scopeNote = scope
+      ? '\n' + [scope.label, scope.count, scope.store].filter(Boolean).join('\n') +
+        '\nLa aprobación y los importes corresponden solo a este lote.\n'
+      : '';
+    const message = `Confirma la aprobación de ${platformName(selected.plataforma)}\nFecha de corte: ${UX.fechaCorta(selected.fecha_corte)}${scopeNote}\nOperaciones de tiendas propias: ${selected.operaciones_tiendas || 0}\nOperaciones de aliados: ${selected.operaciones_aliados || 0}\nPago tiendas: ${money(selected.total_pago_tiendas)}\nPago aliados: ${money(selected.total_pago_aliados)}\nBonos: ${money(selected.total_bonos)}\nUtilidad total del negocio: ${money(businessUtility(selected))}\nTotal a girar: ${money(selected.total_pagar)}${selected.plataforma === 'krediya' ? '\n\nLas diferencias comerciales quedan en un único informe de 7 días y no modifican PAGAMOS.' : ''}`;
+    if (confirm(message)) stateRpc('aprobada');
+  };
   document.querySelectorAll('[data-tab]').forEach((button) => { button.onclick = () => loadTab(button.dataset.tab); });
   document.querySelectorAll('[data-model]').forEach((button) => { button.onclick = () => { activeModel = button.dataset.model; document.querySelectorAll('[data-model]').forEach((item) => item.classList.toggle('active', item === button)); loadTab('operations'); }; });
-  $('filterPlatform').onchange = () => { selectedAddiId=null; $('addiFollowup').classList.add('hidden'); loadBatches(); };
+  $('filterPlatform').onchange = () => { closeECreditDetail(); selectedAddiId=null; $('addiFollowup').classList.add('hidden'); loadBatches(); };
   $('filterState').onchange = renderBatches;
   $('filterSearch').oninput = renderBatches;
   const historyTools=document.createElement('div');historyTools.className='filters hidden';historyTools.id='historyTools';
@@ -1213,11 +1424,11 @@
   };
   $('refreshBatches').onclick = loadBatches;
   function setListMode(mode) {
+    closeECreditDetail();
     listMode = mode;
     selectedAddiId=null;
     $('addiFollowup').classList.add('hidden');
     $('showWeek').classList.toggle('active', mode === 'week');
-    if(mode==='history'&&!$('historyFrom').value&&!$('historyUntil').value){const period=Summary.periodos();$('historyFrom').value=period.mesDesde;$('historyUntil').value=period.hoy;}
     $('showPending').classList.toggle('active', mode === 'pending');
     $('showHistory').classList.toggle('active', mode === 'history');
     historyTools.classList.toggle('hidden',mode!=='history');

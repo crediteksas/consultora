@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 const read=p=>readFile(new URL('../../'+p,import.meta.url),'utf8');
-const sql=await read('supabase/migrations/20261218175613_brilla_ventas.sql');
+const sql=await read('supabase/migrations/20261218175729_brilla_ventas.sql');
 const caja=await read('tests/fixtures/supabase-compat/brilla-ventas/caja-integrada.sql');
 const functions=await read('tests/fixtures/supabase-compat/brilla-ventas/registro.sql');
 const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');

@@ -19,7 +19,7 @@
     "supabase/migrations/20261204220500_retefuente_compras_minimo_uvt.sql": "7841ae6efe3fe3dfd6ce1a9f1bb45b8412f5337783b083623697dd28484c4afe",
     "supabase/migrations/20261204222000_iva_factura_compra.sql": "9a3f4e1c62d6d8fee98ba12b8703f0fa35a7dd3cf49e21d4d8abbd22ca1f7458",
     "supabase/migrations/20261205031145_documento_proveedor_recepcion_b2b.sql": "8b9cd8b64a7dbcf1a17b5ce6091fdba42aec84183da1686b9e51f7bc7b12b371",
-    "supabase/migrations/20261218175613_brilla_ventas.sql": "7e059dba975000ae8590a5d14305034ce329d90a6ad31e1d6a1ba0b1a19817d6"
+    "supabase/migrations/20261218175729_brilla_ventas.sql": "7e059dba975000ae8590a5d14305034ce329d90a6ad31e1d6a1ba0b1a19817d6"
   },
   "isolation_tests": [
     {
@@ -32,7 +32,7 @@
     },
     {
       "path": "tests/security/supabase-compatibility-brilla-ventas.test.mjs",
-      "sha256": "f789359d6a64b71451ee780fdb4a91cdcd6c594c96549bb9ba1879f4662c2e10"
+      "sha256": "504742197115d7e1c8422b917a63a8efbc7b8fe27b456223728526a5ae056506"
     }
   ],
   "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",

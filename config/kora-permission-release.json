@@ -149,7 +149,7 @@
     },
     {
       "path": "tests/fixtures/supabase-compat/brilla-ventas/release.json",
-      "sha256": "6da3f010dfc39ce310e44b151dc00420fd3d010363097369fc07716e420bc59e"
+      "sha256": "8606b65d47368ced04b3895c9c414ceaa94700bb25925c93d3a1c3b818c69b6f"
     }
   ],
   "upgrade": {

@@ -9,6 +9,9 @@
 <script src="/creditek/erp/supabase-js-2.110.8.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="ventas-domain.js"></script>
 <script src="reportes-query-cache.js?v=1.0.1"></script>
+<link rel="stylesheet" href="brilla.css">
+<script src="brilla-liquidacion.js"></script>
+<script src="brilla-venta.js"></script>
 <script src="addi-liquidacion.js"></script>
 <script src="/config/kora-environment.generated.js"></script>
 <script src="kora-access-control.js?v=2.0.37"></script>
@@ -544,6 +547,7 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
           <option value="alocredit">Alo Credit</option>
           <option value="addi">Addi</option>
           <option value="ecredit">eCredit</option>
+          <option value="brilla">Brilla</option>
         </select>
       </div>
       <div class="campo"><label id="creditoInicialLabel" for="creditoInicial">Cuota inicial</label><input type="number" id="creditoInicial" min="0" placeholder="0"></div>
@@ -552,6 +556,18 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
       <div class="campo" id="addiComplementoGrupo" style="display:none"><label for="addiComplemento">Total que recibirá la tienda</label><input type="number" id="addiComplemento" readonly></div>
       <div class="campo" id="addiMedioGrupo" style="display:none"><label for="addiMedio">¿Cómo recibió la tienda la inicial?</label><select id="addiMedio"><option value="">Selecciona el medio de pago</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro medio</option></select></div>
       <div class="campo" id="addiReferenciaGrupo" style="display:none"><label for="addiReferencia">Referencia del pago de la inicial</label><input type="text" id="addiReferencia" maxlength="120" placeholder="Número de comprobante o transacción"></div>
+      <section id="brVenta" class="br" hidden>
+        <div class="br-metrics" id="brNeto" aria-live="polite"></div>
+        <p>Verifica que la venta no esté registrada en KORA. Adjunta el voucher aprobado al entregar los productos. KORA comprobará el registro de NOVA, la autorización de datos y las referencias.</p>
+        <div class="br-fields">
+          <div class="campo"><label for="brVoucher">N.º de voucher</label><input id="brVoucher" maxlength="60" autocomplete="off"></div>
+          <div class="campo"><label for="brCuotas">Cuotas del crédito</label><input type="number" id="brCuotas" min="1" max="999"></div>
+          <div class="campo"><label for="brFecha">Vigencia del voucher</label><input type="date" id="brFecha"></div>
+          <div class="campo"><label for="brEntrega">Fecha real de entrega</label><input type="date" id="brEntrega" required></div>
+        </div>
+        <p id="brAlerta" role="status" hidden></p>
+        <div class="campo"><label for="brArchivo">Voucher obligatorio · PDF, JPG o PNG hasta 10 MB</label><input type="file" id="brArchivo" accept="application/pdf,image/jpeg,image/png"></div>
+      </section>
       <div class="campo">
         <label>Plazo</label>
         <select id="creditoPlazo">
@@ -925,7 +941,7 @@ async function abrirDetalleVenta(ventaId) {
     <div class="detalle-credito">
       <b>Crédito</b><br>
       Financiera: ${escapeHtml(detalle.credito.financiera || '—')} ·
-      ${detalle.credito.financiera === 'addi' ? `Otro pago al vender: ${fmtCOP(detalle.credito.cuotaInicial)} (${escapeHtml(detalle.credito.medioPagoComplementario || 'medio no registrado')}) · Crédito Addi: ${fmtCOP(detalle.credito.valorEsperado)}` : `Cuota inicial: ${fmtCOP(detalle.credito.cuotaInicial)} · Valor esperado: ${fmtCOP(detalle.credito.valorEsperado)} · Plazo: ${detalle.credito.plazoMeses || '—'} cuotas`}
+      ${detalle.credito.financiera === 'brilla' ? `Aporte del cliente: ${fmtCOP(detalle.credito.cuotaInicial)} · Financiado por Brilla: ${fmtCOP(detalle.credito.valorEsperado)} · Neto esperado: ${fmtCOP(CreditekBrillaLiquidacion.calcular(detalle.credito.valorEsperado).netoEstimado)} · Plazo: ${detalle.credito.plazoMeses} cuotas` : detalle.credito.financiera === 'addi' ? `Otro pago al vender: ${fmtCOP(detalle.credito.cuotaInicial)} (${escapeHtml(detalle.credito.medioPagoComplementario || 'medio no registrado')}) · Crédito Addi: ${fmtCOP(detalle.credito.valorEsperado)}` : `Cuota inicial: ${fmtCOP(detalle.credito.cuotaInicial)} · Valor esperado: ${fmtCOP(detalle.credito.valorEsperado)} · Plazo: ${detalle.credito.plazoMeses || '—'} cuotas`}
     </div>
   ` : '';
   const movimientos = resultadoMovimientos.data || [];
@@ -1059,7 +1075,8 @@ async function cargarAutorizacionesVentas() {
     document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
     const solicitudes = (pendientes || []).filter(r => r.estado === 'pendiente');
     const nombresTiendas = new Map((tiendas || []).map(t => [t.codigo, t.nombre]));
-    const fechasPendientes = (pendientes || []).map(r => fechaVentaColombia(r.creado_en)).sort();
+    const fechaOperacion = r => r.credito?.financiera === 'brilla' && r.credito.fecha_entrega || fechaVentaColombia(r.creado_en);
+    const fechasPendientes = (pendientes || []).map(fechaOperacion).sort();
     let cierresValidados = [];
     if (fechasPendientes.length && puede) {
       const { data: cierres, error: cierreError } = await sb.from('caja_cortes')
@@ -1068,7 +1085,7 @@ async function cargarAutorizacionesVentas() {
       if (cierreError) throw cierreError;
       cierresValidados = cierres || [];
     }
-    const cierrePosterior = r => cierresValidados.find(c => c.tienda_codigo === r.tienda_codigo && c.fecha >= fechaVentaColombia(r.creado_en));
+    const cierrePosterior = r => cierresValidados.find(c => c.tienda_codigo === r.tienda_codigo && c.fecha >= fechaOperacion(r));
     estado.textContent = solicitudes.length ? `${solicitudes.length} ventas registradas pendientes de contabilizar` : 'No hay ventas pendientes de autorización.';
     lista.innerHTML = solicitudes.map(r => {
       const cierre = r.estado === 'pendiente' ? cierrePosterior(r) : null;
@@ -1077,6 +1094,7 @@ async function cargarAutorizacionesVentas() {
       const bloqueadaPorCierre = cierre && !obsequioSinEfectivo;
       return `<details>
       <summary>${escapeHtml(nombresTiendas.get(r.tienda_codigo) || 'Tienda sin nombre registrado')} · ${escapeHtml(r.tienda_codigo)} · Venta #${escapeHtml(r.consecutivo_venta)} · ${r.estado === 'pendiente' ? bloqueadaPorCierre ? 'registrada · arqueo cerrado' : 'registrada · pendiente de contabilizar' : r.estado === 'aprobada' ? 'contabilizada' : 'registrada · contabilización rechazada'} · ${fmtCOP(r.total)}</summary>
+      ${r.credito?.financiera === 'brilla' ? `<p><b>Brilla · Entrega ${escapeHtml(fechaOperacion(r))}</b> · Voucher ${escapeHtml(r.credito.voucher)} · Aporte ${fmtCOP(r.credito.cuota_inicial)} (${escapeHtml(r.credito.medio_pago_complementario || 'sin aporte')}) · Financiado ${fmtCOP(r.credito.valor_esperado)} · Válido el ${escapeHtml(r.credito.vigencia)} ${puede ? `<button type="button" data-br-soporte="${escapeHtml(r.credito.soporte_brilla)}">Ver voucher</button>` : ''}</p>` : ''}
       <p>Cargado: ${escapeHtml(new Date(r.creado_en).toLocaleString('es-CO', { timeZone: 'America/Bogota' }))} · ${escapeHtml(r.tipo)}</p>
       <ul>${r.detalle.map(i => `<li>${escapeHtml(i.nombre)}${i.imei ? ' · IMEI ' + escapeHtml(i.imei) : ''} × ${escapeHtml(i.cantidad)} — Costo unitario: ${fmtCOP(i.costo_unitario)} · Precio registrado: ${fmtCOP(i.precio_venta)}${i.requiere_autorizacion ? ' · Requiere autorización' : ''}</li>`).join('')}</ul>
       ${r.nota ? `<p><strong>Explicación registrada:</strong> ${escapeHtml(r.nota)}</p>` : r.estado === 'pendiente' && (r.detalle || []).some(i => i.requiere_autorizacion) ? '<p>Esta solicitud anterior no trae explicación de la tienda.</p>' : ''}
@@ -1087,6 +1105,7 @@ async function cargarAutorizacionesVentas() {
       <p class="autorizacion-error" role="alert" hidden></p>
     </details>`;
     }).join('');
+    lista.querySelectorAll('button[data-br-soporte]').forEach(btn => btn.addEventListener('click', () => KoraBrillaVenta.verVoucher(sb, btn)));
     lista.querySelectorAll('button[data-solicitud]').forEach(btn => btn.addEventListener('click', async () => {
       const aprobar = btn.dataset.aprobar === 'true';
       const motivo = aprobar ? null : prompt('Motivo del rechazo:');
@@ -1118,6 +1137,7 @@ let venta = {};
 let pasoActual = 1;
 
 function abrirWizard() {
+  window.KoraBrillaVenta?.limpiar();
   venta = { tipo: null, cliente_id: null, clienteInfo: null, saltoValidacion: false, items: [] };
   pasoActual = 1;
   document.getElementById('btnTipoContado').classList.remove('seleccionado');
@@ -1162,7 +1182,8 @@ function mostrarPaso(n) {
     }
     document.getElementById('avisoAutorizacionVenta').hidden = !pendiente;
     document.getElementById('campoMotivoExcepcion').hidden = !pendiente;
-    document.getElementById('btnSiguiente').textContent = 'Registrar venta';
+    const anterior = venta.tipo === 'credito' && venta.credito?.financiera === 'brilla' && venta.credito.fecha_entrega < KoraBrillaVenta.hoy();
+    document.getElementById('btnSiguiente').textContent = anterior ? 'Enviar a revisión' : 'Registrar venta';
   }
 }
 
@@ -1187,6 +1208,12 @@ function actualizarCamposFinanciera() {
     medio.value = '';
     referencia.value = '';
   }
+  const brilla = financiera === 'brilla';
+  if ((campo.dataset.financiera === 'brilla') !== brilla) {
+    inicial.value = medio.value = referencia.value = '';
+    KoraBrillaVenta.limpiar();
+
+  }
   campo.dataset.financiera = financiera;
   if (esAddi) inicial.setAttribute('step', '1');
   else inicial.removeAttribute('step');
@@ -1198,6 +1225,8 @@ function actualizarCamposFinanciera() {
   inicial.closest('.campo').style.display = '';
   document.getElementById('creditoPlazo').closest('.campo').style.display = esAddi || esECredit ? 'none' : '';
   document.getElementById('addiComplementoGrupo').style.display = esAddi ? '' : 'none';
+  if (brilla) KoraBrillaVenta.mostrar(true, total);
+  if (brilla) return;
   if (!esAddi) { vista.hidden = true; document.getElementById('addiMedioGrupo').style.display = 'none'; document.getElementById('addiReferenciaGrupo').style.display = 'none'; return; }
   const credito = Number(campo.value || 0);
   vista.hidden = false;
@@ -1299,11 +1328,14 @@ function avanzarPaso() {
     );
     const financiera = document.getElementById('creditoFinanciera').value;
     const esAddi = financiera === 'addi';
+    let brilla = null;
     let complemento = 0;
     let medioComplementario = null;
     let referenciaComplementaria = null;
     try {
-      if (esAddi) {
+      if (financiera === 'brilla') {
+        brilla = KoraBrillaVenta.leer(totalVenta, inicial);
+      } else if (esAddi) {
         if (!Number.isInteger(esperado) || esperado <= 0) throw new Error('El crédito Addi debe ser un valor positivo en pesos enteros.');
         const calculo = window.CreditekAddiLiquidacion.calcular(esperado);
         complemento = inicial;
@@ -1321,12 +1353,14 @@ function avanzarPaso() {
       err.classList.add('show');
       return;
     }
+    venta.voucherBrilla = brilla?.archivo;
     venta.credito = {
       financiera,
       cuota_inicial: esAddi ? complemento : inicial,
       valor_esperado: esperado,
       plazo_meses: esAddi || financiera === 'ecredit' ? null : Number(document.getElementById('creditoPlazo').value),
       ...(esAddi ? { medio_pago_complementario: medioComplementario, referencia_pago_complementario: referenciaComplementaria } : {}),
+      ...brilla?.campos,
     };
     mostrarPaso(5);
     return;
@@ -1588,11 +1622,18 @@ function renderResumenFinal(items = itemsParaRegistrarVenta()) {
   let creditoHtml = '';
   if (venta.tipo === 'credito' && venta.credito) {
     creditoHtml = `
-      <div class="linea"><span>Financiera</span><span>${escapeHtml(venta.credito.financiera === 'ecredit' ? 'eCredit' : venta.credito.financiera)}</span></div>
-      <div class="linea"><span>${venta.credito.financiera === 'addi' ? `Inicial recibida (${escapeHtml(venta.credito.medio_pago_complementario || 'sin medio')})` : 'Cuota inicial'}</span><span>${fmtCOP(venta.credito.cuota_inicial)}</span></div>
-      <div class="linea"><span>${venta.credito.financiera === 'addi' ? 'Valor bruto del crédito Addi' : venta.credito.financiera === 'ecredit' ? 'Saldo por cobrar a eCredit' : 'Valor esperado'}</span><span>${fmtCOP(venta.credito.valor_esperado)}</span></div>
+      <div class="linea"><span>Financiera</span><span>${escapeHtml(venta.credito.financiera === 'ecredit' ? 'eCredit' : venta.credito.financiera === 'brilla' ? 'Brilla' : venta.credito.financiera)}</span></div>
+      <div class="linea"><span>${venta.credito.financiera === 'addi' ? `Inicial recibida (${escapeHtml(venta.credito.medio_pago_complementario || 'sin medio')})` : venta.credito.financiera === 'brilla' ? 'Aporte del cliente' : 'Cuota inicial'}</span><span>${fmtCOP(venta.credito.cuota_inicial)}</span></div>
+      <div class="linea"><span>${venta.credito.financiera === 'addi' ? 'Valor bruto del crédito Addi' : venta.credito.financiera === 'ecredit' ? 'Saldo por cobrar a eCredit' : venta.credito.financiera === 'brilla' ? 'Financiado por Brilla' : 'Valor esperado'}</span><span>${fmtCOP(venta.credito.valor_esperado)}</span></div>
       ${venta.credito.plazo_meses == null ? '' : `<div class="linea"><span>Plazo</span><span>${venta.credito.plazo_meses} cuotas</span></div>`}
     `;
+    if (venta.credito.financiera === 'brilla') {
+      const b = CreditekBrillaLiquidacion.calcular(venta.credito.valor_esperado);
+      creditoHtml += '<div class="linea"><span>Entrega</span><span>' + escapeHtml(venta.credito.fecha_entrega) +
+        '</span></div><div class="linea"><span>Voucher Brilla</span><span>' + escapeHtml(venta.credito.voucher) +
+        '</span></div><div class="linea"><span>Costo operativo · 5 %</span><span>' + fmtCOP(b.comision) +
+        '</span></div><div class="linea"><strong>Por cobrar a Brilla</strong><strong>' + fmtCOP(b.netoEstimado) + '</strong></div>';
+    }
     if (venta.credito.financiera === 'addi') {
       const addi = window.CreditekAddiLiquidacion.calcular(venta.credito.valor_esperado);
       creditoHtml += `<div class="linea"><strong>Pago pactado a la tienda por el crédito</strong><strong>${fmtCOP(addi.pagoTienda)}</strong></div>`;
@@ -1604,6 +1645,7 @@ function renderResumenFinal(items = itemsParaRegistrarVenta()) {
     ${creditoHtml}
     <div class="linea total"><span>Total</span><span>${fmtCOP(total)}</span></div>
     ${utilidadEstimada === null ? '' : `<div class="linea"><span>Utilidad bruta estimada</span><span>${fmtCOP(utilidadEstimada)}</span></div>`}
+    ${utilidadEstimada !== null && venta.tipo === 'credito' && venta.credito?.financiera === 'brilla' ? `<div class="linea"><span>Utilidad tras el costo Brilla</span><span>${fmtCOP(utilidadEstimada - CreditekBrillaLiquidacion.calcular(venta.credito.valor_esperado).comision)}</span></div>` : ''}
   `;
 }
 
@@ -1636,7 +1678,8 @@ async function confirmarVenta() {
     document.getElementById('motivoVentaExcepcion').focus();
     return;
   }
-  if (!confirm(esAddi
+  const anterior = venta.tipo === 'credito' && venta.credito?.financiera === 'brilla' && venta.credito.fecha_entrega < KoraBrillaVenta.hoy();
+  if (!confirm(anterior ? '¿Enviar esta entrega anterior a revisión? Quedará sin contabilizar hasta el visto bueno de Retail. Los cierres se conservan.' : esAddi
     ? '¿Registrar la venta Addi con el total y los precios del resumen?'
     : '¿Registrar la venta con los precios ingresados?')) return;
 
@@ -1648,7 +1691,8 @@ async function confirmarVenta() {
   }));
 
   const notas = [];
-  if (venta.saltoValidacion) notas.push('Cliente vendido sin validación previa (autorizado por el vendedor).');
+  if (venta.tipo === 'credito' && venta.credito?.financiera === 'brilla') notas.push('Brilla · Entrega ' + venta.credito.fecha_entrega + '. Registro, consentimiento y referencias verificados en servidor. Estudio a cargo de Brilla.');
+  if (venta.saltoValidacion && venta.credito?.financiera !== 'brilla') notas.push('Cliente vendido sin validación previa (autorizado por el vendedor).');
   if (pendiente) {
     const productosExcepcion = itemsVenta.filter(it => Number(it.precio_venta) === 0 || Number(it.precio_venta) < Number(it.costo_unitario))
       .map(it => `${it.nombreProducto || 'Producto'} (${Number(it.precio_venta) === 0 ? 'obsequio' : 'precio inferior al costo'})`).join('; ');
@@ -1662,13 +1706,18 @@ async function confirmarVenta() {
   btn.disabled = true; btn.textContent = 'Guardando...';
   try {
 
+  let creditoRegistro = venta.tipo === 'credito' ? venta.credito : null;
+  if (creditoRegistro?.financiera === 'brilla') {
+    const ruta = await KoraBrillaVenta.adjuntar(sb, venta.solicitudId, venta.voucherBrilla);
+    creditoRegistro = { ...creditoRegistro, soporte_brilla:ruta };
+  }
   const { data, error } = await sb.rpc('registrar_venta_con_autorizacion', {
     p_solicitud_id: venta.solicitudId,
     p_tienda_codigo: currentPerfil.tienda_codigo,
     p_tipo: venta.tipo,
     p_cliente_id: venta.cliente_id,
     p_items: items,
-    p_credito: venta.tipo === 'credito' ? venta.credito : null,
+    p_credito: creditoRegistro,
     p_nota: nota,
   });
 

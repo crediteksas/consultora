@@ -32,8 +32,10 @@
       } else if (v.tipo === 'credito') {
         for (const c of (Array.isArray(v.creditos) ? v.creditos : v.creditos ? [v.creditos] : [])) {
           const addi = String(c.financiera || '').toLowerCase() === 'addi';
-          if (addi && c.medio_pago_complementario && c.medio_pago_complementario !== 'efectivo') continue;
-          agregar('Crédito',c.id || v.id,v.fecha,v.created_at,addi ? 'Otro pago en efectivo · Addi' : 'Inicial recibida en efectivo',
+          const brilla = String(c.financiera || '').toLowerCase() === 'brilla';
+          if (brilla && !Number(c.cuota_inicial)) continue;
+          if ((addi || brilla) && c.medio_pago_complementario && c.medio_pago_complementario !== 'efectivo') continue;
+          agregar('Crédito',c.id || v.id,v.fecha,v.created_at,brilla ? 'Aporte en efectivo · Brilla' : addi ? 'Otro pago en efectivo · Addi' : 'Inicial recibida en efectivo',
             `Venta #${v.consecutivo} · ${c.financiera || 'Crédito'}`,v.vendedor,null,c.cuota_inicial ?? 0,null,'Registrada');
         }
       }

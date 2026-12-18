@@ -37,7 +37,7 @@
             nombre: item.productos?.nombre || 'Teléfono',
             tipo: venta.tipo,
             financiera: credito?.financiera || '',
-            monto: venta.tipo === 'credito' ? numero(credito?.cuota_inicial) : precio,
+            monto: credito?.financiera === 'brilla' ? precio : venta.tipo === 'credito' ? numero(credito?.cuota_inicial) : precio,
           });
         } else {
           const nombre = item.productos?.nombre || 'Producto';
@@ -57,7 +57,7 @@
           .find(item => item.productos?.tipo === 'serializado');
         return {
           cliente: venta.clientes?.nombre_completo || 'Cliente general',
-          producto: celular?.productos?.nombre || '—',
+          producto: credito?.financiera === 'brilla' ? (venta.venta_items || []).map(i => i.productos?.nombre || 'Producto').join(' + ') : celular?.productos?.nombre || '—',
           financiera: credito?.financiera || '—',
           inicial: numero(credito?.cuota_inicial),
           medioComplementario: credito?.medio_pago_complementario || '',
@@ -77,7 +77,7 @@
         .filter(venta => venta.tipo === 'contado')
         .reduce((total, venta) => total + numero(venta.total), 0),
       totalIniciales: creditosDelDia.reduce((total, credito) => total +
-        (credito.financiera === 'addi' && credito.medioComplementario && credito.medioComplementario !== 'efectivo' ? 0 : credito.inicial), 0),
+        (['addi', 'brilla'].includes(credito.financiera) && credito.medioComplementario && credito.medioComplementario !== 'efectivo' ? 0 : credito.inicial), 0),
       totalUtilidad,
     };
   }
@@ -90,7 +90,7 @@
     texto += '*TELÉFONOS*\n';
     texto += datos.telefonos.length
       ? datos.telefonos.map(telefono =>
-          `${telefono.nombre} (${telefono.tipo}) — ${telefono.tipo === 'credito' ? (telefono.financiera === 'addi' ? 'Otro pago: ' : 'Inicial: ') : ''}${moneda(telefono.monto)}`
+          `${telefono.nombre} (${telefono.tipo}) — ${telefono.financiera === 'brilla' ? 'Precio · Brilla: ' : telefono.tipo === 'credito' ? (telefono.financiera === 'addi' ? 'Otro pago: ' : 'Inicial: ') : ''}${moneda(telefono.monto)}`
         ).join('\n')
       : 'Sin ventas.';
     texto += '\n\n*ACCESORIOS*\n';
@@ -100,7 +100,7 @@
     texto += '\n\n*CRÉDITOS*\n';
     texto += datos.creditosDelDia.length
       ? datos.creditosDelDia.map(credito =>
-          `${credito.cliente} — ${credito.producto} — ${credito.financiera}\n  ${credito.financiera === 'addi' ? `Otro pago (${credito.medioComplementario || 'sin identificar'})` : 'Inicial'}: ${moneda(credito.inicial)} | Crédito: ${moneda(credito.financiado)}`
+          `${credito.cliente} — ${credito.producto} — ${credito.financiera}\n  ${credito.financiera === 'brilla' ? `Aporte (${credito.medioComplementario || 'sin aporte'})` : credito.financiera === 'addi' ? `Otro pago (${credito.medioComplementario || 'sin identificar'})` : 'Inicial'}: ${moneda(credito.inicial)} | Crédito: ${moneda(credito.financiado)}`
         ).join('\n')
       : 'Sin créditos.';
     texto += '\n\n*GASTOS*\n';

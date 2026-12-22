@@ -46,7 +46,7 @@ test('eCredit: preparar una vez sin saldo y aplicar una sola vez con autorizaci√
  insert into ecredit_private.ecredit_liquidaciones values('${id(8)}',510,30,now());
  insert into venta_items values('${id(8)}','${id(9)}');
  insert into unidades values('${id(9)}','TESTIMEI');`);
- await db.exec(readFileSync('supabase/migrations/20261222165500_ecredit_compensacion_pendiente.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20261222164847_ecredit_compensacion_pendiente.sql','utf8'));
  const prep=`do $$
 declare v record; actor uuid; pending uuid; saldo_actual numeric;
 begin

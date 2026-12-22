@@ -1055,13 +1055,19 @@ async function aplicarAjusteVenta(){
 
 // La base de datos controla el acceso y calcula costos; el navegador solo presenta.
 let autorizacionesVentasCargando = false;
+let ultimaColaVentas=null, repetirColaVentas=false;
+const ventasEnDecision=new Set();
+document.addEventListener('kora-approval-snapshot',({detail})=>{
+  if(detail.key!=='ventas' || ultimaColaVentas===null || ventasEnDecision.size || autorizacionesVentasCargando) return;
+  if(detail.signature!==ultimaColaVentas) void cargarAutorizacionesVentas(true);
+});
 function fechaVentaColombia(fecha) {
   const partes = new Intl.DateTimeFormat('en-US', {timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(fecha));
   const valor = Object.fromEntries(partes.map(p => [p.type,p.value]));
   return `${valor.year}-${valor.month}-${valor.day}`;
 }
-async function cargarAutorizacionesVentas() {
-  if (autorizacionesVentasCargando) return;
+async function cargarAutorizacionesVentas(remota=false) {
+  if (autorizacionesVentasCargando) { repetirColaVentas=true;return; }
   autorizacionesVentasCargando = true;
   const lista = document.getElementById('autorizacionesVentasLista');
   const estado = document.getElementById('autorizacionesVentasEstado');
@@ -1097,6 +1103,7 @@ async function cargarAutorizacionesVentas() {
     }
     const cierrePosterior = r => cierresValidados.find(c => c.tienda_codigo === r.tienda_codigo && c.fecha >= fechaOperacion(r));
     estado.textContent = solicitudes.length ? `${solicitudes.length} ventas registradas pendientes de contabilizar` : 'No hay ventas pendientes de autorización.';
+    const abiertas=new Set(Array.from(lista.querySelectorAll('details[open] [data-solicitud]'),b=>b.dataset.solicitud));
     lista.innerHTML = solicitudes.map(r => {
       const soloGerencia = tareas.data?.excepciones?.some(t=>t.id===r.id);
       const cierre = r.estado === 'pendiente' ? cierrePosterior(r) : null;
@@ -1117,12 +1124,17 @@ async function cargarAutorizacionesVentas() {
       <p class="autorizacion-error" role="alert" hidden></p>
     </details>`;
     }).join('');
+    ultimaColaVentas=JSON.stringify(solicitudes.map(({id})=>({id})).sort((a,b)=>a.id.localeCompare(b.id)));
+    for(const boton of lista.querySelectorAll('[data-solicitud]')) if(abiertas.has(boton.dataset.solicitud)) boton.closest('details').open=true;
+    if(remota===true) void cargarVentas();
     lista.querySelectorAll('button[data-br-soporte]').forEach(btn => btn.addEventListener('click', () => KoraBrillaVenta.verVoucher(sb, btn)));
     lista.querySelectorAll('button[data-solicitud]').forEach(btn => btn.addEventListener('click', async () => {
+      if(ventasEnDecision.has(btn.dataset.solicitud)) return;
       const aprobar = btn.dataset.aprobar === 'true';
       const motivo = aprobar ? null : prompt('Motivo del rechazo:');
       if (!aprobar && !motivo?.trim()) return;
       if (aprobar && !confirm('¿Dar el visto bueno y contabilizar esta venta ya registrada? Se conservarán su número y sus precios. Si es un obsequio de $0, no moverá efectivo ni modificará el arqueo.')) return;
+      ventasEnDecision.add(btn.dataset.solicitud);
       const detalle = btn.closest('details');
       const avisoError = detalle.querySelector('.autorizacion-error[role="alert"]');
       avisoError.hidden = true;
@@ -1138,10 +1150,13 @@ async function cargarAutorizacionesVentas() {
         avisoError.textContent = `No se pudo ${aprobar ? 'contabilizar' : 'rechazar'} esta venta: ${e.message}`;
         avisoError.hidden = false;
       }
-      finally { botones.forEach(b => { b.disabled = false; }); }
+      finally { ventasEnDecision.delete(btn.dataset.solicitud); botones.forEach(b => { b.disabled = false; }); }
     }));
   } catch (e) { estado.textContent = 'No se pudieron cargar las autorizaciones: ' + e.message; }
-  finally { autorizacionesVentasCargando = false; }
+  finally {
+    autorizacionesVentasCargando = false;
+    if(repetirColaVentas){repetirColaVentas=false;void cargarAutorizacionesVentas();}
+  }
 }
 
 // ─── Wizard de nueva venta ──────────────────────────────────────────────

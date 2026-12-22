@@ -458,7 +458,18 @@ async function abrirDocumentoSolicitado() {
   }
 }
 
+const decisionesGasto = new Set();
+let revisionRechazo;
+document.addEventListener('kora-approval-snapshot', ({detail})=>{
+  if (detail.key!=='gastos' || !esCentral() || decisionesGasto.size || cargarGastos.ocupado) return;
+  const local=gastosCache.filter(g=>g.estado==='registrado').map(({id,revision})=>({id,revision})).sort((a,b)=>a.id.localeCompare(b.id));
+  if (JSON.stringify(local)!==detail.signature) void cargarGastos();
+});
+
 async function cargarGastos() {
+  const turno = cargarGastos.turno = (cargarGastos.turno || 0)+1;
+  cargarGastos.ocupado=true;
+  try {
   const empty = document.getElementById('emptyState');
   empty.style.display = 'block';
   empty.textContent = 'Cargando...';
@@ -466,11 +477,25 @@ async function cargarGastos() {
   const { data, error } = await sb.from('gastos')
     .select('*, conceptos_gasto(nombre, preautorizado), origenes:tienda_codigo(nombre), registrado:registrado_por(nombre), aprobado:aprobado_por(nombre)')
     .order('created_at', { ascending: false });
+  if (turno!==cargarGastos.turno) return;
   if (error) { empty.textContent = 'Error cargando gastos: ' + error.message; return; }
-  gastosCache = data || [];
+  let filas=data || [];
+  // Un gasto antiguo puede seguir pendiente aunque salga de la página de historial.
+  if (typeof esCentral==='function' && esCentral() && filas.length>=1000) {
+    const pendientes=await sb.from('gastos')
+      .select('*, conceptos_gasto(nombre, preautorizado), origenes:tienda_codigo(nombre), registrado:registrado_por(nombre), aprobado:aprobado_por(nombre)')
+      .eq('estado','registrado').order('created_at',{ascending:false});
+    if(turno!==cargarGastos.turno) return;
+    if(pendientes.error){ empty.textContent='Error consultando pendientes: '+pendientes.error.message;return; }
+    const vigentes=new Map(pendientes.data.map(g=>[g.id,g]));
+    filas=[...filas.filter(g=>g.estado!=='registrado'&&!vigentes.has(g.id)),...vigentes.values()]
+      .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+  }
+  gastosCache = filas;
   renderColaAprobacion();
   renderTablaGastos();
   document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
+  } finally { if (turno===cargarGastos.turno) cargarGastos.ocupado=false; }
 }
 
 function renderColaAprobacion() {
@@ -503,17 +528,35 @@ function renderColaAprobacion() {
 }
 
 async function aprobarGasto(id) {
-  const { error } = await sb.from('gastos').update({ estado: 'aprobado', aprobado_por: currentUser.id, aprobado_at: new Date().toISOString() }).eq('id', id).eq('estado', 'registrado').select('id').single();
-  if (error) { alert('No se pudo aprobar: ' + error.message); return; }
+  const gasto=gastosCache.find(g=>g.id===id);
+  if (decisionesGasto.has(id)) return;
+  if (gasto?.estado!=='registrado') return actualizarDecisionGasto(id);
+  decisionesGasto.add(id);
+  try {
+    const {data,error}=await sb.from('gastos').update({estado:'aprobado',aprobado_por:currentUser.id,aprobado_at:new Date().toISOString()})
+      .eq('id',id).eq('estado','registrado').eq('revision',gasto.revision).select('id');
+    if (error) throw error;
+    await actualizarDecisionGasto(id,data?.length===1 ? 'Gasto aprobado.' : null);
+  } catch(error) {
+    mostrarBanner('No se pudo confirmar la aprobación. Verifica el estado del gasto. ' + error.message);
+    await cargarGastos();
+  } finally { decisionesGasto.delete(id); }
+}
+
+async function actualizarDecisionGasto(id,mensaje) {
   document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
-  mostrarBanner('✅ Gasto aprobado.');
-  cargarGastos();
+  await cargarGastos();
+  const actual=gastosCache.find(g=>g.id===id);
+  const estado=['aprobado','rechazado'].includes(actual?.estado) ? 'El gasto ya fue '+actual.estado+'.' : 'El gasto cambió o ya no está disponible.';
+  mostrarBanner(mensaje || estado+' No se repitió la operación.');
 }
 
 function abrirModalRechazo(id, devolver = false) {
   devolverParaCorreccion = devolver;
   document.querySelector('#modalRechazo h2').textContent = devolver ? 'Devolver para corrección' : 'Rechazar definitivamente';
   document.getElementById('btnConfirmarRechazo').textContent = devolver ? 'Devolver a la tienda' : 'Rechazar';
+  if (decisionesGasto.has(id) || document.getElementById('btnConfirmarRechazo').disabled) return;
+  revisionRechazo=gastosCache.find(g=>g.id===id)?.revision;
   gastoIdParaRechazar = id;
   document.getElementById('rechazoNota').value = '';
   document.getElementById('modalRechazoErr').classList.remove('show');
@@ -527,17 +570,29 @@ async function confirmarRechazo() {
   if (!nota) { err.textContent = 'La nota de rechazo es obligatoria.'; err.classList.add('show'); return; }
 
   const btn = document.getElementById('btnConfirmarRechazo');
-  btn.disabled = true;
-  const gasto = gastosCache.find(g => g.id === gastoIdParaRechazar);
-  const { error } = devolverParaCorreccion
-    ? await sb.rpc('corregir_gasto', { p_id: gasto.id, p_revision: gasto.revision, p_accion: 'devolver', p_datos: { motivo: nota } })
-    : await sb.from('gastos').update({ estado: 'rechazado', aprobado_por: currentUser.id, aprobado_at: new Date().toISOString(), nota_rechazo: nota }).eq('id', gastoIdParaRechazar).eq('estado', 'registrado').select('id').single();
-  btn.disabled = false;
-  if (error) { err.textContent = 'No se pudo rechazar: ' + error.message; err.classList.add('show'); return; }
-  document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
-  document.getElementById('modalRechazo').classList.remove('show');
-  mostrarBanner(devolverParaCorreccion ? 'Gasto devuelto: la tienda puede corregirlo y reenviarlo.' : 'Gasto rechazado.');
-  cargarGastos();
+  const id=gastoIdParaRechazar, revision=revisionRechazo, devolver=devolverParaCorreccion;
+  if(decisionesGasto.has(id) || btn.disabled) return;
+  const modal=document.getElementById('modalRechazo');
+  const gasto=gastosCache.find(g=>g.id===id);
+  if(gasto?.estado!=='registrado' || gasto.revision!==revision){
+    modal.classList.remove('show');
+    return actualizarDecisionGasto(id);
+  }
+  decisionesGasto.add(id);
+  btn.disabled=true;
+  try {
+    const {data,error}=devolver
+      ? await sb.rpc('corregir_gasto',{p_id:id,p_revision:revision,p_accion:'devolver',p_datos:{motivo:nota}})
+      : await sb.from('gastos').update({estado:'rechazado',aprobado_por:currentUser.id,aprobado_at:new Date().toISOString(),nota_rechazo:nota})
+        .eq('id',id).eq('estado','registrado').eq('revision',revision).select('id');
+    if(error) throw error;
+    if(gastoIdParaRechazar===id) modal.classList.remove('show');
+    await actualizarDecisionGasto(id,devolver?'Gasto devuelto para corrección.':data?.length===1?'Gasto rechazado.':null);
+  } catch(error) {
+    err.textContent='No se pudo confirmar la decisión. '+error.message;
+    err.classList.add('show');
+    await cargarGastos();
+  } finally { decisionesGasto.delete(id);btn.disabled=false; }
 }
 
 function renderTablaGastos() {

@@ -485,6 +485,26 @@
       } while(page.length===200);
       return all;
     }
+    let cantidadAnterior, comprobandoCorte=false;
+    document.addEventListener('kora-approval-snapshot', async ({detail:event})=>{
+      if(event.key!=='conteos' || !config?.autoriza || busy || editando || comprobandoCorte || !el('modal').classList.contains('show')) return;
+      comprobandoCorte=true;
+      try {
+        const actual=detalle?.corte;
+        if(actual?.estado==='pendiente' && !actual.revision_fuente?.solo_comparativo){
+          const vigente=await rpc('ver',{id:actual.id});
+          if(busy || editando || actual!==detalle?.corte) return;
+          if(vigente.corte.estado!=='pendiente'){
+            detalle=vigente;
+            await renderDetalle();
+            el('mensaje').textContent='Este conteo ya fue resuelto. Se actualizó el estado.';
+          }
+        }
+        if(cantidadAnterior!==event.signature && cortesConsultados && !busy && !editando) await historial();
+        cantidadAnterior=event.signature;
+      } catch { cantidadAnterior=undefined; }
+      finally { comprobandoCorte=false; }
+    });
     async function refrescarCortesPendientes() {
       limpiarHistorial();
       const tienda=el('tienda').value;

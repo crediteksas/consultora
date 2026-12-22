@@ -137,6 +137,46 @@
     return node;
   }
 
+  // Cada sesión consulta con sus propios permisos. Nunca replica una escritura.
+  function watchApprovals(sb, profile, refresh) {
+    if (!personalQueue(profile)) return;
+    let running=false, previous={}, timer;
+    const poll=async()=>{
+      if (running || document.hidden) return;
+      running=true;
+      let changed=false;
+      const check=async (key,query)=>{
+        const controller=new AbortController();
+        const timeout=global.setTimeout(()=>controller.abort(),12000);
+        try {
+          const {data,error}=await query.abortSignal(controller.signal);
+          if(error || data==null || document.hidden) return;
+          const signature=JSON.stringify(key==='gastos' ? data.map(({id,revision})=>({id,revision})) : data);
+          if(previous[key]!==signature) {
+            changed=true;
+            previous[key]=signature;
+          }
+          document.dispatchEvent(new CustomEvent('kora-approval-snapshot',{detail:{key,signature}}));
+        } finally { global.clearTimeout(timeout); }
+      };
+      try {
+        await Promise.allSettled([
+          check('gastos',sb.from('gastos').select('id,revision').eq('estado','registrado').order('id')),
+          check('ventas',sb.from('ventas_autorizaciones').select('id').eq('estado','pendiente').order('id')),
+          check('conteos',sb.rpc('conteos_pendientes_cantidad'))
+        ]);
+        if(changed) refresh();
+      } finally { running=false; }
+    };
+    const start=()=>{global.clearInterval(timer);timer=global.setInterval(poll,10000);void poll();};
+    global.addEventListener('pagehide',()=>global.clearInterval(timer));
+    global.addEventListener('pageshow',start);
+    global.addEventListener('focus',poll);
+    global.addEventListener('online',poll);
+    document.addEventListener('visibilitychange',poll);
+    start();
+  }
+
   function mount({ sb, profile }) {
     const trigger = document.querySelector('[data-kora-notifications]');
     if (!sb || !profile?.id || profile.activo===false || !trigger || trigger.dataset.koraNotificationsReady === 'true') return;
@@ -372,6 +412,7 @@
       }
     });
     document.addEventListener('kora-notifications-refresh', refreshAfterChange);
+    watchApprovals(sb,profile,load);
     window.addEventListener('storage', event => { if (event.key === refreshKey) void load(); });
     window.addEventListener('focus', load);
     window.addEventListener('online', load);

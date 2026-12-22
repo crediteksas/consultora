@@ -359,3 +359,71 @@ test('Gastos y retiros muestra las aprobaciones antes de los informes', () => {
     assert.ok(html.indexOf('id="'+report+'"')>approvals);
   }
 });
+
+test('Dos sesiones consultan decisiones compartidas sin replicar escrituras ni perder sustituciones',async()=>{
+  let rows=[{id:'uno',revision:0}];
+  function session(){
+    const changes=[],snapshots=[];
+    const global={addEventListener(){},clearInterval(){},setInterval(fn,ms){assert.equal(ms,10000);this.tick=fn;},setTimeout,clearTimeout};
+    const document={hidden:true,addEventListener(){},dispatchEvent(e){snapshots.push(e.detail);}};
+    const ctx=vm.createContext({window:global,document,AbortController,CustomEvent:class{constructor(type,{detail}){this.detail=detail;}}});
+    const query=data=>({select(){return this},eq(){return this},order(){return this},abortSignal(){return Promise.resolve({data})}});
+    ctx.client={from:name=>query(name==='gastos'?rows:[]),rpc:()=>query(0)};
+    ctx.refresh=()=>changes.push(1);
+    vm.runInContext(source.slice(source.indexOf('  function watchApprovals'),source.indexOf('  function mount('))+
+      'watchApprovals(client,{},refresh)',Object.assign(ctx,{global,personalQueue:()=>true}));
+    document.hidden=false;
+    return {changes,snapshots,tick:global.tick,document};
+  }
+  const a=session(),b=session();
+  for(const user of [a,b]){await user.tick();await user.tick();assert.equal(user.changes.length,1);}
+  rows=[{id:'dos',revision:0}];
+  await a.tick();await b.tick();
+  assert.equal(a.changes.length,2);assert.equal(b.changes.length,2);
+  rows=[];b.document.hidden=true;await b.tick();assert.equal(b.changes.length,2);
+  b.document.hidden=false;await b.tick();await a.tick();
+  for(const user of [a,b]){
+    assert.equal(user.changes.length,3);
+    assert.equal(user.snapshots.filter(s=>s.key==='gastos').at(-1).signature,'[]');
+  }
+});
+
+test('Gastos · dos decisiones simultáneas, doble clic y corrección de importe',async()=>{
+  const html=readFileSync('creditek/erp/gastos.html','utf8');
+  const code=html.slice(html.indexOf('async function aprobarGasto('),html.indexOf('function abrirModalRechazo'))+
+    html.slice(html.indexOf('async function confirmarRechazo()'),html.indexOf('\n}',html.indexOf('async function confirmarRechazo()'))+2);
+  let row={id:'prueba',revision:0,estado:'registrado'},writes=0,attempts=0;
+  function session(){
+    const modal={classList:{remove(){},add(){}},value:'motivo'},btn={};
+    const ctx=vm.createContext({gastosCache:[{...row}],currentUser:{id:'operador'},decisionesGasto:new Set(),
+      revisionRechazo:0,gastoIdParaRechazar:row.id,devolverParaCorreccion:false,CustomEvent:class{},
+      document:{dispatchEvent(){},getElementById:id=>id==='btnConfirmarRechazo'?btn:modal},
+      mostrarBanner:text=>ctx.banner=text,cargarGastos:async()=>{ctx.gastosCache=[{...row}]},
+      sb:{from(){let values,filters={};return {update(v){values=v;return this},eq(k,v){filters[k]=v;return this},async select(){
+        attempts++;await Promise.resolve();
+        if(!Object.entries(filters).every(([k,v])=>row[k]===v))return {data:[]};
+        writes++;Object.assign(row,values);return {data:[{id:row.id}]};
+      }}}}});
+    vm.runInContext(code,ctx);return ctx;
+  }
+  const a=session(),b=session();
+  await Promise.all([a.aprobarGasto(row.id),a.aprobarGasto(row.id),b.confirmarRechazo()]);
+  assert.equal(attempts,2);assert.equal(writes,1);assert.equal(row.estado,'aprobado');
+  assert.match(b.banner,/ya fue aprobado/);
+  row.estado='registrado';const c=session();row.revision++;
+  await c.aprobarGasto(row.id);assert.equal(writes,1);
+  const d=session();d.revisionRechazo=row.revision;await d.confirmarRechazo();
+  assert.equal(writes,2);assert.equal(row.estado,'rechazado');
+});
+
+test('Gastos · un pendiente fuera de la página de historial se conserva sin repetir filas',async()=>{
+ const page=readFileSync('creditek/erp/gastos.html','utf8');
+ const loader=page.slice(page.indexOf('async function cargarGastos()'),page.indexOf('function renderColaAprobacion()'));
+ const actual={id:'reciente',estado:'registrado'},anterior={id:'anterior',estado:'registrado'};
+ const rows=[actual,...Array.from({length:999},(_,id)=>({id,estado:'aprobado'}))];
+ const ctx=vm.createContext({esCentral:()=>true,sb:{from(){let pending=false;return {select(){return this},eq(){pending=true;return this},async order(){return {data:pending?[actual,anterior]:rows}}}}},
+ document:{getElementById(){return {style:{}}},dispatchEvent(){}},CustomEvent:class{},renderColaAprobacion(){},renderTablaGastos(){},gastosCache:[]});
+ vm.runInContext(loader,ctx);await ctx.cargarGastos();
+ assert.equal(ctx.gastosCache.length,1001);
+ assert.equal(new Set(ctx.gastosCache.map(r=>r.id)).size,1001);
+});

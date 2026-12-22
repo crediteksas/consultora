@@ -148,8 +148,8 @@
       "sha256": "2c69e90cbc9db1f9094230357a70bdade74bb1afcab07aabd596c95b06fc01d9"
     },
     {
-      "path": "tests/fixtures/supabase-compat/brilla-ventas/release.json",
-      "sha256": "8606b65d47368ced04b3895c9c414ceaa94700bb25925c93d3a1c3b818c69b6f"
+      "path": "tests/fixtures/supabase-compat/brilla-pendiente/release.json",
+      "sha256": "6395ae16b2f56e79af8b7127e7a4a5e4fb215212ececdda4d92585cb2ea23dbf"
     }
   ],
   "upgrade": {

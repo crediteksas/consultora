@@ -32,10 +32,11 @@
         {key:'ally-expenses',owner:'gerencia',table:'aliados_gastos_operativos',title:'Gastos de Aliados pendientes de aprobación',path:'/creditek/erp/aliados-gastos.html',filters:[['eq','estado','pendiente']]},
       );
       if (salesApprovalAccess) sources.push(
-        {key:'sales-approval',owner:'compartido',table:'ventas_autorizaciones',title:'Ventas bajo costo u obsequios por autorizar',hint:'Mayte y Óscar reciben este mismo pendiente. Incluye ventas de $0; se retira al aprobar o rechazar, no al leerlo.',path:'/creditek/erp/ventas.html#tituloAutorizaciones',filters:[['eq','estado','pendiente']]},
+        {key:'sales-approval',owner:'compartido',table:'ventas_autorizaciones',title:'Ventas por autorizar · Brilla, bajo costo u obsequios',hint:'Mayte y Óscar reciben este mismo pendiente. Solo Gerencia resuelve las excepciones de registro Brilla. Incluye ventas de $0; se retira al aprobar o rechazar, no al leerlo.',path:'/creditek/erp/ventas.html#tituloAutorizaciones',filters:[['eq','estado','pendiente']]},
       );
     } else if (profile.rol === 'admin_tienda' && profile.tienda_codigo) {
       sources.push(
+        {key:'brilla-registro',owner:'tienda',rpc:'brilla_tareas_registro',resultKey:'pendientes',title:'Brilla · registro de cliente pendiente',hint:'Completa NOVA y las referencias de la venta registrada.',path:'/creditek/erp/ventas.html#tituloAutorizaciones'},
         {key:'transfers',owner:'tienda',table:'traslados',title:'Traslados por recibir',path:'/creditek/erp/traslados.html',filters:[['eq','estado','despachado'],['eq','tienda_destino',profile.tienda_codigo]]},
         {key:'expense-corrections',owner:'tienda',table:'gastos',title:'Gastos devueltos · corregir y reenviar',path:'/creditek/erp/gastos.html',filters:[['eq','correccion_pendiente',true],['eq','tienda_codigo',profile.tienda_codigo]]},
       );

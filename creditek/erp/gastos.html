@@ -430,6 +430,14 @@ async function cargarDatosBase() {
 }
 
 // Seleccionar un gasto no lo aprueba, rechaza ni devuelve automáticamente.
+const decisionesGasto = new Set();
+let revisionRechazo;
+document.addEventListener('kora-approval-snapshot', ({detail})=>{
+  if (detail.key!=='gastos' || !esCentral() || decisionesGasto.size || cargarGastos.ocupado) return;
+  const local=gastosCache.filter(g=>g.estado==='registrado').map(({id,revision})=>({id,revision})).sort((a,b)=>a.id.localeCompare(b.id));
+  if (JSON.stringify(local)!==detail.signature) void cargarGastos();
+});
+
 let documentoEnlaceProcesado = false;
 async function abrirDocumentoSolicitado() {
   const id = new URLSearchParams(location.search).get('documento');
@@ -457,14 +465,6 @@ async function abrirDocumentoSolicitado() {
     mostrarBanner('Este gasto no admite edición en su estado actual. Consulta el historial; no se modificó ningún dato.');
   }
 }
-
-const decisionesGasto = new Set();
-let revisionRechazo;
-document.addEventListener('kora-approval-snapshot', ({detail})=>{
-  if (detail.key!=='gastos' || !esCentral() || decisionesGasto.size || cargarGastos.ocupado) return;
-  const local=gastosCache.filter(g=>g.estado==='registrado').map(({id,revision})=>({id,revision})).sort((a,b)=>a.id.localeCompare(b.id));
-  if (JSON.stringify(local)!==detail.signature) void cargarGastos();
-});
 
 async function cargarGastos() {
   const turno = cargarGastos.turno = (cargarGastos.turno || 0)+1;

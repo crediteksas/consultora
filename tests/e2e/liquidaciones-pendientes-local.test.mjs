@@ -69,10 +69,10 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     });
     const el=s=>page.locator(s);
     const waitText=(s,t)=>el(s).filter({hasText:t}).first().waitFor();
-    const buttons=()=>el('#batches button').count();
+    const buttons=()=>el('#batches button:not([data-group])').count();
     await page.goto('https://kora.test/creditek/erp/aliados-liquidaciones.html');
     await page.evaluate(()=>document.getElementById('app').classList.remove('hidden'));
-    await waitText('#showPending','Pendientes (6)');
+    await waitText('#showPending','Pendientes (3)');
     assert.equal(await el('#ecreditLiquidaciones').isVisible(),false);
     await page.evaluate(()=>{
       const original=window.CreditekLiquidacionesResumen.deSemana;
@@ -82,6 +82,9 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await el('[data-open-ecredit="e9002"]').waitFor();
     assert.equal(await el('[data-open-ecredit="e9001"]').count(),0);
     await el('#showPending').click();
+    assert.equal(await el('#batches [data-group]').count(),2);
+    assert.equal(await el('#batches tr').count(),3);
+    for(const name of ['Krediya','Addi'])await el('#batches [data-group]').filter({hasText:name}).click();
     await waitText('#batches','Novedades resueltas');
     assert.equal(await buttons(),6);
     const rows=await el('#batches').innerText();
@@ -139,7 +142,8 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     }
     await page.evaluate(()=>{window.splitApproved=true});
     await el('#refreshBatches').click();
-    await waitText('#showPending','Pendientes (5)');
+    await waitText('#showPending','Pendientes (3)');
+    await el('[data-open="base"]').waitFor();
     assert.equal(await el('[data-open="separado"]').count(),0);
     assert.match(await scopeFor('base').innerText(),/9 de 10 ventas del corte/);
     await el('#showHistory').click();
@@ -175,7 +179,7 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await el('#showPending').click();
     await page.evaluate(()=>{window.confirmed=true;window.openIssue=true;window.refreshOffset=window.rpcLog.length});
     await el('#refreshBatches').click();
-    await waitText('#showPending','Pendientes (5)');
+    await waitText('#showPending','Pendientes (2)');
     await waitText('#batches','Vincular comercio');
     assert.equal(await el('[data-open-ecredit]').count(),0);
     assert.equal(await page.evaluate(()=>window.rpcLog.slice(window.refreshOffset).filter(n=>n==='ecredit_listar').length),1);
@@ -191,7 +195,7 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await el('#showPending').click();
     await page.evaluate(()=>{window.approved=true});
     await el('#refreshBatches').click();
-    await waitText('#showPending','Pendientes (3)');
+    await el('[data-open="base"]').waitFor({state:'detached'}); await waitText('#showPending','Pendientes (2)');
     assert.equal(await el('[data-open="base"]').count(),0);
     await el('#showHistory').click();
     await el('[data-open="base"]').waitFor();

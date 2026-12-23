@@ -372,7 +372,6 @@
     await Promise.all([readPendingIssues(data, request), readSplitScopes(data, request)]);
     if (request !== batchesRequest) return;
     batches = data || [];
-    $('showPending').textContent = `Pendientes (${batches.filter((batch) => !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado)).length})`;
     $('showHistory').textContent = `Consultar historial (${batches.filter(isHistoricalBatch).length})`;
     $('lastUpdated').textContent = `Actualizado ${new Intl.DateTimeFormat('es-CO', { hour:'2-digit', minute:'2-digit', second:'2-digit' }).format(new Date())}`;
     renderBatches();
@@ -391,6 +390,7 @@
         const result=await sb.rpc('aliados_contextos_precios_krediya',{p_liquidation_id:b.id});
         if(request!==batchesRequest)return;
         const contexts=result.data||[];
+        if (!result.error) b.missingPrices=contexts.filter(c=>Object.hasOwn(c,'pagamos_aplicado') && !(Number(c.pagamos_aplicado)>0)).length;
         const recognized=(b.liquidation_operations||[]).filter(o=>o.reconocida);
         if(result.error||!recognized.length||contexts.length!==recognized.length||recognized.some(o=>contexts.filter(c=>c.operation_id===o.id).length!==1)||contexts.some(c=>!c.automatica?.disponible||['giro','bonos','utilidad_neta'].some(k=>c.automatica[k]==null||!Number.isFinite(Number(c.automatica[k]))))){
           b.previewError=result.error?'No se pudo consultar':'Faltan datos';
@@ -427,7 +427,7 @@
         store: child.liquidation_operations[0].establishment_name || ''
       };
     }
-    async function auditBy(column, rows) {
+    async function auditBy(column, rows, action) {
       const links = new Map();
       for (let i = 0; i < rows.length; i += 50) {
         const ids = rows.slice(i, i + 50).map(b => b.id);
@@ -435,7 +435,7 @@
           if (request !== batchesRequest) return null;
           const page = await sb.from('audit_log')
             .select('registro_id,destino:detalle->>destino,operacion:detalle->>operacion')
-            .eq('tabla', 'liquidations').eq('accion', 'separar_comercio_pendiente')
+            .eq('tabla', 'liquidations').eq('accion', action)
             .in(column, ids).order('id').range(start, start + 499);
           if (page.error || !Array.isArray(page.data)) return null;
           for (const link of page.data) {
@@ -448,9 +448,18 @@
       }
       return links;
     }
+    async function allLinks(column, rows) {
+      const merged = new Map();
+      for (const action of ['separar_comercio_pendiente','krediya_separacion_automatica']) {
+        const links = await auditBy(column, rows, action);
+        if (!links) return null;
+        for (const [key, values] of links) merged.set(key, [...(merged.get(key)||[]), ...values]);
+      }
+      return merged;
+    }
     const [byChild, byParent] = await Promise.all([
-      auditBy('detalle->>destino', children).catch(() => null),
-      auditBy('registro_id', lots.filter(b => !isolatedCommerce(b))).catch(() => null)
+      allLinks('detalle->>destino', children).catch(() => null),
+      allLinks('registro_id', lots.filter(b => !isolatedCommerce(b))).catch(() => null)
     ]);
     if (request !== batchesRequest) return;
     const parents = new Set(byParent?.keys());
@@ -482,6 +491,7 @@
       const operations = family.flatMap(b => b.liquidation_operations);
       if (operations.some(op => !op.id) || new Set(operations.map(op => op.id)).size !== operations.length) continue;
       for (const b of family) {
+        b.originalBatch = parent.id;
         b.cutScope.count = `${b.liquidation_operations.length} de ${operations.length} ventas del corte`;
       }
     }
@@ -509,6 +519,34 @@
         for (const b of group) b.listIssues = null;
       }
     }
+  }
+
+  function groupPending(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      const key = row.plataforma === 'krediya' && row.originalBatch
+        ? 'archivo:' + row.originalBatch
+        : (row.addiId || row.ecredit) && row.fecha_corte
+          ? row.plataforma + ':' + row.fecha_corte
+          : 'lote:' + row.id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    return [...groups.values()];
+  }
+
+  const expandedPending = new Set();
+  function pendingGroupRow(group, renderRow, index) {
+    if (group.length === 1) return renderRow(group[0]);
+    const first = group[0];
+    const key = JSON.stringify(group.map(b=>b.id).sort());
+    const count = group.reduce((sum,b) => sum + (b.liquidation_operations||[]).length, 0);
+    const open = expandedPending.has(key);
+    const missing = group.reduce((n,b)=>n+(b.missingPrices||0),0);
+    const summary = esc(platformName(first.plataforma))+' · '+UX.fechaCorta(first.fecha_corte)+' · '+count+' operaciones'+
+      (missing ? ' · '+missing+' sin PAGAMOS' : '');
+    const header = '<tr><td colspan="10" style="grid-column:1/-1"><button type="button" class="btn secondary" data-group="'+index+'" aria-expanded="'+open+'">'+summary+' <span>'+(open?'Ocultar detalle':'Ver detalle')+'</span></button></td></tr>';
+    return header + (open ? group.map(renderRow).join('') : '');
   }
 
   function renderBatches() {
@@ -550,7 +588,7 @@
     $('showWeek').textContent=`Liquidado esta semana (${weeklyBatches.length})`;
     $('listPeriod').textContent=listMode==='week'?`Aprobadas del ${UX.fechaCorta(periodo.semanaDesde)} al ${UX.fechaCorta(periodo.semanaHasta)} · ${weeklyBatches.length} liquidaciones · ${weeklyOperations} operaciones. El corte se muestra solo como referencia.`:listMode==='pending'?'Pendientes de todas las fechas, para no omitir gestiones.':'Consulta liquidaciones anteriores por fecha de corte.';
     $('batchDateHeader').textContent=listMode==='pending'?'Importación':'Liquidada';
-    $('showPending').textContent = `Pendientes (${visibleBatches.filter((batch) => !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado)).length})`;
+    $('showPending').textContent = `Pendientes (${groupPending(visibleBatches.filter((batch) => !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado))).length})`;
     $('showHistory').textContent = `Consultar historial (${visibleBatches.filter(isHistoricalBatch).length})`;
     const search = $('filterSearch').value.trim().toLowerCase();
     $('batchStateHeader').textContent = listMode === 'pending' ? 'Qué falta' : 'Estado';
@@ -560,7 +598,8 @@
       .filter((b) => !search || [b.id,b.plataforma,b.fecha_corte,b.consecutivo,b.consecutivo && '#'+b.consecutivo,UX.traducirEstado(b.estado),...(b.liquidation_operations||[]).flatMap(o=>[o.establishment_name,o.origen_codigo,o.imei])].some(value=>String(value||'').toLowerCase().includes(search)));
     const from=$('historyFrom')?.value,until=$('historyUntil')?.value;
     if(listMode==='history')rows.splice(0,rows.length,...rows.filter(b=>(!from||b.fecha_corte>=from)&&(!until||b.fecha_corte<=until)));
-    $('batches').innerHTML = rows.map((b) => b.ecredit ? `<tr>
+    const groups = listMode === 'pending' ? groupPending(rows) : rows.map(b => [b]);
+    const renderRow = b => b.ecredit ? `<tr>
       <td>${UX.fechaAuditoria(b.approved_at||b.imported_at)}</td><td>eCredit<small>#${esc(b.consecutivo)} · ${esc(b.storeName)}</small></td>
       <td>${UX.fechaCorta(b.fecha_corte)}</td><td>${listMode==='pending'?pendingStep(b):b.approved_at?'Desembolso confirmado':'Pendiente de desembolso'}</td>
       <td>1</td><td>${b.approved_at?money(b.pagamos):'Por definir'}</td><td>—</td>
@@ -573,7 +612,14 @@
       <td>${UX.fechaAuditoria(listMode==='pending'?b.imported_at:(b.approved_at||b.imported_at))}</td><td>${platformName(b.plataforma)}</td><td>${UX.fechaCorta(b.fecha_corte)}</td>
       <td>${listMode==='pending'?pendingStep(b):state(b.approved_at?'aprobada':b.estado)}</td><td>${b.cutScope ? cutScopeHTML(b.cutScope) : operationCount(b)}</td>
       ${(awaitingCalculation(b)&&b.previewValues?b.previewValues:[b.total_pago_aliados,b.total_bonos,businessUtility(b),b.total_pagar]).map((v,i) => `<td>${i===0?commercePayment(b):awaitingCalculation(b) ? b.previewValues?money(v)+'<small>Automático · sin aprobar</small>':esc(b.previewError||(b.plataforma==='krediya'?'Consultando…':'Por calcular')) : v==null?'No informado':money(v)}${!awaitingCalculation(b)&&i>0&&provisionalBatch(b)?'<small>Provisional</small>':''}</td>`).join('')}
-      <td><button class="btn secondary" data-open="${b.id}">Ver detalle</button></td></tr>`).join('') || `<tr><td colspan="10">${listMode === 'week' ? 'No hay liquidaciones en esta semana. Puedes consultar otras fechas en el historial.' : listMode === 'pending' ? 'No hay liquidaciones pendientes.' : 'No hay liquidaciones en el historial para este rango.'}</td></tr>`;
+      <td><button class="btn secondary" data-open="${b.id}">Ver detalle</button></td></tr>`;
+    $('batches').innerHTML = groups.map((group,i)=>pendingGroupRow(group,renderRow,i)).join('') || `<tr><td colspan="10">${listMode === 'week' ? 'No hay liquidaciones en esta semana. Puedes consultar otras fechas en el historial.' : listMode === 'pending' ? 'No hay liquidaciones pendientes.' : 'No hay liquidaciones en el historial para este rango.'}</td></tr>`;
+    $('batches').querySelectorAll('[data-group]').forEach(button=>button.onclick=()=>{
+      const key=JSON.stringify(groups[Number(button.dataset.group)].map(b=>b.id).sort());
+      if (expandedPending.has(key)) expandedPending.delete(key); else expandedPending.add(key);
+      renderBatches();
+      $('batches').querySelector('[data-group="'+button.dataset.group+'"]')?.focus({preventScroll:true});
+    });
     document.querySelectorAll('[data-open]').forEach((button) => { button.onclick = () => openDetail(button.dataset.open); });
     document.querySelectorAll('[data-open-ecredit]').forEach(button => {
       button.onclick = () => showECreditDetail(button.dataset.openEcredit);
@@ -1090,9 +1136,10 @@
         const administrative = CreditekTesoreriaPreparacion.incidentAction(item);
         const followupOnly = !administrative && selected.plataforma === 'krediya' && (!item.bloquea_aprobacion || KREDIYA_FOLLOWUP_TYPES.has(item.tipo));
         const editable = item.estado === 'abierta' && !selected.frozen_at && PENDING_STATES.includes(selected.estado);
-        const action = editable && administrative?.href ? `<a class="btn secondary" href="${esc(administrative.href)}">${esc(administrative.label)}</a>` : editable && !bonus && !followupOnly ? `<button class="btn secondary" data-resolve="${item.id}" data-operation="${item.operation_id || ''}" data-incident-type="${esc(item.tipo)}">${administrative?.label || (Commerce.types.has(item.tipo) ? 'Vincular comercio' : price ? 'Revisar precios' : 'Revisar y justificar')}</button>` : '';
+        const missingPrice = item.estado === 'abierta' && item.tipo === 'krediya_regla_precio_ausente' && c && Object.hasOwn(c,'pagamos_aplicado') && !(Number(c.pagamos_aplicado)>0);
+        const action = editable && missingPrice ? '<button class="btn secondary" data-price-task="'+esc(item.operation_id)+'">Completar PAGAMOS</button>' : editable && administrative?.href ? `<a class="btn secondary" href="${esc(administrative.href)}">${esc(administrative.label)}</a>` : editable && !bonus && !followupOnly ? `<button class="btn secondary" data-resolve="${item.id}" data-operation="${item.operation_id || ''}" data-incident-type="${esc(item.tipo)}">${administrative?.label || (Commerce.types.has(item.tipo) ? 'Vincular comercio' : price ? 'Revisar precios' : 'Revisar y justificar')}</button>` : '';
         const priceDetails=price&&c&&item.estado==='abierta'?`<dl class="compact-price-values">${[['PVP configurado',c.pvp_guardado],['PVP Krediya',c.pvp_recibido],['Diferencia PVP',c.diferencia_pvp],['PAGAMOS pactado',c.pagamos_guardado]].map(([label,value])=>`<div><dt>${label}</dt><dd>${value==null?'No disponible':money(value)}</dd></div>`).join('')}</dl><p>Se conserva PAGAMOS. Esta diferencia se gestiona en el informe, sin aceptación individual.</p>`:`<p>${esc(explanation)}</p>`;
-        return `<article class="incident-card"><div><strong>${esc(title)}</strong> · ${paymentFollowup ? '<span class="badge">Sin nuevo pago · el resto del lote continúa</span>' : followupOnly ? '<span class="badge">Informe de 7 días · no bloquea pago</span>' : state(item.estado)}<p><strong>${esc(item.liquidation_operations?.referencia || item.liquidation_operations?.modelo || '')}</strong></p><p>${esc(item.liquidation_operations?.establishment_name || 'General')} · IMEI ${esc(item.liquidation_operations?.imei || '—')}</p>${priceDetails}${item.resolution ? `<p>Resolución: ${esc(item.resolution)}</p>` : ''}</div>${item.tipo==='krediya_anulacion_por_conciliar'&&item.estado==='abierta'?`<button class="btn secondary" data-reversal="${esc(item.operation_id)}">Revisar anulación</button>`:paymentFollowup ? '' : action}${price?`<button class="btn secondary" data-issue-report="${esc(item.operation_id||'')}">Ver informe</button>`:''}</article>`;
+        return `<article class="incident-card"><div><strong>${esc(title)}</strong> · ${paymentFollowup ? '<span class="badge">Sin nuevo pago · el resto del lote continúa</span>' : missingPrice ? '<span class="badge">PAGAMOS pendiente · Sin giro</span>' : followupOnly ? '<span class="badge">Informe de 7 días · no bloquea pago</span>' : state(item.estado)}<p><strong>${esc(item.liquidation_operations?.referencia || item.liquidation_operations?.modelo || '')}</strong></p><p>${esc(item.liquidation_operations?.establishment_name || 'General')} · IMEI ${esc(item.liquidation_operations?.imei || '—')}</p>${priceDetails}${item.resolution ? `<p>Resolución: ${esc(item.resolution)}</p>` : ''}</div>${item.tipo==='krediya_anulacion_por_conciliar'&&item.estado==='abierta'?`<button class="btn secondary" data-reversal="${esc(item.operation_id)}">Revisar anulación</button>`:paymentFollowup ? '' : action}${price?`<button class="btn secondary" data-issue-report="${esc(item.operation_id||'')}">Ver informe</button>`:''}</article>`;
       }).join('') || '<p>No hay novedades en esta vista.</p>'}<div class="incident-toolbar"><button class="btn secondary" id="previousIssues" ${page === 0 ? 'disabled' : ''}>Anterior</button><span>Página ${page + 1} de ${pages} · ${visible.length} novedades</span><button class="btn secondary" id="nextIssues" ${page + 1 >= pages ? 'disabled' : ''}>Siguiente</button></div></td></tr>`;
       $('pendingIssues').onclick = () => { showHistory = false; page = 0; render(); };
       $('historyIssues').onclick = () => { showHistory = true; page = 0; render(); };
@@ -1100,6 +1147,7 @@
       $('previousIssues').onclick = () => { page--; render(); };
       $('nextIssues').onclick = () => { page++; render(); };
       document.querySelectorAll('[data-resolve]').forEach((button) => { button.onclick = () => resolveIncident(button.dataset.resolve, button.dataset.operation, button.dataset.incidentType); });
+      document.querySelectorAll('[data-price-task]').forEach(button=>button.onclick=()=>openPriceEditor(button.dataset.priceTask,{operationOnly:true}));
       document.querySelectorAll('[data-issue-report]').forEach(button=>button.onclick=()=>loadTab('differences',button.dataset.issueReport||null));
       document.querySelectorAll('[data-reversal]').forEach(button=>button.onclick=()=>reviewReversal(button.dataset.reversal));
       document.querySelector('.incident-toolbar')?.scrollIntoView({ block: 'start', behavior: 'instant' });

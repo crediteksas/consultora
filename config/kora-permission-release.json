@@ -153,7 +153,7 @@
     },
     {
       "path": "tests/fixtures/supabase-compat/krediya-tarifa/release.json",
-      "sha256": "c7f53017bc058cc542566d3bfd4534397b1e0139b68da3d422cf11caa4cbd86d"
+      "sha256": "3460ca915653bd4f94c052504e0b342f7d3e93da407f4ccc000e749beee8a75f"
     }
   ],
   "upgrade": {

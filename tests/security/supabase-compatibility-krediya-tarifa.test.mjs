@@ -52,10 +52,16 @@ for(const scenario of ['upgrade','rebuild'])test('Tarifas pendientes por archivo
  ${event}`);
  assert.equal(await val("select count(*) from liquidation_operations o where (coalesce((public.aliados_contexto_precio_krediya(o.id)->>'pagamos_aplicado')::numeric,0)<=0) is distinct from exists(select from liquidation_incidents i where i.operation_id=o.id and i.tipo='krediya_regla_precio_ausente')"),0);
  await db.exec('rollback');
- await db.exec("begin;update liquidation_operations set reconocida=false,origen_codigo=null where external_id='F-3';insert into liquidation_incidents(liquidation_id,operation_id,tipo,bloquea_aprobacion) select liquidation_id,id,'comercio_no_reconocido',true from liquidation_operations where not reconocida;"+event);
- assert.equal(await val("select count(*) from liquidation_incidents where tipo='krediya_regla_precio_ausente'"),2);
- assert.equal(await val("select count(distinct principal) from cobros_private.lotes_archivo"),1);
- await db.exec('rollback');
+ assert.equal(await val("select count(*) from pg_trigger where tgname='zz_separar_comercios_krediya'"),1);
+ for(const tieneTarifa of [true,false]){
+   await db.exec("begin;update liquidation_operations set reconocida=false,origen_codigo=null"+(tieneTarifa?",referencia='Equipo Ficticio'":"")+" where external_id='F-3';insert into liquidation_incidents(liquidation_id,operation_id,tipo,bloquea_aprobacion) select liquidation_id,id,'comercio_no_reconocido',true from liquidation_operations where not reconocida;"+event);
+   assert.equal(await val("select count(*) from liquidation_incidents where tipo='krediya_regla_precio_ausente'"),tieneTarifa?1:2);
+   assert.equal(await val("select count(*) from liquidation_operations o join liquidations l on l.id=o.liquidation_id where o.external_id='F-3' and l.idempotency_key=o.id and l.id<>'"+lot+"'"),1);
+   assert.equal(await val("select count(*) from liquidation_operations o join liquidation_incidents i on i.operation_id=o.id and i.liquidation_id=o.liquidation_id where o.external_id='F-3' and i.tipo='krediya_regla_precio_ausente'"),tieneTarifa?0:1);
+   assert.equal(await val("select count(distinct liquidation_id) from liquidation_operations"),3);
+   assert.equal(await val("select count(distinct principal) from cobros_private.lotes_archivo"),1);
+   await db.exec('rollback');
+ }
  await db.exec("begin;update liquidation_operations set referencia='Sin tarifa';"+event);
  assert.equal(await val('select count(*) from liquidation_incidents'),15);
  assert.equal(await val('select count(distinct liquidation_id) from liquidation_operations'),15);

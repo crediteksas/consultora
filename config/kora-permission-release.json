@@ -150,6 +150,10 @@
     {
       "path": "tests/fixtures/supabase-compat/brilla-pendiente/release.json",
       "sha256": "6395ae16b2f56e79af8b7127e7a4a5e4fb215212ececdda4d92585cb2ea23dbf"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/krediya-tarifa/release.json",
+      "sha256": "c7f53017bc058cc542566d3bfd4534397b1e0139b68da3d422cf11caa4cbd86d"
     }
   ],
   "upgrade": {

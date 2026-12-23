@@ -1,0 +1,14 @@
+[
+  {
+    "schema": "kora_private",
+    "name": "krediya_diferir_tarifa",
+    "kind": "function",
+    "identity": "p_id uuid"
+  },
+  {
+    "schema": "kora_private",
+    "name": "krediya_tarifa_importada",
+    "kind": "function",
+    "identity": ""
+  }
+]

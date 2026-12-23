@@ -22,10 +22,10 @@ test('resumen mensual suma snapshots aprobados por corte, no mes de aprobación 
   assert.equal(Summary.utilidadMes([approved('zero','2026-09-14',0)],period).total,0);
 });
 function render(batches,mode='week',filters={},addiRecords=[]){
-  const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{value:filters[id]||'',textContent:'',innerHTML:''});return nodes.get(id);};
+  const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{value:filters[id]||'',textContent:'',innerHTML:'',querySelectorAll:()=>[]});return nodes.get(id);};
   const context={$ ,batches,addiRecords,monthlyExpenses:[],monthlyExpensesError:'',addiStores:new Map([['CK-02',{nombre:'Móvil Shopping',tipo:'propia'}]]),listMode:mode,Summary:{...Summary,periodos:()=>period},esc:v=>String(v??'').replaceAll('<','&lt;'),money:v=>'$ '+v,addiPesos:v=>Math.floor(v)+(v-Math.floor(v)>0.50?1:0),platformName:String,state:String,UX:{fechaAuditoria:String,fechaCorta:String,traducirEstado:String},document:{querySelectorAll:()=>[]}};
   vm.createContext(context);
-  vm.runInContext(app.slice(app.indexOf('  const ownStoreUtility ='),app.indexOf('  function statesForMode('))+'\n'+app.slice(app.indexOf('  function renderBatches()'),app.indexOf('  function updateActions()')),context);
+  vm.runInContext(app.slice(app.indexOf('  const ownStoreUtility ='),app.indexOf('  function statesForMode('))+'\n'+app.slice(app.indexOf('  function groupPending('),app.indexOf('  function updateActions()')),context);
   context.renderBatches();return {context,$};
 }
 test('principal muestra solo semana; antiguos por consulta y pendientes antiguos no desaparecen',()=>{

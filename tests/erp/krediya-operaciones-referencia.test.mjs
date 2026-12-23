@@ -85,7 +85,7 @@ function batchSummary(batch) {
     return nodes.get(id);
   };
   const helpers = app.slice(app.indexOf('  const ownStoreUtility ='), app.indexOf('  function statesForMode('));
-  const batchRenderer = app.slice(app.indexOf('  function renderBatches('), app.indexOf('  function updateActions('));
+  const batchRenderer = app.slice(app.indexOf('  function groupPending('), app.indexOf('  function updateActions('));
   const metricRenderer = app.slice(app.indexOf('  function renderMetrics('), app.indexOf('  async function openDetail('));
   const context = {
     $, batches: [batch], selected: batch, listMode: 'pending', esc: escapeHtml,

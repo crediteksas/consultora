@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "KrediYA tariff fixture, offline install of RPC and order triggers under legacy and restricted default privileges. Independent synthetic business tests exercise the reviewer and portfolio veto. No hosted catalog, PostgREST or full Cartera reconstruction.",
+  "migration_sha256": {
+    "supabase/migrations/20261224230000_krediya_pagamos_archivo.sql": "e70a971066c97c80f690ec2f088c7dc71c82a336ab83fbc7db4925d6101d68ad"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-krediya-pagamos-archivo.test.mjs",
+      "sha256": "2ce6434223447392b888ce6929b94cebcce4bdcf7f96c6a89aa7c015d64d61d9"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/upgrade-before.json",
+      "sha256": "6b9c98d4a811bd5dc8ad57e5938a69352c70dc744323e293db8fcb72eb1124d7"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/upgrade-after.json",
+      "sha256": "74dde82d83a97cab6a891b817acd8ff1eeb28b6e177aed7b32e5548af4562f14"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/upgrade-contract.json",
+      "sha256": "581fa41aa3d33f7360199df0ebc514e4371200673a50632019547b91a1651803"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/upgrade-created.json",
+      "sha256": "f1ad6c2ef4184578d843bc2821dddd2c668c31e6f598535438c2caad4750574f"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/rebuild-before.json",
+      "sha256": "63940502c6013e966df807d344999087d78db081c6dae66382d135b2897ea01b"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/rebuild-after.json",
+      "sha256": "29fdd252e190a599b06d2c8956bb9f08143c3b499d0ac90b91310bc219536c09"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/rebuild-contract.json",
+      "sha256": "581fa41aa3d33f7360199df0ebc514e4371200673a50632019547b91a1651803"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/rebuild-created.json",
+      "sha256": "f1ad6c2ef4184578d843bc2821dddd2c668c31e6f598535438c2caad4750574f"
+    }
+  }
+}

@@ -75,7 +75,7 @@ test('retail muestra sus importes aunque pago a aliados y bonos sean cero; no al
 test('consulta encuentra tienda y cargue completo pagina sin escribir',async()=>{
   const row=approved('match','2026-09-14',50,{liquidation_operations:[{establishment_name:'Alfaberso'}]});
   assert.match(render([row],'week',{filterSearch:'alfaberso'}).$('batches').innerHTML,/data-open="match"/);
-  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',innerHTML:''});return nodes.get(id);};
+  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',innerHTML:'',classList:{contains:name=>id==='groupDetail'&&name==='hidden'},querySelectorAll:()=>[]});return nodes.get(id);};
   const ranges=[];
   const context={$ ,batchesRequest:0,batches:[],PENDING_STATES:[],isHistoricalBatch:()=>true,awaitingCalculation:()=>false,renderBatches(){},Summary:{periodos:()=>period},CreditekTableroUtilidad:{authorizedExpenses:async()=>[]},sb:{from(){const q={select:()=>q,order:()=>q,range(from,to){ranges.push([from,to]);return Promise.resolve({data:from===0?Array.from({length:500},(_,id)=>({...row,id})):[]});}};return q;}}};
   vm.createContext(context);vm.runInContext(app.slice(app.indexOf('  async function loadBatches()'),app.indexOf('  function renderBatches()')),context);await context.loadBatches();

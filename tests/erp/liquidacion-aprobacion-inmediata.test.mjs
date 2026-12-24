@@ -27,7 +27,7 @@ test('RPC conserva seguridad por capacidad con acceso acotado y sin abrir kora_p
  }finally{await db.close();}
 });
 test('lista Krediya consulta utilidad automática, sin inventar totales si faltan datos',async()=>{
- const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',innerHTML:''});return nodes.get(id);};
+ const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',innerHTML:'',classList:{contains:()=>true,add(){},remove(){}},dataset:{},querySelectorAll:()=>[]});return nodes.get(id);};
  const batch={id:'k',plataforma:'krediya',estado:'con_novedades',liquidation_operations:[{id:'a',reconocida:true,tipo_establecimiento:'aliado'},{id:'p',reconocida:true,tipo_establecimiento:'propia'}]};
  const c={$ ,batchesRequest:0,batches:[],PENDING_STATES:['con_novedades'],isHistoricalBatch:()=>false,awaitingCalculation:()=>true,renderBatches(){},Intl,
  sb:{from:()=>{const query={select:()=>query,order:()=>query,range:async()=>({data:[structuredClone(batch)]})};return query;},rpc:async()=>({data:[{operation_id:'a',automatica:{disponible:true,giro:100,bonos:20,utilidad_neta:-5}},{operation_id:'p',automatica:{disponible:true,giro:300,bonos:0,utilidad_neta:50}}]})}};

@@ -23,9 +23,18 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     });
     await page.addInitScript(()=>{
       window.rpcLog=[];window.auditFilters=[];
+      window.completedPrices={};window.completionRequests=[];
+      const reports={separado0:750000,extra20:689900};
+      const priceContext=(id)=>{
+        const pvp=reports[id],pagamos=window.completedPrices[id]??null;
+        return {operation_id:id,referencia:'MODELO-'+id,tienda:'Tienda ejemplo',imei:'IMEI-'+id,fecha:'2026-10-12',
+          inicial:100000,pvp_guardado:null,pvp_recibido:pvp,pvp_aplicado:pvp,pagamos_guardado:null,pagamos_aplicado:pagamos,bonos:20000,
+          correccion_venta:pagamos?{ambito:'venta_v1',precio_venta:pvp,pagamos,motivo:'Prueba local',fecha:'2026-10-14'}:null,
+          automatica:pagamos?{disponible:true,pvp,pagamos,giro:pagamos-100000,bonos:20000,utilidad_neta:80000}:{disponible:false,motivo:'Falta PAGAMOS'}};
+      };
       const dates={fecha_corte:'2026-10-12',imported_at:'2026-10-13T15:00:00Z'};
-      const op=k=>({id:k,reconocida:true,tipo_establecimiento:'aliado',origen_codigo:'T',establishment_name:'Tienda ejemplo',ejecutivo_id:'e'});
-      const lot=(id,estado,ops=1)=>({...dates,id,estado,plataforma:'krediya',liquidation_operations:Array.from({length:ops},(_,i)=>op(id+i))});
+      const op=k=>({id:k,reconocida:true,tipo_establecimiento:'aliado',origen_codigo:'T',establishment_name:'Tienda ejemplo',ejecutivo_id:'e',referencia:'MODELO-'+k,imei:'IMEI-'+k});
+      const lot=(id,estado,ops=1)=>({...dates,id,estado,plataforma:'krediya',liquidation_operations:Array.from({length:ops},(_,i)=>({...op(id+i),liquidation_id:id}))});
       const addi=(n,estado)=>({id:'a'+n,venta_id:'v'+n,fecha_venta:'2026-10-12',consecutivo:n,estado,tienda_codigo:'T',credito_bruto:100000,pago_tienda:76000,utilidad_creditek:10000,porcentaje_politica:0.76});
       const ec=(n,ok)=>({venta_id:'e'+n,fecha:'2026-09-01',consecutivo:n,tienda:'Local demo',confirmado_at:ok?'2026-09-03T15:00:00Z':null,desembolso:120000,pagamos:100000,utilidad:20000,referencia:'DEMO'});
       const sb={auth:{getSession:async()=>({data:{session:{user:{id:'demo'}}}})},
@@ -37,31 +46,53 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
               const data=table==='aliados_operadores'?[{capacidad:'aprobador'}]
                 :table==='origenes'?[{codigo:'T',nombre:'Tienda ejemplo'}]
                 :table==='liquidations'?[
-                  {...lot('base',window.approved?'aprobada':window.ready?'revisada':'importada',9),
-                    operaciones_aliados:9,total_pago_aliados:450000,total_bonos:4500,total_pagar:454500},
-                  {...lot('separado',window.splitApproved?'aprobada':window.ready?'revisada':'con_novedades'),
+                  {...lot('base',window.approved?'aprobada':window.ready?'revisada':'importada',window.sixChildren?10:14),
+                    operaciones_aliados:window.sixChildren?10:14,total_pago_aliados:450000,total_bonos:4500,total_pagar:454500},
+                  {...lot('separado',window.completedPrices.separado0?'calculada':window.splitApproved?'aprobada':window.saved?'importada':window.ready?'revisada':'con_novedades'),
                     imported_at:'2026-10-14T11:00:00Z',idempotency_key:'separado0',operaciones_aliados:1,total_pago_aliados:50000,total_bonos:500,total_pagar:50500,
                     approved_at:window.splitApproved?'2026-10-13T16:30:00Z':null},
+                  ...(window.sixChildren?Array.from({length:4},(_,i)=>({...lot('extra'+i,i===2?(window.completedPrices.extra20?'calculada':'con_novedades'):'revisada'),idempotency_key:'extra'+i+'0',operaciones_aliados:1})):[]),
+                  ...(window.extraPayjoy?[{...lot('payjoyDemo','importada'),plataforma:'payjoy',operaciones_aliados:1}]:[]),
+                  ...(window.extraPayjoy?[{...lot('aloDemo','importada'),plataforma:'alo',operaciones_aliados:1}]:[]),
                   {...lot('ya','revisada'),approved_at:'2026-10-13T16:00:00Z',operaciones_aliados:1}
                 ]
                 :table==='audit_log'?[
-                  {registro_id:'base',destino:'separado',operacion:window.badLink?'otra':'separado0'},
-                  ...(window.missingSibling?[{registro_id:'base',destino:'ausente',operacion:'ausente0'}]:[])
-                ].filter(link=>filters.tabla==='liquidations'&&filters.accion==='separar_comercio_pendiente'&&
+                  {registro_id:'base',destino:'separado',operacion:window.badLink?'otra':'separado0',action:'separar_comercio_pendiente'},
+                  ...(window.missingSibling?[{registro_id:'base',destino:'ausente',operacion:'ausente0',action:'separar_comercio_pendiente'}]:[]),
+                  ...(window.sixChildren?Array.from({length:4},(_,i)=>({registro_id:'base',destino:'extra'+i,operacion:'extra'+i+'0',action:i<2?'separar_comercio_pendiente':'krediya_separacion_automatica'})):[])
+                ].filter(link=>filters.tabla==='liquidations'&&filters.accion===link.action&&
                   (filters.registro_id?.includes(link.registro_id)||filters['detalle->>destino']?.includes(link.destino)))
-                :table==='liquidation_incidents'?[{liquidation_id:'separado',tipo:'comercio_no_reconocido',estado:window.openIssue?'abierta':'resuelta',bloquea_aprobacion:true}]:[];
-              return Promise.resolve((table==='liquidation_incidents'&&window.failIssues)||(table==='audit_log'&&(window.failLink||(window.failParent&&filters.registro_id)))?{error:{message:'simulado'}}:{data:single?data[0]:data}).then(ok,fail);
+                :table==='payment_orders'&&window.sixChildren?(['extra0','extra1','extra3'].includes(filters.liquidation_id)||window.completedPrices[filters.liquidation_id+'0']?[{id:'order-'+filters.liquidation_id}]:[])
+                :table==='liquidation_incidents'&&window.sixChildren?Object.keys(reports).map(id=>({liquidation_id:id.slice(0,-1),operation_id:id,tipo:'krediya_regla_precio_ausente',estado:window.completedPrices[id]?'resuelta':'abierta',bloquea_aprobacion:true})).filter(i=>[filters.liquidation_id].flat().includes(i.liquidation_id)&&(!filters.estado||filters.estado===i.estado))
+                :table==='liquidation_incidents'?[{liquidation_id:'separado',operation_id:'separado0',tipo:'comercio_no_reconocido',estado:window.openIssue?'abierta':'resuelta',bloquea_aprobacion:true}]
+                :table==='liquidation_operations'&&filters.liquidation_id?lot(filters.liquidation_id,'',filters.liquidation_id==='base'?(window.sixChildren?10:14):1).liquidation_operations.map(o=>filters.liquidation_id==='payjoyDemo'?{...o,monto_credito:window.payjoyMonto??123456}:o):[];
+              const result=(table==='liquidation_incidents'&&window.failIssues)||(table==='audit_log'&&(window.failLink||(window.failParent&&filters.registro_id)))||(table==='liquidations'&&(window.failOrdinaryRead||(window.failBatchReadAfterSave&&window.saved)))?{error:{message:'simulado'}}:{data:single?data[0]:data};
+              if(table==='liquidations'&&window.deferLoad)return new Promise(resolve=>{window.finishRefresh=()=>resolve(result)}).then(ok,fail);
+              if(table==='payment_orders'&&window.holdOrder===filters.liquidation_id)return new Promise(resolve=>{window.finishOrder=()=>resolve(result)}).then(ok,fail);
+              return Promise.resolve(result).then(ok,fail);
             }};
           return q;
         },
         async rpc(name,params){
           window.rpcLog.push(name);
+          if(window.sixChildren && name==='aliados_contexto_precio_krediya')return {data:priceContext(params.p_operation_id)};
+          if(window.sixChildren && name==='krediya_completar_pagamos'){
+            window.completionRequests.push(params);
+            const {p_operation_id:operation_id,p_liquidation_id:liquidation_id,p_pvp:pvp,p_pagamos:pagamos}=params;
+            if(operation_id!==liquidation_id+'0'||pvp!==reports[operation_id]||window.completedPrices[operation_id])throw Error('Venta o lote incorrecto');
+            window.completedPrices[operation_id]=pagamos;
+            if(window.dropCompletionReply===operation_id)throw Error('Se perdió la respuesta después de guardar');
+            return {data:{operation_id,liquidation_id,pvp,pagamos,estado:'calculada'}};
+          }
           if(name==='tiene_capacidad_aliados'||name==='es_controlador_financiero')return {data:true};
           if(name==='ecredit_listar')return window.failEC?{error:{message:'simulado'}}:{data:[ec(9001,window.confirmed),ec(9002,true)]};
           if(name==='addi_liquidaciones_listar')return {data:[{...addi(7001,'pendiente_revision'),base_fuente:'credito_kora_sin_reporte_addi'},{...addi(7002,'pendiente_revision'),diferencia_base:2000},{...addi(7003,'revisada'),aprobada_at:window.approved?'2026-10-17T16:00:00Z':null},{...addi(7004,'aprobada'),aprobada_at:'2026-10-13T16:00:00Z'}]};
+          if(name==='aliados_contexto_precio_krediya' && window.testSave){if(window.failContextAfterSave&&window.saved)return {error:{message:'simulado'}};if(window.failBRefreshAfterContext)window.failOrdinaryRead=true;return {data:{operation_id:params.p_operation_id,referencia:'MODELO-separado0',tienda:'Tienda ejemplo',imei:'IMEI-separado0',fecha:'2026-10-12',inicial:100000,pvp_guardado:750000,pvp_recibido:750000,pvp_aplicado:750000,pagamos_guardado:580000,pagamos_aplicado:window.saved?(window.savedValues?.pagamos??600000):580000,bonos:20000,correccion_venta:window.saved?{ambito:'venta_v1',precio_venta:750000,pagamos:window.savedValues?.pagamos??600000,motivo:'Nota ficticia'}:null}};}
+          if(name==='aliados_resolver_precio_krediya' && window.testSave){window.saved=true;window.savedValues={pvp:params.p_precio_venta,pagamos:params.p_pagamos};window.saveCalls=(window.saveCalls||0)+1;return {data:{}};}
           if(name==='aliados_contextos_precios_krediya'){
             const id=params.p_liquidation_id;
-            return {data:lot(id,'',id==='base'?9:1).liquidation_operations.map(o=>({operation_id:o.id,automatica:{disponible:true,giro:50000,bonos:500,utilidad_neta:3000}}))};
+            if(window.sixChildren && reports[id+'0'])return {data:[priceContext(id+'0')]};
+            return {data:lot(id,'',id==='base'?(window.sixChildren?10:14):1).liquidation_operations.map(o=>window.saved&&o.id==='separado0'?{operation_id:o.id,pvp_guardado:750000,pvp_aplicado:750000,pagamos_aplicado:window.savedValues?.pagamos??600000,correccion_venta:{ambito:'venta_v1',precio_venta:750000,pagamos:window.savedValues?.pagamos??600000,motivo:'Corrección individual de PVP y PAGAMOS',fecha:'2026-10-14'},automatica:{disponible:true,pvp:750000,pagamos:window.savedValues?.pagamos??600000,giro:(window.savedValues?.pagamos??600000)-100000,bonos:20000,utilidad_neta:80000}}:{operation_id:o.id,automatica:{disponible:true,giro:50000,bonos:500,utilidad_neta:3000}})};
           }
           throw Error('RPC inesperada '+name);
         }};
@@ -82,25 +113,192 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await el('[data-open-ecredit="e9002"]').waitFor();
     assert.equal(await el('[data-open-ecredit="e9001"]').count(),0);
     await el('#showPending').click();
-    assert.equal(await el('#batches [data-group]').count(),2);
+    assert.equal(await el('#batches [data-group]').count(),1);
+    assert.equal(await el('#batches [data-open-file]').count(),1);
     assert.equal(await el('#batches tr').count(),3);
-    for(const name of ['Krediya','Addi'])await el('#batches [data-group]').filter({hasText:name}).click();
-    await waitText('#batches','Novedades resueltas');
-    assert.equal(await buttons(),6);
+    const groupedRow=el('[data-open-file]').locator('xpath=ancestor::tr');
+    assert.equal(await groupedRow.locator('td').count(),10);
+    assert.equal((await groupedRow.locator('td').nth(4).innerText()).trim(),'15');
+    assert.match(await groupedRow.locator('td').nth(3).innerText(),/14 importadas\s+1 con novedades/);
+    assert.doesNotMatch(await groupedRow.locator('td').nth(3).innerText(),/Liquidar lote|Aprobar en Gerencia/);
+    for(const i of [5,6,7,8])assert.equal((await groupedRow.locator('td').nth(i).innerText()).trim(),'Por calcular');
+    await el('#batches [data-group]').filter({hasText:'Addi'}).click();
+    assert.equal(await buttons(),5);
     const rows=await el('#batches').innerText();
-    for(const term of ['Confirmar desembolso','Revisar venta','Sin reporte Addi','Validar la diferencia','Aprobar en Gerencia','Liquidar lote'])assert(rows.includes(term),term);
+    for(const term of ['Confirmar desembolso','Revisar venta','Sin reporte Addi','Validar la diferencia','Aprobar en Gerencia'])assert(rows.includes(term),term);
     assert(!/9002|7004/.test(rows));
     assert.equal(await el('#batches [data-open="ya"]').count(),0);
     for(const width of [1440,1024,390]){
       await page.setViewportSize({width,height:1100});
-      assert(await el('.pending-step').evaluateAll(items=>items.length===6&&items.every(e=>e.scrollWidth<=e.clientWidth+1)), 'Ancho '+width);
+      assert(await el('.pending-step').evaluateAll(items=>items.every(e=>e.scrollWidth<=e.clientWidth+1)), 'Ancho '+width);
       if(width===390)assert((await el('#batches tr').first().boundingBox()).height<670);
-      assert(await el('.cut-scope').evaluateAll(items=>items.length===2&&items.every(e=>e.scrollWidth<=e.clientWidth+1)));
-      if(process.env.LIQ_PREVIEW_DIR && engine===chromium)await (width===390?el('#batches tr').filter({hasText:'Lote complementario'}):el('.batches-table')).screenshot({path:process.env.LIQ_PREVIEW_DIR+'/pendientes-'+width+'.png',animations:'disabled'});
+      assert(await el('.cut-scope').evaluateAll(items=>items.every(e=>e.scrollWidth<=e.clientWidth+1)));
+      if(process.env.LIQ_PREVIEW_DIR && engine===chromium)await (width===390?el('#batches tr').filter({has:el('[data-open-file]')}):el('.batches-table')).screenshot({path:process.env.LIQ_PREVIEW_DIR+'/pendientes-'+width+'.png',animations:'disabled'});
     }
     const scopeFor=id=>el('[data-open="'+id+'"]').locator('xpath=ancestor::tr').locator('.cut-scope');
-    assert.match(await scopeFor('base').innerText(),/Lote principal\s+9 de 10 ventas del corte/);
-    assert.match(await scopeFor('separado').innerText(),/Lote complementario\s+1 de 10 ventas del corte/);
+    await el('[data-open-file]').click();
+    assert.equal(await el('#groupDetailRows tr').count(),15);
+    assert.equal(await el('#groupDetailRows [data-file-batch="base"]').count(),14);
+    assert.equal(await el('#groupDetailRows [data-file-batch="separado"]').count(),1);
+    assert(await el('#groupDetail .table-wrap').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'El detalle móvil no debe ocultar estados ni acciones horizontalmente');
+    for (const id of [...Array.from({length:14},(_,i)=>'base'+i),'separado0']) {
+      await el('#groupDetailRows [data-file-operation="'+id+'"]').click();
+      await waitText('#detailBody','MODELO-'+id);
+      assert.equal(await el('#detailBody .krediya-operation').count(),1);
+    }
+    await el('#allOperations').click();
+    assert.equal(await el('#detail').isVisible(),false);
+    assert.equal(await el('#groupDetailRows tr').count(),15);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.fileOperation),'separado0');
+    await el('#groupDetailRows [data-file-operation="separado0"]').click();
+    await waitText('#detailBody','MODELO-separado0');
+    await el('#operationSearch').fill('MODELO-separado0');
+    await el('#refreshBatches').click();
+    await page.waitForFunction(()=>!document.getElementById('detail').hasAttribute('data-unverified') && !document.getElementById('detail').classList.contains('hidden'));
+    await waitText('#detailBody','MODELO-separado0');
+    assert.equal(await el('#operationSearch').inputValue(),'MODELO-separado0');
+    await page.evaluate(()=>{window.testSave=true;window.saved=false;window.failBatchReadAfterSave=true;window.saveCalls=0});
+    await el('#detailBody [data-edit-operation-price="separado0"]').click();
+    await el('#decisionPagamos').fill('600000');
+    await el('#priceReason').fill('Nota ficticia');
+    const scrollBeforeSave=await page.evaluate(()=>window.scrollY);
+    const anchorBeforeSave=await el('#detailBody .krediya-operation').evaluate(e=>e.getBoundingClientRect().top);
+    await el('#savePriceDecision').click();
+    await waitText('#priceSaveError','La corrección se guardó');
+    assert.equal(await el('#priceReason').inputValue(),'Nota ficticia');
+    assert.equal(await el('#decisionPagamos').inputValue(),'600000');
+    assert.equal(await el('#savePriceDecision').isDisabled(),true);
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    assert(await el('#detail').evaluate(e=>[...e.children].filter(c=>c.id!=='detailVerification').every(c=>c.inert)));
+    assert.equal(await page.evaluate(()=>window.saveCalls),1);
+    await page.evaluate(()=>{window.failBatchReadAfterSave=false});
+    await el('#retryPriceVerification').click();
+    assert.equal(await el('#priceEditor').evaluate(e=>e.classList.contains('show')),false);
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    assert.equal(await page.evaluate(()=>window.saveCalls),1);
+    await waitText('#groupDetailStatus','15 ventas del archivo');
+    await waitText('#detailBody','Corrección guardada');
+    assert.match(await el('#groupDetailRows [data-file-batch="separado"]').first().locator('xpath=ancestor::tr').innerText(),/Importada/);
+    assert.deepEqual(await page.evaluate(()=>window.savedValues),{pvp:750000,pagamos:600000});
+    const scrollAfterSave=await page.evaluate(()=>window.scrollY);
+    const anchorAfterSave=await el('#detailBody .krediya-operation').evaluate(e=>e.getBoundingClientRect().top);
+    assert(Math.abs(anchorAfterSave-anchorBeforeSave)<=80 && Math.abs(scrollAfterSave-scrollBeforeSave)<=100,
+      `Guardar conserva la posición de trabajo: desplazamiento ${scrollBeforeSave}/${scrollAfterSave}, venta ${anchorBeforeSave}/${anchorAfterSave}`);
+    await el('#detailBody [data-edit-operation-price="separado0"]').click();
+    await el('#decisionPagamos').fill('610000');await el('#priceReason').fill('Segunda nota ficticia');
+    await page.evaluate(()=>{window.failBatchReadAfterSave=true});await el('#savePriceDecision').click();
+    await waitText('#priceSaveError','La corrección se guardó');
+    await el('#closePriceEditor').click();
+    await waitText('#detailVerificationMessage','La corrección se guardó');
+    assert.equal(await el('#priceReason').inputValue(),'Segunda nota ficticia');
+    assert.equal(await page.evaluate(()=>window.saveCalls),2);
+    await page.evaluate(()=>{window.failBatchReadAfterSave=false;window.failContextAfterSave=true});
+    await el('#retryDetailVerification').click();
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    assert.equal(await page.evaluate(()=>window.saveCalls),2);
+    await el('#groupDetailRows [data-file-operation="base0"]').click();
+    await page.waitForFunction(()=>document.getElementById('detailBody').textContent.includes('MODELO-base0'));
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    await page.evaluate(()=>{window.failContextAfterSave=false});
+    await el('#retryDetailVerification').click();
+    await waitText('#lastUpdated','La corrección se guardó y se verificó');
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    assert(await el('#detail').evaluate(e=>[...e.children].every(c=>c.inert)));
+    await el('#retryDetailVerification').click();
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    await waitText('#detailBody','MODELO-base0');
+    await el('#detailBody [data-edit-operation-price="base0"]').click();
+    await el('#decisionPagamos').fill('620000');
+    await page.evaluate(()=>{window.failBatchReadAfterSave=true});await el('#savePriceDecision').click();
+    await waitText('#priceSaveError','La corrección se guardó');await el('#closePriceEditor').click();
+    await page.evaluate(()=>{window.failBatchReadAfterSave=false;window.failContextAfterSave=true});
+    await el('#retryDetailVerification').click();
+    await el('#groupDetailRows [data-file-operation="base1"]').click();
+    await page.waitForFunction(()=>document.getElementById('detailBody').textContent.includes('MODELO-base1'));
+    await page.evaluate(()=>{window.failContextAfterSave=false});await el('#retryDetailVerification').click();
+    await waitText('#lastUpdated','La corrección se guardó y se verificó');
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    await el('#retryDetailVerification').click();
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    await waitText('#detailBody','MODELO-base1');
+    await el('#detailBody [data-edit-operation-price="base1"]').click();
+    await el('#decisionPagamos').fill('630000');
+    await page.evaluate(()=>{window.extraPayjoy=true;window.failBatchReadAfterSave=true});await el('#savePriceDecision').click();
+    await waitText('#priceSaveError','La corrección se guardó');await el('#closePriceEditor').click();
+    await page.evaluate(()=>{window.failBatchReadAfterSave=false;window.failContextAfterSave=true});await el('#retryDetailVerification').click();
+    await el('[data-open="payjoyDemo"]').click();await waitText('#detailBody','MODELO-payjoyDemo0');
+    await waitText('#detailBody','123.456');
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    assert(await el('#detail').evaluate(e=>[...e.children].every(c=>!c.inert)));
+    await waitText('#detailVerificationMessage','KrediYA pendiente de verificar');
+    await page.evaluate(()=>{window.payjoyMonto=175000});await el('#refreshBatches').click();
+    await waitText('#detailBody','175.000');
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    await waitText('#detailVerificationMessage','KrediYA pendiente de verificar');
+    await el('[data-open="aloDemo"]').click();await waitText('#detailBody','MODELO-aloDemo0');
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    assert(await el('#detail').evaluate(e=>[...e.children].every(c=>!c.inert)));
+    await el('[data-open-file]').click();await el('#groupDetailRows [data-file-operation="base1"]').click();
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    await el('[data-open="payjoyDemo"]').click();await waitText('#detailBody','MODELO-payjoyDemo0');
+    await page.evaluate(()=>{window.failContextAfterSave=false;window.payjoyMonto=234567;window.failBRefreshAfterContext=true});await el('#refreshBatches').click();
+    await waitText('#detailVerificationMessage','No se pudo actualizar este detalle');
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    await page.evaluate(()=>{window.failBRefreshAfterContext=false;window.failOrdinaryRead=false});await el('#retryDetailVerification').click();
+    await waitText('#detailBody','234.567');
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    await waitText('#detailBody','MODELO-payjoyDemo0');
+    assert(await el('#detail').evaluate(e=>[...e.children].every(c=>!c.inert)));
+    await el('[data-open-file]').click();await el('#groupDetailRows [data-file-operation="base1"]').click();
+    await waitText('#detailBody','MODELO-base1');
+    assert.equal(await el('#detailBody [data-edit-operation-price="base1"]').isEnabled(),true);
+    await page.evaluate(()=>{window.extraPayjoy=false});
+    await el('#showHistory').click();
+    assert.equal(await el('#detail').isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.saveCalls),4);
+    await el('#showPending').click();await el('[data-open-file]').click();
+    await el('#groupDetailRows [data-file-batch="separado"]').first().click();
+    await waitText('#detailBody','MODELO-separado0');
+    await page.evaluate(()=>{window.failOrdinaryRead=true});await el('#refreshBatches').click();
+    await page.waitForFunction(()=>document.getElementById('detail')?.dataset.unverified==='true');
+    const visibilityDiagnostic=await page.evaluate(()=>{const d=document.getElementById('detail'),n=document.getElementById('detailVerification'),s=document.getElementById('detailVerificationMessage');return {detailClass:d.className,noticeClass:n.className,noticeInert:n.inert,visibility:getComputedStyle(s).visibility,display:getComputedStyle(n).display,detailInert:d.inert}});
+    assert.equal(await el('#detailVerificationMessage').isVisible(),true,JSON.stringify(visibilityDiagnostic));
+    assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+    await page.evaluate(()=>{window.failOrdinaryRead=false});await el('#retryDetailVerification').click();
+    assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+    assert.equal(await page.evaluate(()=>window.saveCalls),4);
+    await page.evaluate(()=>{window.failLink=true});await el('#refreshBatches').click();
+    await waitText('#groupDetailStatus','No se pudo verificar el archivo');
+    assert(await el('#groupDetailRows [data-file-batch]').evaluateAll(buttons=>buttons.every(b=>b.disabled)));
+    await page.evaluate(()=>{window.failLink=false;window.testSave=false;window.saved=false});await el('#refreshBatches').click();
+    await waitText('#groupDetailStatus','15 ventas del archivo');
+    await page.evaluate(()=>{window.deferLoad=true});await el('#refreshBatches').click();
+    await waitText('#groupDetailStatus','Actualizando las ventas');
+    assert(await el('#groupDetailRows [data-file-status]').evaluateAll(cells=>cells.every(c=>c.textContent==='Actualizando…')));
+    assert(await el('#groupDetailRows [data-file-batch]').evaluateAll(buttons=>buttons.every(b=>b.disabled)));
+    await page.evaluate(()=>{window.deferLoad=false;window.finishRefresh()});
+    await waitText('#groupDetailStatus','15 ventas del archivo');
+    if(process.env.LIQ_PREVIEW_DIR && engine===chromium){
+      await el('#groupDetail').screenshot({path:process.env.LIQ_PREVIEW_DIR+'/detalle-movil.png',animations:'disabled'});
+      await page.setViewportSize({width:1440,height:1100});
+      await el('#groupDetail').screenshot({path:process.env.LIQ_PREVIEW_DIR+'/detalle-escritorio.png',animations:'disabled'});
+    }
+    await el('#filterSearch').fill('IMEI-separado0');
+    assert.equal(await el('#batches [data-open-file]').count(),1);
+    await el('[data-open-file]').click();
+    assert.equal(await el('#groupDetailRows tr').count(),15);
+    const exported = await page.evaluate(async()=>{
+      const original=window.CreditekLiquidacionesExcel.loadMany;let got=[];
+      window.CreditekLiquidacionesExcel.loadMany=async(_sb,bs)=>{got=bs.map(b=>({id:b.id,count:b.liquidation_operations.length}));return [];};
+      try{await window.KoraReportData.prepareExcel({tables:[],filters:[]});return got;}finally{window.CreditekLiquidacionesExcel.loadMany=original;}
+    });
+    assert.deepEqual(exported.map(b=>b.id),['separado']);
+    assert.equal(exported.reduce((sum,b)=>sum+b.count,0),1);
+    await el('#filterSearch').fill('IMEI-base13');
+    assert.equal(await el('#batches [data-open-file]').count(),1);
+    await el('[data-open-file]').click();
+    assert.equal(await el('#groupDetailRows tr').count(),15);
+    await el('#filterSearch').fill('');
     const filters=await page.evaluate(()=>window.auditFilters);
     assert(filters.some(q=>q.tabla==='liquidations'&&q.accion==='separar_comercio_pendiente'&&q['detalle->>destino']?.includes('separado')));
     assert(filters.some(q=>q.tabla==='liquidations'&&q.accion==='separar_comercio_pendiente'&&q.registro_id?.includes('base')));
@@ -113,17 +311,19 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await el('#refreshBatches').click();
     await waitText('#batches','Novedades resueltas');
     assert.match(await scopeFor('base').innerText(),/Total del corte por verificar/);
-    assert(!/de 10 ventas/.test(await el('#batches').innerText()));
+    assert(!/de 15 ventas/.test(await el('#batches').innerText()));
     await page.evaluate(()=>{window.failParent=false;window.ready=true});
     await el('#refreshBatches').click();
-    await waitText('#batches','Revisión completada.');
-    await el('#batches tr').filter({hasText:'Lote complementario'}).filter({hasText:'Aprobar en Gerencia'}).waitFor();
+    await el('[data-open-file]').waitFor();
+    await el('[data-open-file]').click();
     for (const [id,description,amount,other] of [
-      ['separado','Lote complementario · 1 de 10 ventas del corte','50.500','454.500'],
-      ['base','Lote principal · 9 de 10 ventas del corte','454.500','50.500']
+      ['separado','Lote complementario · 1 de 15 ventas del corte','50.500','454.500'],
+      ['base','Lote principal · 14 de 15 ventas del corte','454.500','50.500']
     ]) {
-      await el('[data-open="'+id+'"]').click();
+      await el('#groupDetailRows [data-file-batch="'+id+'"]').first().click();
       assert.equal((await el('#batchScope strong, #batchScope span').allTextContents()).join(' · '),description);
+      await waitText('#detailBody','MODELO-'+id+'0');
+      assert.equal(await el('#detailBody .krediya-operation').count(),1);
       assert(await el('#batchScope').evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.querySelector('span').offsetTop>e.querySelector('strong').offsetTop));
       await waitText('#krediyaFlow','Lista para aprobación');
       if(process.env.LIQ_PREVIEW_DIR && engine===chromium)
@@ -140,16 +340,31 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
       const total=message.split('Total a girar:')[1].split('\n')[0];
       assert(total.includes(amount)&&!total.includes(other),total);
     }
-    await page.evaluate(()=>{window.splitApproved=true});
+    await page.evaluate(()=>{window.approved=true;window.splitApproved=true;window.previousWeek=window.CreditekLiquidacionesResumen.deSemana;window.CreditekLiquidacionesResumen.deSemana=b=>b.estado==='aprobada'||!!b.approved_at});
+    await el('#filterPlatform').selectOption('krediya');
+    await waitText('#showHistory','Consultar historial (2)');
+    await el('#showWeek').click();
+    await waitText('#showWeek','Liquidado esta semana (2)');
+    await waitText('#listPeriod','2 liquidaciones · 16 operaciones');
+    await page.evaluate(()=>{window.approved=false;window.CreditekLiquidacionesResumen.deSemana=window.previousWeek});
+    await el('#filterPlatform').selectOption('');await el('#showPending').click();
     await el('#refreshBatches').click();
     await waitText('#showPending','Pendientes (3)');
-    await el('[data-open="base"]').waitFor();
-    assert.equal(await el('[data-open="separado"]').count(),0);
-    assert.match(await scopeFor('base').innerText(),/9 de 10 ventas del corte/);
+    await el('[data-open-file]').waitFor();
+    await el('[data-open-file]').click();
+    assert.equal(await el('#groupDetailRows tr').count(),15);
+    assert.match(await el('#groupDetailRows [data-file-batch="separado"]').first().locator('xpath=ancestor::tr').innerText(),/Aprobada/);
+    const exportedWithHistory = await page.evaluate(async()=>{
+      const original=window.CreditekLiquidacionesExcel.loadMany;let got=[];
+      window.CreditekLiquidacionesExcel.loadMany=async(_sb,bs)=>{got=bs.map(b=>({id:b.id,count:b.liquidation_operations.length}));return [];};
+      try{await window.KoraReportData.prepareExcel({tables:[],filters:[]});return got;}finally{window.CreditekLiquidacionesExcel.loadMany=original;}
+    });
+    assert(!exportedWithHistory.some(b=>b.id==='separado'));
     await el('#showHistory').click();
-    assert.match(await scopeFor('separado').innerText(),/1 de 10 ventas del corte/);
-    assert.equal(await scopeFor('ya').count(),0);
-    await el('[data-open="separado"]').click();
+    await el('[data-open-file]').click();
+    assert.equal(await el('#groupDetailRows tr').count(),15);
+    assert.match(await el('#groupDetailRows [data-file-batch="separado"]').first().locator('xpath=ancestor::tr').innerText(),/Aprobada/);
+    await el('#groupDetailRows [data-file-batch="separado"]').first().click();
     await waitText('#batchScope','Lote complementario');
     await waitText('#workflowError','Liquidación aprobada');
     assert.equal(await el('#approve').isVisible(),false);
@@ -161,10 +376,10 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await page.evaluate(()=>{window.badLink=false;window.failLink=true});
     await el('#refreshBatches').click();
     await waitText('#batches','Novedades resueltas');
-    assert(!/de 10 ventas/.test(await el('#batches').innerText()));
+    assert(!/de 15 ventas/.test(await el('#batches').innerText()));
     await page.evaluate(()=>{window.failLink=false});
     await el('#refreshBatches').click();
-    await waitText('#batches','1 de 10 ventas');
+    await el('[data-open-file]').waitFor();
     await el('[data-open-ecredit="e9001"]').click();
     assert.equal(await el('#ecreditVentas details').count(),1);
     assert.equal(await el('#ecreditVentas form').count(),0);
@@ -180,7 +395,9 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await page.evaluate(()=>{window.confirmed=true;window.openIssue=true;window.refreshOffset=window.rpcLog.length});
     await el('#refreshBatches').click();
     await waitText('#showPending','Pendientes (2)');
-    await waitText('#batches','Vincular comercio');
+    await waitText('#batches','con novedades');
+    await el('[data-open-file]').click();
+    assert.match(await el('#groupDetailRows [data-file-batch="separado"]').first().locator('xpath=ancestor::tr').innerText(),/comercio no reconocido/);
     assert.equal(await el('[data-open-ecredit]').count(),0);
     assert.equal(await page.evaluate(()=>window.rpcLog.slice(window.refreshOffset).filter(n=>n==='ecredit_listar').length),1);
     await el('#showHistory').click();
@@ -198,7 +415,7 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await el('[data-open="base"]').waitFor({state:'detached'}); await waitText('#showPending','Pendientes (2)');
     assert.equal(await el('[data-open="base"]').count(),0);
     await el('#showHistory').click();
-    await el('[data-open="base"]').waitFor();
+    await el('[data-open-file]').waitFor();
     await el('#filterSearch').fill('#7003');
     assert.equal(await buttons(),1);
     await el('#batches button').click();
@@ -207,10 +424,106 @@ for(const engine of [chromium,webkit]) test('Liquidaciones · tareas e historial
     await el('#showPending').click();
     await page.evaluate(()=>{window.failIssues=true;window.failEC=true});
     await el('#refreshBatches').click();
-    await waitText('#batches','Verificar novedades');
+    await waitText('#batches','Novedades por verificar');
     await waitText('#ecreditEstado','No se pudieron consultar');
     assert(!/resueltas/i.test(await el('#batches').innerText()));
-    assert.deepEqual(await page.evaluate(()=>window.rpcLog.filter(n=>!/^(tiene_capacidad_aliados|es_controlador_financiero|ecredit_listar|addi_liquidaciones_listar|aliados_contextos_precios_krediya)$/.test(n))),[]);
+    await page.evaluate(()=>{window.failIssues=false;window.failEC=false;window.approved=false;window.ready=false;window.openIssue=false;window.saved=false;window.splitApproved=false;window.sixChildren=true});
+    await el('#refreshBatches').click();
+    await waitText('#batches','2 sin PAGAMOS');
+    const sixStatus=await el('[data-open-file]').locator('xpath=ancestor::tr').locator('td').nth(3).innerText();
+    assert.match(sixStatus,/10 importadas\s+2 con novedades\s+3 revisadas/);
+    assert.doesNotMatch(sixStatus,/Liquidar lote|Aprobar en Gerencia/);
+    if(process.env.LIQ_PREVIEW_DIR && engine===chromium){
+      await page.setViewportSize({width:1440,height:1100});
+      await el('.batches-table').screenshot({path:process.env.LIQ_PREVIEW_DIR+'/seis-lista-escritorio.png',animations:'disabled'});
+      await page.setViewportSize({width:390,height:1100});
+      await el('#batches tr').filter({has:el('[data-open-file]')}).screenshot({path:process.env.LIQ_PREVIEW_DIR+'/seis-lista-movil.png',animations:'disabled'});
+    }
+    await el('[data-open-file]').click();
+    assert.equal(await el('#groupDetailRows tr').count(),15);
+    if(process.env.LIQ_PREVIEW_DIR && engine===chromium){
+      await el('#groupDetail').screenshot({path:process.env.LIQ_PREVIEW_DIR+'/seis-detalle-movil.png',animations:'disabled'});
+      await page.setViewportSize({width:1440,height:1100});
+      await el('#groupDetail').screenshot({path:process.env.LIQ_PREVIEW_DIR+'/seis-detalle-escritorio.png',animations:'disabled'});
+    }
+    const represented = await el('#groupDetailRows [data-file-batch]').evaluateAll(buttons=>[...new Set(buttons.map(b=>b.dataset.fileBatch))].sort());
+    assert.deepEqual(represented,['base','extra0','extra1','extra2','extra3','separado']);
+    for(const batch of represented){
+      const button=el('#groupDetailRows [data-file-batch="'+batch+'"]').first();
+      const operation=await button.getAttribute('data-file-operation');
+      await button.click();await waitText('#detailBody','MODELO-'+operation);
+      assert.equal(await el('#detailBody .krediya-operation').count(),1);
+      if(['extra0','extra1','extra3'].includes(batch)) {
+        assert.equal(await el('#calculate').isVisible(),false);
+        assert.equal(await el('#reject').isDisabled(),true);
+        assert.equal(await el('#reject').isVisible(),false);
+        await el('#reject').evaluate(b=>b.onclick());
+        assert.equal(await el('#detailBody [data-edit-operation-price]').count(),0);
+        assert.equal(await el('#approve').isEnabled(),true);
+      }
+    }
+    await el('[data-model="propia"]').click();
+    await el('#detailBody .krediya-operation').waitFor({state:'hidden'});
+    assert.deepEqual(await page.evaluate(()=>window.rpcLog.filter(n=>!/^(tiene_capacidad_aliados|es_controlador_financiero|ecredit_listar|addi_liquidaciones_listar|aliados_contextos_precios_krediya|aliados_contexto_precio_krediya|aliados_resolver_precio_krediya)$/.test(n))),[]);
+    // Una lectura tardía no puede volver a enfocar o habilitar el registro anterior.
+    await page.evaluate(()=>{window.holdOrder='extra0'});
+    await el('[data-file-operation="extra00"]').click();
+    await page.waitForFunction(()=>Boolean(window.finishOrder));
+    assert(await el('#detail').evaluate(node=>node.inert));
+    assert.equal(await el('#detailBody .krediya-operation').count(),0);
+    await el('[data-file-operation="base4"]').click();
+    await waitText('#detailBody','MODELO-base4');
+    assert.equal(await el('[data-model="all"]').evaluate(e=>e.classList.contains('active')),true);
+    await page.evaluate(()=>{window.holdOrder=null;window.finishOrder()});
+    await el('#allOperations').click();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.fileOperation),'base4');
+    const writes=await page.evaluate(()=>window.rpcLog.length);
+    await page.evaluate(()=>{window.dropCompletionReply='separado0'});
+    for (const [id,pvp,paid,remaining] of [['separado0',750000,601000,1],['extra20',689900,510000,0]]) {
+      const button=el('[data-file-operation="'+id+'"]');
+      assert.match(await button.locator('xpath=ancestor::tr').innerText(),/Falta PAGAMOS/);
+      await button.click();
+      await waitText('#detailBody','MODELO-'+id);
+      await waitText('#krediyaFlow','Completa PAGAMOS');
+      assert(await el('#calculate').isDisabled());
+      await el('[data-edit-operation-price="'+id+'"]').click();
+      await el('#decisionPagamos').waitFor();
+      assert.equal(await el('#decisionPvp').inputValue(),String(pvp));
+      assert(await el('#decisionPvp').evaluate(e=>e.readOnly || e.disabled));
+      assert.equal(await el('#decisionPagamos').inputValue(),'');
+      await el('#decisionPagamos').fill(String(paid));
+      await el('#savePriceDecision').evaluate(button=>{button.click();button.click()});
+      if(id==='separado0') {
+        await waitText('#priceSaveError','No se pudo confirmar el resultado');
+        assert(await el('#savePriceDecision').isDisabled());
+        assert.equal(await el('#detail').getAttribute('data-unverified'),'true');
+        await page.evaluate(()=>{window.failOrdinaryRead=true});
+        await el('#retryPriceVerification').click();
+        await waitText('#priceSaveError','No se pudo verificar el resultado');
+        assert(await el('#savePriceDecision').isDisabled());
+        await page.evaluate(()=>{window.failOrdinaryRead=false});
+        await el('#retryPriceVerification').click();
+        await waitText('#priceSaveError','Valores consultados');
+        assert.match(await el('#priceSaveError').innerText(),/750\.000.*601\.000/);
+        assert.equal(await el('#detail').getAttribute('data-unverified'),null);
+        assert.equal(await page.evaluate(()=>window.completionRequests.length),1);
+        await el('#closePriceEditor').click();
+      }
+      await el('#priceEditor').waitFor({state:'hidden'});
+      assert.equal(await el('#detailBody [data-edit-operation-price]').count(),0);
+      assert.equal(await el('#calculate').isVisible(),false);
+      assert.equal(await el('#reject').isDisabled(),true);
+      assert.equal(await el('#approve').isDisabled(),true);
+      assert.match(await button.locator('xpath=ancestor::tr').innerText(),/Calculada/);
+      assert.equal(await el('#batches [data-open-file]').count(),1);
+      assert.equal(await el('#groupDetailRows tr').count(),15);
+      assert.equal(await el('#groupDetailRows tr').filter({hasText:'Falta PAGAMOS'}).count(),remaining);
+      assert.equal(await el('#batches tr').filter({hasText:'sin PAGAMOS'}).count(),remaining);
+      await el('#allOperations').click();
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.fileOperation),id);
+    }
+    assert.deepEqual(await page.evaluate(()=>window.completionRequests.map(p=>[p.p_operation_id,p.p_liquidation_id,p.p_pvp,p.p_pagamos])),[['separado0','separado',750000,601000],['extra20','extra2',689900,510000]]);
+    assert.deepEqual(await page.evaluate(i=>window.rpcLog.slice(i).filter(n=>!['aliados_contextos_precios_krediya','aliados_contexto_precio_krediya','es_controlador_financiero'].includes(n)),writes),['krediya_completar_pagamos','krediya_completar_pagamos']);
     assert.deepEqual(errors,[]);
   } finally {await browser.close()}
 });

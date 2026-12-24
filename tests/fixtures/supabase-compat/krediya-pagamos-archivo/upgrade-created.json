@@ -1,0 +1,14 @@
+[
+  {
+    "schema": "public",
+    "name": "krediya_completar_pagamos",
+    "kind": "function",
+    "identity": "p_operation_id uuid, p_liquidation_id uuid, p_pvp numeric, p_pagamos numeric, p_motivo text"
+  },
+  {
+    "schema": "kora_private",
+    "name": "krediya_conservar_orden_archivo",
+    "kind": "function",
+    "identity": ""
+  }
+]

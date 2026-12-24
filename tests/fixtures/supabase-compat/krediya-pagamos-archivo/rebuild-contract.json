@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "objects": [
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "krediya_completar_pagamos",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "public",
+      "identity": "p_operation_id uuid, p_liquidation_id uuid, p_pvp numeric, p_pagamos numeric, p_motivo text",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "7b362ed2119924cb35e9742841492d26",
+      "security_definer": true,
+      "justification": "Only authenticated reviewers may finish the missing price for an existing sale. Role and batch checks run inside the RPC.",
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-krediya-pagamos-archivo.test.mjs"
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "krediya_conservar_orden_archivo",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "kora_private",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "8f28a146d246786eb35b38f2beb1800d",
+      "security_definer": true,
+      "justification": "The private trigger protects existing payment orders and cannot be invoked by clients.",
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-krediya-pagamos-archivo.test.mjs"
+    }
+  ],
+  "allow_catalog_changes": {
+    "triggers": "[{\"definition_md5\":\"29d5b65d957eae1f2170cc9ca3784ac4\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"separar_comercios_krediya\",\"function_schema\":\"kora_private\",\"name\":\"zz_separar_comercios_krediya\",\"schema\":\"public\",\"table\":\"liquidation_domain_events\"},{\"definition_md5\":\"622d4dca7c51bab3614fcb48eb916d6a\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"krediya_tarifa_importada\",\"function_schema\":\"kora_private\",\"name\":\"zzz_krediya_tarifa_importada\",\"schema\":\"public\",\"table\":\"liquidation_domain_events\"},{\"definition_md5\":\"59998eb41d76d900a051e2eb3345bfd5\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"krediya_conservar_orden_archivo\",\"function_schema\":\"kora_private\",\"name\":\"krediya_conservar_decision_archivo\",\"schema\":\"public\",\"table\":\"liquidation_operations\"},{\"definition_md5\":\"47f238d0876c2b9b6131e9740571810c\",\"enabled\":\"O\",\"function_identity\":\"\",\"function_name\":\"krediya_conservar_orden_archivo\",\"function_schema\":\"kora_private\",\"name\":\"krediya_conservar_orden_archivo\",\"schema\":\"public\",\"table\":\"payment_orders\"}]"
+  }
+}

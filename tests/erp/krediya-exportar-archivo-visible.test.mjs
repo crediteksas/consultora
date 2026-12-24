@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const source=readFileSync('creditek/erp/aliados-liquidaciones-app.js','utf8');
-const body=source.slice(source.indexOf('  function batchesForExport('),source.indexOf('  function updateStateFilter()'));
+const body=source.slice(source.indexOf('  function fileListScope('),source.indexOf('  function updateStateFilter()'));
 function select(batches,{platform='',search='',state='',mode='pending'}={}) {
  const values={filterPlatform:platform,filterSearch:search,filterState:state,historyFrom:'',historyUntil:''};
  const $=id=>({value:values[id] || ''});
@@ -32,11 +32,11 @@ test('Excel respeta plataforma y no junta otros archivos que comparten corte',()
  assert.equal(select([...family,other,payjoy],{platform:'krediya',search:'no-existe'}).length,0);
 });
 test('historial exporta solo registros históricos seleccionados',()=>{
- assert.deepEqual(select([...family,other,payjoy],{platform:'krediya',mode:'history'}).map(b=>b.id),['b5']);
+ assert.deepEqual(select([...family,other,payjoy],{platform:'krediya',mode:'history'}).map(b=>b.id),[]);
 });
 test('el filtro KrediYA excluye otras plataformas; otros filtros conservan comportamiento anterior',()=>{
  const addi={...payjoy,id:'addi',plataforma:'addi'};
- assert.deepEqual(select([...family,addi,payjoy],{platform:'krediya'}).map(b=>b.id),['b0','b1','b2','b3','b4']);
+ assert.deepEqual(select([...family,addi,payjoy],{platform:'krediya'}).map(b=>b.id),['b0','b1','b2','b3','b4','b5']);
  assert.deepEqual(select([...family,addi,payjoy],{platform:'payjoy'}).map(b=>b.id),['addi','pj']);
 });
 test('Excel mantiene columnas, exporta el subconjunto y no llama liquidado a un pendiente',async()=>{

@@ -162,6 +162,14 @@
     {
       "path": "tests/fixtures/supabase-compat/krediya-pagamos-archivo/release.json",
       "sha256": "97585270597e76f76242cd2ed84b6d456d50f8dc56ee74ca9a2f9c5d646db0ac"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/krediya-aprobacion-archivo/release.json",
+      "sha256": "984eb2bdbf20c61921fd28fdc5237476655ac1152554fe21b3e6959f7f89ca99"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/release.json",
+      "sha256": "0417a26b2f6b4dd6e7d74cb2aa99cde7c272e119b60060de94d707b1a5d19ec7"
     }
   ],
   "upgrade": {

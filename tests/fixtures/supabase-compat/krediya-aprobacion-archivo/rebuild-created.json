@@ -1,0 +1,8 @@
+[
+  {
+    "kind": "function",
+    "schema": "liquidaciones_api_private",
+    "name": "cambiar_estado_liquidacion",
+    "identity": "p_id uuid, p_estado text, p_comentario text"
+  }
+]

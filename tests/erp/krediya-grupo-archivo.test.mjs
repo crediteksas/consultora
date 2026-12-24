@@ -23,10 +23,10 @@ test('no unir otros archivos por fecha ni suponer pertenencia sin evidencia',()=
  const g=groupPending([...rows,{...rows[0],id:'otra',originalBatch:'otra'},{...rows[0],id:'sin',originalBatch:null}]);
  assert.equal(g.length,3);
 });
-test('Addi y eCredit se agrupan por fecha y plataforma sin perder detalle',()=>{
+test('Addi y eCredit conservan filas independientes aunque coincida la fecha',()=>{
  const a={id:'a',addiId:'a',fecha_corte:'2026-01-01',plataforma:'addi'};
  const items=[a,{...a,id:'b',addiId:'b'},{...a,id:'c',fecha_corte:'2026-01-02'},{id:'d',ecredit:true,plataforma:'ecredit',fecha_corte:a.fecha_corte}];
- assert.deepEqual(groupPending(items).map(x=>x.length),[2,1,1]);
+ assert.deepEqual(groupPending(items).map(x=>x.length),[1,1,1,1]);
 });
 test('nunca muestra suma parcial si falta algún dato o hay ventas sin cálculo',()=>{
  const base={estado:'revisada',total_pago_aliados:100000,total_pago_tiendas:20000,total_bonos:5000,total_utilidad_creditek:10000,total_pagar:105000};
@@ -117,7 +117,7 @@ test('cada registro usa su siguiente acción sin repetir cálculos, revisiones o
  assert.equal(previewTotals(protectedBatch),null);
  assert.equal(fileNextAction(protectedBatch),null);
  assert.deepEqual(fileNextAction({...protectedBatch,estado:'calculada'}),['review','Marcar como revisada']);
- assert.deepEqual(fileNextAction({...protectedBatch,estado:'revisada'}),['approve','Aprobar liquidación']);
+ assert.equal(fileNextAction({...protectedBatch,estado:'revisada'}),null);
  for(const blocked of [approved,{...approved,estado:'revisada'},{...mixed,frozen_at:'2026-12-23'},
     {...mixed,cutScope:null},{...mixed,listIssues:null},{...mixed,liquidation_operations:[]}])
   assert.equal(fileNextAction(blocked),null);

@@ -60,15 +60,14 @@ test('al volver a dibujar el mismo lote conserva página y filtros para continua
   const rows=Array.from({length:18},(_,i)=>({id:'op-'+i,referencia:'Equipo '+i,establishment_name:'Tienda A',origen_codigo:'T1',tipo_establecimiento:'propia',reconocida:true,liquidation_calculations:[]}));
   const ui=operations(rows,[],[],{plataforma:'krediya'});
   ui.$('operationStore').onchange({target:{value:'T1'}});
-  ui.$('operationsNext').onclick();
-  assert.equal(ui.context.selected.krediyaOperationsView.page,1);
+  assert.equal(ui.context.selected.krediyaOperationsView.page,0);
   ui.context.render(rows,[],[]);
-  assert.equal(ui.context.selected.krediyaOperationsView.page,1);
+  assert.equal(ui.context.selected.krediyaOperationsView.page,0);
   assert.equal(ui.context.selected.krediyaOperationsView.store,'T1');
-  assert.match(ui.$('operationPaging').innerHTML,/Página 2 de 3/);
+  assert.match(ui.$('operationPaging').innerHTML,/Página 1 de 1/);
   assert.match(ui.$('detailBody').innerHTML,/Equipo 8/);
   assert.match(ui.$('detailBody').innerHTML,/Equipo 15/);
-  assert.doesNotMatch(ui.$('detailBody').innerHTML,/Equipo 16/);
+  assert.match(ui.$('detailBody').innerHTML,/Equipo 16/);
 });
 
 function metricHtml(html, label) {
@@ -146,11 +145,11 @@ test('cada operación identifica referencia completa e IMEI sin cabeceras de la 
   assert.ok(result.classes.has('operations-cards'));
 });
 
-test('29 operaciones se muestran en cuatro páginas y el filtro no descarta datos',()=>{
+test('29 operaciones se muestran juntas y el filtro no descarta datos',()=>{
   const rows=Array.from({length:29},(_,i)=>({...row,id:`row-${i}`,referencia:`Equipo ${i}`,origen_codigo:i%2?'A':'B'}));
   const result=operations(rows,rows.map(r=>({...tariff,operation_id:r.id})));
-  assert.equal((result.$('detailBody').innerHTML.match(/<article/g)||[]).length,8);
-  result.$('operationsNext').onclick();assert.match(result.$('operationPaging').innerHTML,/Página 2 de 4/);
+  assert.equal((result.$('detailBody').innerHTML.match(/<article/g)||[]).length,29);
+  assert.match(result.$('operationPaging').innerHTML,/Página 1 de 1/);
   result.$('operationSearch').oninput({target:{value:'Equipo 28'}});
   assert.equal((result.$('detailBody').innerHTML.match(/<article/g)||[]).length,1);
   assert.match(result.$('detailBody').innerHTML,/Equipo 28/);assert.match(result.$('operationPaging').innerHTML,/Página 1 de 1/);

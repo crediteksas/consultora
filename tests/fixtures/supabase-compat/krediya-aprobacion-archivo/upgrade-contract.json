@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "objects": [
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "cambiar_estado_liquidacion",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "liquidaciones_api_private",
+      "identity": "p_id uuid, p_estado text, p_comentario text",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "91c15ab55b9704dd43db5d310f74249d",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-krediya-aprobacion-archivo.test.mjs",
+      "justification": "La RPC pública invocadora se conserva. Solo Gerencia puede aprobar el archivo validado y completo mediante la transición privada existente."
+    }
+  ]
+}

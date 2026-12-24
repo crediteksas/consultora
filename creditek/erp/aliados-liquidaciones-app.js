@@ -273,6 +273,27 @@
   const isHistoricalBatch = (batch) => Boolean(batch.approved_at) || HISTORY_STATES.includes(batch.estado) ||
     (!batch.ecredit && batch.plataforma !== 'addi' && batch.plataforma !== 'krediya' && String(batch.fecha_corte || '') < '2026-09-01');
 
+  // Clasificar por el cierre del archivo antes de filtrar. Mantener intactos
+  // los estados, las órdenes y las fechas originales de cada registro.
+  function fileListScope(all, period) {
+    const byRoot = new Map();
+    for (const b of all) {
+      if (b.plataforma !== 'krediya' || !b.originalBatch) continue;
+      const item = byRoot.get(b.originalBatch) || {pending:false,closedAt:null};
+      if (!isHistoricalBatch(b)) item.pending = true;
+      if (b.approved_at && (!item.closedAt || Date.parse(b.approved_at)>Date.parse(item.closedAt)))
+        item.closedAt = b.approved_at;
+      byRoot.set(b.originalBatch,item);
+    }
+    const file = b=>b.originalBatch && byRoot.get(b.originalBatch);
+    return {
+      pending: batch=>file(batch) ? file(batch).pending : !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado),
+      history: b=>file(b) ? !file(b).pending : isHistoricalBatch(b),
+      week: b=>file(b) ? !file(b).pending && Summary.deSemana({...b,approved_at:file(b).closedAt},period)
+        : (!b.ecredit || Boolean(b.approved_at)) && Summary.deSemana(b,period)
+    };
+  }
+
   function statesForMode() {
     return listMode === 'pending' ? PENDING_STATES : listMode === 'history' ? HISTORY_STATES : [...PENDING_STATES,...HISTORY_STATES];
   }
@@ -283,7 +304,8 @@
     const stateFilter = $('filterState')?.value || '';
     const search = ($('filterSearch')?.value || '').trim().toLowerCase();
     const candidates = batches.filter(batch => platformFilter === 'krediya' ? batch.plataforma === 'krediya' : batch.plataforma !== 'krediya' || !platformFilter || batch.plataforma === platformFilter);
-    let rows = candidates.filter(batch => listMode === 'week' ? Summary.deSemana(batch, period) : listMode === 'history' ? isHistoricalBatch(batch) : !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado));
+    const scope = fileListScope(candidates, period);
+    let rows = candidates.filter(scope[listMode]);
     rows = rows.filter(batch => !stateFilter || batch.estado === stateFilter)
       .filter(batch => !search || [batch.id,batch.plataforma,batch.fecha_corte,batch.consecutivo,batch.consecutivo && '#'+batch.consecutivo,UX.traducirEstado(batch.estado),...(batch.liquidation_operations||[]).flatMap(operation=>[operation.establishment_name,operation.origen_codigo,operation.imei])].some(value=>String(value||'').toLowerCase().includes(search)));
     if (listMode === 'history') {
@@ -368,6 +390,8 @@
       showAddiDetail(requestedAddi);
     }
     if(requestedBatch && batches.some(b=>b.id===requestedBatch)) {
+      const root = batches.find(b=>b.id===requestedBatch).originalBatch;
+      if (root) return openFileDetail(batches.filter(b=>b.originalBatch===root));
       await openDetail(requestedBatch);
       if(new URLSearchParams(location.search).get('tab')==='incidents')await loadTab('incidents');
     }
@@ -505,6 +529,9 @@
       if (matches.length !== 1 || !byParent?.get(matches[0].registro_id)?.some(link =>
           link.destino === child.id && link.operacion === child.idempotency_key)) incomplete.add(child.fecha_corte);
     }
+    for (const b of lots) {
+      if (!byParent || !byChild || incomplete.has(b.fecha_corte)) b.fileUnverified = true;
+    }
     for (const id of parents) {
       const parent = byId.get(id);
       if (!parent || isolatedCommerce(parent)) continue;
@@ -561,9 +588,7 @@
     for (const row of rows) {
       const key = row.plataforma === 'krediya' && row.originalBatch
         ? 'archivo:' + row.originalBatch
-        : (row.addiId || row.ecredit) && row.fecha_corte
-          ? row.plataforma + ':' + row.fecha_corte
-          : 'lote:' + row.id;
+        : row.plataforma + ':lote:' + row.id;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(row);
     }
@@ -579,7 +604,6 @@
     return files.size + other;
   }
 
-  const expandedPending = new Set();
   const validFileAmount = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') &&
     Number.isSafeInteger(Math.round(Number(value) * 100));
 
@@ -653,11 +677,21 @@
     const estimate = totals && matched.some(awaitingCalculation) ? '<small>Automático · sin aprobar</small>' : '';
     const dates = [...new Set(matched.map(b => listMode === 'pending' ? b.imported_at : b.approved_at || b.imported_at).filter(Boolean))];
     const cuts = [...new Set(matched.map(b => b.fecha_corte).filter(Boolean))];
-    const dateLabel = dates.length === 1 ? UX.fechaAuditoria(dates[0]) : dates.length ? 'Varias fechas' : 'No informada';
+    const dateLabel = dates.length ? UX.fechaAuditoria(dates.sort((a,b)=>Date.parse(b)-Date.parse(a))[0]) : 'No informada';
     const cutLabel = cuts.length === 1 ? UX.fechaCorta(cuts[0]) : cuts.length ? 'Varios cortes' : 'No informado';
+    const whole = group.length === matched.length && group.length > 1;
+    let status = [...states].map(([key,count]) => `${count} ${esc(fileStateLabel(key,count))}`).join('<br>');
+    if (whole && !states.has('excluida')) {
+      if (listMode === 'pending' && group.some(isHistoricalBatch)) {
+        const waiting = group.filter(b=>!isHistoricalBatch(b));
+        status = missing ? 'Revisar cálculo' : waiting.some(awaitingCalculation) ? 'Liquidar lote' :
+          waiting.some(b=>b.estado==='calculada') ? 'Revisar lote' : 'Aprobar en Gerencia';
+      } else if (group.every(b=>b.approved_at)) status = state('aprobada');
+      else if (states.size===1 && states.has('revisada')) status = 'Aprobar en Gerencia';
+    }
     const subset = matched.length < group.length ? '<small>Solo registros que coinciden con los filtros; el detalle muestra el archivo completo</small>' : '';
     return `<tr><td>${dateLabel}</td><td>${esc(platformName(parent.plataforma))}</td>
-      <td>${cutLabel}</td><td>${[...states].map(([key,count]) => `${count} ${esc(fileStateLabel(key,count))}`).join('<br>')}${issueWarning}${subset}</td>
+      <td>${cutLabel}</td><td>${status}${issueWarning}${subset}</td>
       <td>${valid ? operations.length : 'Por verificar'}</td>${(totals || [null,null,null,null]).map(value => `<td>${value == null ? 'Por calcular' : money(value)}${estimate}</td>`).join('')}
       <td><button class="btn secondary" type="button" data-open-file="${index}" data-file-root="${esc(parent.id)}">Ver detalle</button></td></tr>`;
   }
@@ -666,14 +700,7 @@
     if (group.length === 1) return renderRow(group[0]);
     const first = group[0];
     if (first.plataforma === 'krediya' && first.originalBatch) return krediyaGroupRow(group,index,matched);
-    const key = JSON.stringify(group.map(b=>b.id).sort());
-    const count = group.reduce((sum,b) => sum + (b.liquidation_operations||[]).length, 0);
-    const open = expandedPending.has(key);
-    const missing = group.reduce((n,b)=>n+(b.missingPrices||0),0);
-    const summary = esc(platformName(first.plataforma))+' · '+UX.fechaCorta(first.fecha_corte)+' · '+count+' operaciones'+
-      (missing ? ' · '+missing+' sin PAGAMOS' : '');
-    const header = '<tr><td colspan="10" style="grid-column:1/-1"><button type="button" class="btn secondary" data-group="'+index+'" aria-expanded="'+open+'">'+summary+' <span>'+(open?'Ocultar detalle':'Ver detalle')+'</span></button></td></tr>';
-    return header + (open ? group.map(renderRow).join('') : '');
+    return group.map(renderRow).join('');
   }
 
   function bindFileFilters(rows) {
@@ -726,7 +753,45 @@
     return validFileAmount(paid) ? paid : null;
   }
 
-  function renderFileMetrics(group, orders) {
+  function provisionForFile(group, rows, contexts) {
+    const seen = new Set();
+    let cents = 0;
+    for (const batch of group) {
+      for (const op of batch.liquidation_operations) {
+        if (!op.reconocida) continue;
+        if (!op.id || seen.has(op.id)) return null;
+        seen.add(op.id);
+        const row = rows.get(op.id);
+        if (row?.liquidation_id !== batch.id) return null;
+        const saved = row.liquidation_calculations;
+        const calc = Array.isArray(saved) ? (saved.length===1 ? saved[0] : null) : saved;
+        const auto = contexts.get(op.id)?.automatica;
+        const amount = awaitingCalculation(batch) && !batch.protectExistingOrders
+          ? (auto?.disponible ? auto.provision : null) : calc?.policy_snapshot?.provision;
+        if (!validFileAmount(amount)) return null;
+        cents += Math.round(Number(amount)*100);
+      }
+    }
+    return seen.size && Number.isSafeInteger(cents) ? cents/100 : null;
+  }
+
+  // Usar el acumulado oficial por fecha de venta en Bogotá, que ya incluye las
+  // operaciones congeladas. Nunca agregar otra vez la provisión de este archivo.
+  async function readMonthlyProvision() {
+    const period = Summary.periodos();
+    const label = 'Provisión acumulada del mes · KrediYA · '+period.mesEtiqueta;
+    try {
+      const {data,error} = await sb.rpc('cobra_cobertura_mensual');
+      if (error || !Array.isArray(data?.months) || data.invalid_dates) return [label,null];
+      const matches = data.months.filter(row=>row.month===period.mesDesde);
+      const month = matches[0];
+      if (matches.length===1 && !month.missing && !month.reversals && !month.duplicates &&
+          validFileAmount(month.provision_pesos)) return [label,Number(month.provision_pesos)];
+    } catch (_) { /* Una consulta fallida no equivale a una provisión cero. */ }
+    return [label,null];
+  }
+
+  function renderFileMetrics(group, orders, rows, contexts, monthly) {
     const count = rows=>rows.reduce((n,b)=>n+b.liquidation_operations.length,0);
     const included = rows=>rows.reduce((n,b)=>n+b.liquidation_operations.filter(o=>o.reconocida).length,0);
     const complete = group.filter(b=>groupTotals([b]) && included([b])>0);
@@ -734,21 +799,20 @@
     const estimated = group.some(b=>!isHistoricalBatch(b));
     const totals = groupTotals(complete);
     const paid = filePaymentSummary(group,orders);
-    const approved = complete.filter(isHistoricalBatch);
+    const provision = provisionForFile(complete,rows,contexts);
     const info = [
       [estimated ? 'Utilidad estimada' : 'Utilidad del negocio',totals?.[2]],
       ['Pago a comercios',totals?.[0]],
       ['Bonos',totals?.[1]],
       [estimated ? 'Total a pagar estimado' : 'Total a pagar',totals?.[3]],
-      ['Pagado en Tesorería',paid]
+      ['Pagado en Tesorería',paid],
+      ['Provisión del lote',provision], monthly
     ];
     const detail = partial ? `Parcial · ${included(complete)} de ${count(group)} ventas con importes completos.` : '';
-    const approvedInfo = approved.length && estimated
-      ? `Utilidad aprobada (${included(approved)} de ${count(group)} ventas) · ${money(groupTotals(approved)[2])}` : '';
     $('fileMetrics').innerHTML = `<h2>Resumen general</h2>
       ${detail ? `<p><strong>${detail}</strong></p>` : ''}
-      <div class="grid">${info.map(([label,value])=>`<div class="metric"><small>${label}</small><strong>${value == null ? 'Por verificar' : money(value)}</strong></div>`).join('')}</div>
-      ${approvedInfo ? `<p class="muted">${approvedInfo}</p>` : ''}`;
+      <div class="grid">${info.map(([label,value])=>`<div class="metric"><small>${label}</small><strong>${value == null ? 'Por verificar' : money(value)}</strong></div>`).join('')}</div>`;
+    return provision;
   }
 
   function fileScopeLabel(batch) {
@@ -759,7 +823,7 @@
 
   function fileNextAction(batch) {
     if (batch.frozen_at || isHistoricalBatch(batch) || batch.listIssues === null || !batch.cutScope) return null;
-    if (batch.estado === 'revisada') return ['approve','Aprobar liquidación'];
+    if (batch.estado === 'revisada') return null;
     if (batch.estado === 'calculada') return ['review','Marcar como revisada'];
     if (awaitingCalculation(batch) && !batch.protectExistingOrders && !batch.missingPagamosIds?.size &&
         batch.liquidation_operations.some(o=>o.reconocida) && batch.automaticContexts &&
@@ -777,35 +841,65 @@
     finally { fileActionInProgress = false; page.inert = false; }
   }
 
-  function renderFileActions(group, current, unknownOrders) {
+  function fileFingerprint(group) {
+    return 'krediya_archivo_v1:' + JSON.stringify(group.map(b=>({
+      id:b.id, estado:b.estado, operaciones:b.liquidation_operations.map(o=>o.id).sort(),
+      total_pagar:Number(b.total_pagar), total_pago_aliados:Number(b.total_pago_aliados),
+      total_pago_tiendas:Number(b.total_pago_tiendas), total_bonos:Number(b.total_bonos),
+      total_utilidad_creditek:Number(b.total_utilidad_creditek)
+    })).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0));
+  }
+
+  function renderFileActions(group, current, orders, provision) {
     const actions = $('fileActions');
-    const controls = [];
-    for (const batch of group) {
-      const next = fileNextAction(batch);
-      if (!next) continue;
-      const [action,label] = next;
-      const totals = groupTotals([batch]);
-      const disabled = unknownOrders || action === 'approve' && operator.capacidad !== 'aprobador' ||
-        (action !== 'calculate' && !totals);
-      const amounts = totals ? `Total a pagar ${money(totals[3])} · Utilidad${action==='calculate'?' estimada':''} ${money(totals[2])}` : 'Importes por verificar';
-      controls.push(`<div class="actions"><div><strong>${esc(fileScopeLabel(batch))}</strong><small>${amounts}</small></div>
-        <button type="button" class="btn ${action==='approve'?'primary':'secondary'}" data-file-action="${action}" data-file-id="${esc(batch.id)}" ${disabled?'disabled':''}>${label}</button></div>`);
-    }
-    actions.innerHTML = controls.length ? '<h3>Acciones del lote</h3>'+controls.join('') : '';
+    actions.replaceChildren();
+    actions.onclick = null;
+    const root = group.find(b=>b.id===b.originalBatch);
+    const pending = group.filter(b=>!isHistoricalBatch(b));
+    if (!root || !pending.length) return;
+    const operations = group.flatMap(b=>b.liquidation_operations);
+    const totals = groupTotals(group);
+    const paid = filePaymentSummary(group,orders);
+    const valid = totals && paid != null && group.every(b=>b.originalBatch===root.id &&
+      !b.fileUnverified && b.cutScope && b.listIssues!==null && !b.missingPagamosIds?.size &&
+      (isHistoricalBatch(b) ? b.approved_at && b.frozen_at && b.estado!=='anulada' :
+       !b.frozen_at && (fileNextAction(b) || b.estado==='revisada')));
+    const calculate = pending.filter(awaitingCalculation);
+    const review = pending.some(b=>b.estado==='calculada');
+    const action = calculate.length ? 'calculate' : review ? 'review' : 'approve';
+    const label = action==='calculate' ? 'Liquidar lote' : action==='review' ? 'Marcar como revisada' : 'Aprobar liquidación';
+    const enabled = valid && (action!=='approve' || operator.capacidad==='aprobador');
+    const explanation = !valid ? 'Revisa los datos y las órdenes de las ventas antes de continuar.' :
+      action==='approve' ? 'La aprobación incluye todo el archivo y conserva las órdenes existentes.' :
+      'La aprobación estará disponible al terminar el cálculo y la revisión del lote.';
+    actions.innerHTML = `<h3>Acciones del lote</h3><div class="actions">
+      <div><strong>${operations.length} ventas</strong><small>${explanation}</small></div>
+      <button type="button" class="btn ${action==='approve'?'primary':'secondary'}" data-file-action="${action}" data-file-id="${esc(root.id)}" ${enabled?'':'disabled'}>${label}</button></div>`;
     actions.onclick = async event => {
       const button = event.target.closest('button[data-file-action]');
-      if (!button || button.disabled || fileActionInProgress || !current()) return;
-      const batch = group.find(b=>b.id===button.dataset.fileId);
-      const action = button.dataset.fileAction;
-      if (!batch || fileNextAction(batch)?.[0]!==action || unknownOrders) return;
+      if (!button || button.disabled || !enabled || fileActionInProgress || !current() ||
+          button.dataset.fileAction!==action || button.dataset.fileId!==root.id) return;
       const message = $('fileActionResult');
       if (pendingPriceVerification || priceEditorBusy) {
         message.classList.remove('hidden');
         message.textContent='Actualiza la información para verificar la corrección antes de continuar.';
         return;
       }
-      if (action==='approve' && (operator.capacidad!=='aprobador' || !confirm(approvalMessage(batch)))) return;
-      return withFileLock(()=>submitFileAction(batch,action,current,message));
+      if (action==='approve') {
+        const sum = key=>group.reduce((n,b)=>n+Number(b[key]),0);
+        const own = operations.filter(o=>o.tipo_establecimiento==='propia' && o.reconocida).length;
+        const allies = operations.filter(o=>o.tipo_establecimiento==='aliado' && o.reconocida).length;
+        const note = [`Aprobar el lote completo de KrediYA · ${operations.length} ventas`,
+          'Corte '+UX.fechaCorta(root.fecha_corte),
+          `Tiendas propias ${own} · Aliados ${allies}`,
+          'Pago tiendas '+money(sum('total_pago_tiendas')), 'Pago aliados '+money(sum('total_pago_aliados')),
+          'Bonos '+money(totals[1]), 'Provisión del lote '+(provision==null?'Por verificar':money(provision)),
+          'Utilidad total del negocio '+money(totals[2]), 'Total del lote '+money(totals[3]),
+          'Pagado en Tesorería '+money(paid),
+          'Se conservan las aprobaciones y órdenes existentes. Esta aprobación no ejecuta pagos.'];
+        if (operator.capacidad!=='aprobador' || !confirm(note.join('\n'))) return;
+      }
+      return withFileLock(()=>submitFileAction(root,action,current,message,group,calculate));
     };
   }
 
@@ -821,23 +915,27 @@
     }
   }
 
-  async function submitFileAction(batch,action,current,message) {
+  async function submitFileAction(batch,action,current,message,group,calculate) {
     const panel = $('groupDetail');
     const version = panel.dataset.revision;
     message.classList.remove('hidden');
     message.textContent='Verificando el lote…';
     let error;
     try {
-      // Una sola acción explícita sobre un solo ID, nunca un recorrido de las ventas.
-      await verifyFileBatch(batch,action==='calculate');
-      if (!current()) return;
-      let result;
       if (action==='calculate') {
-        result = await requestCalculation(batch.id,true);
+        // Solo calcular registros sin órdenes, sin repetir los ya calculados.
+        for (const target of calculate) await verifyFileBatch(target,true);
+        for (const target of calculate) {
+          if (!current()) return;
+          const result = await requestCalculation(target.id,true);
+          if (result.error) throw result.error;
+        }
       } else {
-        result = await requestBatchState(batch.id, action==='approve'?'aprobada':'revisada',action==='approve'?null:reviewComment);
+        // La base comprueba todo el conjunto bajo bloqueo en una única transacción.
+        if (!current()) return;
+        const result = await requestBatchState(batch.id,action==='approve'?'aprobada':'revisada',fileFingerprint(group));
+        if (result.error) throw result.error;
       }
-      if (result.error) throw result.error;
     } catch (failure) { error=failure; }
     if (!current() || panel.dataset.revision!==version) return;
     ++detailOpenRevision;
@@ -846,9 +944,11 @@
     $('detail').classList.add('hidden');
     const loaded = await loadBatches().catch(()=>false);
     if (panel.dataset.fileRoot!==batch.originalBatch || panel.classList.contains('hidden')) return;
-    const saved = batches.find(b=>b.id===batch.id);
-    const verified = loaded && saved && (action==='approve' ? saved.approved_at : action==='review'
-      ? saved.estado==='revisada' : ['calculada','revisada'].includes(saved.estado));
+    const saved = batches.filter(b=>b.originalBatch===batch.id);
+    const members = rows=>JSON.stringify(rows.map(b=>[b.id,b.liquidation_operations.map(o=>o.id).sort()]).sort());
+    const verified = loaded && members(group)===members(saved) && saved.every(b=>
+      b.approved_at && b.frozen_at || action!=='approve' && (b.estado==='revisada' ||
+        action==='calculate' && b.estado==='calculada'));
     message.textContent = !loaded ? 'No se pudo verificar el cambio. Actualiza antes de continuar.' :
       error ? error.message || 'Comprueba el estado antes de continuar.' :
       !verified ? 'No se confirmó el cambio. Revisa el estado del lote.' :
@@ -870,9 +970,10 @@
     const ids = group.map(b => b.id);
     const entries = group.flatMap(b => (b.liquidation_operations || []).map(o => ({batch:b, id:o.id})));
     try {
-      const [operations, orders, prices] = await Promise.all([
+      const [operations, orders, monthly, prices] = await Promise.all([
         sb.from('liquidation_operations').select(operationFields()).in('liquidation_id',ids).order('operation_at'),
         sb.from('payment_orders').select('id,liquidation_id,valor,estado,fecha_pagada').in('liquidation_id',ids),
+        readMonthlyProvision(),
         Promise.all(group.map(async batch => {
           if (batch.frozen_at || batch.approved_at || !awaitingCalculation(batch)) return [];
           if (batch.automaticContexts) return batch.automaticContexts;
@@ -909,8 +1010,9 @@
         return {...b, protectExistingOrders:unknownOrders || protectedIds.has(b.id),
           automaticContexts:b.automaticContexts || (prices[index].length ? prices[index] : null)};
       });
-      renderFileMetrics(verified,unknownOrders ? null : orders.data);
-      renderFileActions([...verified].sort((a,b)=>Number(b.id===parent.id)-Number(a.id===parent.id)),current,unknownOrders);
+      const payments = unknownOrders ? null : orders.data;
+      const provision = renderFileMetrics(verified,payments,rows,contexts,monthly);
+      renderFileActions(verified,current,payments,provision);
       const cards = entries.map(({batch,id}) => {
         const row = rows.get(id);
         const issues = (batch.listIssues || []).filter(i => i.estado === 'abierta' && i.operation_id === id);
@@ -1070,7 +1172,8 @@
     const month=Summary.utilidadMes(addiNeedsCorrection?batches:[...batches,...addiInList],periodo);
     const expensesTotal=monthlyExpenses?.reduce((total,row)=>total-row.value,0);
     const netAvailable=!addiNeedsCorrection&&month.total!==null&&monthlyExpenses!==null;
-    const inWeek = batch => (!batch.ecredit || Boolean(batch.approved_at)) && Summary.deSemana(batch,periodo);
+    const scope = fileListScope(visibleBatches,periodo);
+    const inWeek = scope.week;
     const weeklyBatches=visibleBatches.filter(inWeek);
     const weeklyCount=countKrediyaFiles(weeklyBatches);
     const weeklyOperations=weeklyBatches.reduce((total,batch)=>total+operationCount(batch),0);
@@ -1078,18 +1181,17 @@
     $('showWeek').textContent=`Liquidado esta semana (${weeklyCount})`;
     $('listPeriod').textContent=listMode==='week'?`Aprobadas del ${UX.fechaCorta(periodo.semanaDesde)} al ${UX.fechaCorta(periodo.semanaHasta)} · ${weeklyCount} liquidaciones · ${weeklyOperations} operaciones. El corte se muestra solo como referencia.`:listMode==='pending'?'Pendientes de todas las fechas, para no omitir gestiones.':'Consulta liquidaciones anteriores por fecha de corte.';
     $('batchDateHeader').textContent=listMode==='pending'?'Importación':'Liquidada';
-    $('showPending').textContent = `Pendientes (${groupPending(visibleBatches.filter((batch) => !isHistoricalBatch(batch) && PENDING_STATES.includes(batch.estado))).length})`;
-    $('showHistory').textContent = `Consultar historial (${countKrediyaFiles(visibleBatches.filter(isHistoricalBatch))})`;
+    $('showPending').textContent = `Pendientes (${countKrediyaFiles(visibleBatches.filter(scope.pending))})`;
+    $('showHistory').textContent = `Consultar historial (${countKrediyaFiles(visibleBatches.filter(scope.history))})`;
     const search = $('filterSearch').value.trim().toLowerCase();
     $('batchStateHeader').textContent = listMode === 'pending' ? 'Qué falta' : 'Estado';
     const stateFilter = $('filterState').value;
-    const rows = visibleBatches.filter((b) => listMode === 'week' ? inWeek(b) : listMode === 'history' ? isHistoricalBatch(b) : !isHistoricalBatch(b) && PENDING_STATES.includes(b.estado))
+    const rows = visibleBatches.filter(scope[listMode])
       .filter((b) => !stateFilter || b.estado === stateFilter)
       .filter((b) => !search || [b.id,b.plataforma,b.fecha_corte,b.consecutivo,b.consecutivo && '#'+b.consecutivo,UX.traducirEstado(b.estado),...(b.liquidation_operations||[]).flatMap(o=>[o.establishment_name,o.origen_codigo,o.imei])].some(value=>String(value||'').toLowerCase().includes(search)));
     const from=$('historyFrom')?.value,until=$('historyUntil')?.value;
     if(listMode==='history')rows.splice(0,rows.length,...rows.filter(b=>(!from||b.fecha_corte>=from)&&(!until||b.fecha_corte<=until)));
-    let groups = listMode === 'pending' ? groupPending(rows) : groupPending(rows.map(b => b.plataforma === 'krediya' ? b : {...b, addiId:null, ecredit:false}));
-    if (listMode !== 'pending') groups = groups.map(group => group.map(b => visibleBatches.find(original => original.id === b.id && original.plataforma === b.plataforma) || b));
+    let groups = groupPending(rows);
     const matchingGroups = groups;
     {
       const files = groupPending(visibleBatches.filter(b => b.plataforma === 'krediya' && b.originalBatch));
@@ -1112,12 +1214,6 @@
       ${(awaitingCalculation(b)&&b.previewValues?b.previewValues:[b.total_pago_aliados,b.total_bonos,businessUtility(b),b.total_pagar]).map((v,i) => `<td>${i===0?commercePayment(b):awaitingCalculation(b) ? b.previewValues?money(v)+'<small>Automático · sin aprobar</small>':esc(b.previewError||(b.plataforma==='krediya'?'Consultando…':'Por calcular')) : v==null?'No informado':money(v)}${!awaitingCalculation(b)&&i>0&&provisionalBatch(b)?'<small>Provisional</small>':''}</td>`).join('')}
       <td><button class="btn secondary" data-open="${b.id}">Ver detalle</button></td></tr>`;
     $('batches').innerHTML = groups.map((group,i)=>pendingGroupRow(group,renderRow,i,matchingGroups[i])).join('') || `<tr><td colspan="10">${listMode === 'week' ? 'No hay liquidaciones en esta semana. Puedes consultar otras fechas en el historial.' : listMode === 'pending' ? 'No hay liquidaciones pendientes.' : 'No hay liquidaciones en el historial para este rango.'}</td></tr>`;
-    $('batches').querySelectorAll('[data-group]').forEach(button=>button.onclick=()=>{
-      const key=JSON.stringify(groups[Number(button.dataset.group)].map(b=>b.id).sort());
-      if (expandedPending.has(key)) expandedPending.delete(key); else expandedPending.add(key);
-      renderBatches();
-      $('batches').querySelector('[data-group="'+button.dataset.group+'"]')?.focus({preventScroll:true});
-    });
     $('batches').querySelectorAll('[data-open-file]').forEach(button=>button.onclick=()=>openFileDetail(groups[Number(button.dataset.openFile)]));
     document.querySelectorAll('[data-open]').forEach((button) => { button.onclick = () => openDetail(button.dataset.open); });
     document.querySelectorAll('[data-open-ecredit]').forEach(button => {
@@ -1189,13 +1285,14 @@
     importaciones?.setBatch(selected);
     const frozen = Boolean(selected.frozen_at || selected.approved_at || ['aprobada','programada','pagada','cerrada'].includes(selected.estado));
     const krediya = selected.plataforma === 'krediya';
+    const fileOnly = krediya && Boolean(selected.originalBatch || selected.cutScope || selected.fileUnverified);
     $('calculate').textContent = ['calculada','revisada'].includes(selected.estado) ? 'Actualizar cálculo del lote' : 'Liquidar lote';
-    $('calculate').classList.toggle('hidden', frozen || Boolean(selected.protectExistingOrders));
+    $('calculate').classList.toggle('hidden', fileOnly || frozen || Boolean(selected.protectExistingOrders));
     $('approve').textContent = 'Aprobar liquidación';
-    $('approve').classList.toggle('hidden',frozen);
+    $('approve').classList.toggle('hidden', fileOnly || frozen);
     $('saveReview').classList.toggle('hidden', frozen || krediya);
     $('validate').classList.add('hidden');
-    $('review').classList.toggle('hidden',frozen);
+    $('review').classList.toggle('hidden', fileOnly || frozen);
     document.querySelector('[data-tab="differences"]').classList.toggle('hidden',!krediya);
     $('currentState').textContent = selected.approved_at && PENDING_STATES.includes(selected.estado) ? 'Aprobada' :
       selected.estado === 'con_novedades' && selected.listIssues?.length &&
@@ -1203,18 +1300,21 @@
       !Commerce.pending([], selected.liquidation_operations || []).length
         ? 'Novedades resueltas' : UX.traducirEstado(selected.estado);
     $('validate').disabled = !['importada', 'con_novedades'].includes(selected.estado);
-    $('calculate').disabled = frozen || Boolean(selected.protectExistingOrders) || !!selected.missingPagamosIds?.size || !['importada','validada','con_novedades','calculada','revisada'].includes(selected.estado);
+    $('calculate').disabled = fileOnly || frozen || Boolean(selected.protectExistingOrders) || !!selected.missingPagamosIds?.size || (krediya && !!selected.listIssues?.some(i=>i.estado==='abierta' && i.bloquea_aprobacion && Commerce.types.has(i.tipo) && selected.liquidation_operations?.some(o=>o.id===i.operation_id && !o.reconocida))) || !['importada','validada','con_novedades','calculada','revisada'].includes(selected.estado);
     if(krediya && Array.isArray(selected.liquidation_operations) && !selected.liquidation_operations.some(o=>o.reconocida)){
       $('calculate').disabled=true;
       $('calculate').textContent='Sin operaciones listas';
       $('calculate').title='Consulta Novedades para ver los motivos.';
     } else $('calculate').title = 'Calcula el lote; los datos administrativos pendientes se completan en Tesorería.';
-    $('review').disabled = selected.estado !== 'calculada';
-    $('approve').disabled = operator.capacidad !== 'aprobador' || selected.estado !== 'revisada';
+    $('review').disabled = fileOnly || selected.estado !== 'calculada';
+    $('approve').disabled = fileOnly || operator.capacidad !== 'aprobador' || selected.estado !== 'revisada';
     // Devolver exige recalcular. Una orden del archivo ya registrada debe conservarse.
     $('reject').disabled = frozen || Boolean(selected.protectExistingOrders) || operator.capacidad !== 'aprobador' || !['calculada', 'revisada'].includes(selected.estado);
     $('reject').classList.toggle('hidden', frozen || krediya && $('reject').disabled);
-    if (!frozen && selected.estado === 'calculada') {
+    if (fileOnly && !frozen) {
+      $('workflowError').textContent = selected.originalBatch ? 'La revisión y la aprobación se realizan desde el archivo completo.' : 'Actualiza para verificar el archivo completo antes de aprobar.';
+      $('workflowError').classList.remove('hidden');
+    } else if (!frozen && selected.estado === 'calculada') {
       $('workflowError').textContent = 'Pendiente de revisión administrativa: Maite debe marcar la liquidación como revisada antes de que Gerencia pueda aprobarla.';
       $('workflowError').classList.remove('hidden');
     } else if (!frozen && selected.estado === 'revisada' && operator.capacidad === 'aprobador') {
@@ -1224,14 +1324,15 @@
   }
 
   function renderMetrics() {
-    const metrics = (title, values) => `<section class="card"><h2>${title}</h2><div class="grid">${values.map(([label, value, format]) => `<div class="metric"><small>${label}</small><strong>${format === 'text' ? esc(value) : format ? Number(value || 0) : money(value)}</strong></div>`).join('')}</div></section>`;
+    const provisions = selected.provisionMetrics || [];
+    const metrics = (title, values) => `<section class="card"><h2>${title}</h2><div class="grid">${values.map(([label, value, format]) => `<div class="metric"><small>${label}</small><strong>${format === 'text' ? esc(value) : format ? Number(value || 0) : value==null ? 'Por verificar' : money(value)}</strong></div>`).join('')}</div></section>`;
     if (selected.plataforma==='krediya' && awaitingCalculation(selected) && !selected.protectExistingOrders && !selected.frozen_at && !selected.approved_at && selected.automaticContexts) {
       const all=selected.automaticContexts, ready=all.filter(c=>c.automatica?.disponible),missing=all.length-ready.length;
       const sum=key=>ready.reduce((n,c)=>n+Number(c.automatica[key]),0);
       $('metrics').innerHTML=metrics(missing?'Resumen automático · parcial':'Resumen automático del lote',[
         ['Operaciones reconocidas',all.length,true],['Con datos completos',ready.length,true],
         ['Valor de venta',sum('pvp')],['Giros a beneficiarios',sum('giro')],['Bonos',sum('bonos')],
-        ['Gasto financiero',sum('gasto_financiero')],['Provisión',sum('provision')],['Utilidad después de descuentos',sum('utilidad_neta')]
+        ['Gasto financiero',sum('gasto_financiero')],['Provisión del lote',ready.every(c=>validFileAmount(c.automatica.provision)) && ready.length ? sum('provision') : null],['Utilidad después de descuentos',sum('utilidad_neta')],...provisions.slice(1)
       ])+`<p>${missing?`${missing} operaciones sin datos completos no están incluidas en los importes. `:''}Información matemática; no autoriza pagos ni representa efectivo disponible.</p>`;
       return;
     }
@@ -1248,7 +1349,7 @@
     const provisional=provisionalBatch(selected);
     $('metrics').innerHTML = (provisional ? '<section class="card"><strong>Principal calculado · bonos y utilidad provisionales</strong><p>Falta asignar ejecutivo en Tesorería. Los importes mostrados solo incluyen bonos conocidos; no son utilidad final.</p></section>' : '') + metrics('Resumen general', [
       ['Operaciones', Number(selected.operaciones_tiendas || 0) + Number(selected.operaciones_aliados || 0), true],
-      ['Valor comercial', selected.total_operaciones], ['Pago total', Number(selected.total_pago_tiendas || 0) + Number(selected.total_pago_aliados || 0)], ['Bonos', selected.total_bonos], ['Utilidad total del negocio', businessUtility(selected)], ['Total a girar', selected.total_pagar]
+      ['Valor comercial', selected.total_operaciones], ['Pago total', Number(selected.total_pago_tiendas || 0) + Number(selected.total_pago_aliados || 0)], ['Bonos', selected.total_bonos], ['Utilidad total del negocio', businessUtility(selected)], ['Total a girar', selected.total_pagar],...provisions
     ]) + metrics('Operaciones originadas en tiendas propias', [
       ['Operaciones', selected.operaciones_tiendas, true], ['Pago neto a tiendas', selected.total_pago_tiendas], ['Utilidad del negocio', ownStoreUtility(selected)]
     ]) + metrics('Operaciones originadas en aliados', [
@@ -1374,7 +1475,7 @@
         ? '<p>Pendiente de revisión administrativa: Maite debe marcar la liquidación como revisada antes de que Gerencia pueda aprobarla.</p>'
         : selected.estado === 'revisada' && operator.capacidad === 'aprobador'
           ? '<p>Lista para aprobación de Gerencia. Después de aprobarla se crearán los destinos de Tesorería.</p>' : '';
-      const storeNotice=stores.length ? '<div class="batch-followup"><strong>Auditoría · Comercio pendiente de identificar</strong><p>Mayte debe verificar el comercio en Novedades. Esta operación queda sin pago hasta su revisión. No vuelvas a cargar el archivo.</p><button class="btn secondary" id="storeIssues">Ver novedades del comercio</button></div>' : '';
+      const storeNotice=stores.length ? '<div class="batch-followup"><strong>Auditoría · Comercio pendiente de identificar</strong><p>Mayte debe verificar el comercio en Novedades. El lote se calculará cuando estén identificados todos los comercios. No vuelvas a cargar el archivo.</p><button class="btn secondary" id="storeIssues">Ver novedades del comercio</button></div>' : '';
       $('workflowError').innerHTML = stageMessage + storeNotice + (administrative.length ? `<div class="batch-followup"><strong>${administrative.length} pendientes administrativos · no detienen el cálculo</strong><p>Liquida el lote. Completa cliente, ejecutivo y cuenta en Tesorería; el bono del ejecutivo y la utilidad serán provisionales si falta su asignación.</p><a class="btn secondary" href="aliados-tesoreria.html?vista=pagos&amp;lote=${encodeURIComponent(id)}">Completar en Tesorería</a></div>` : '') + (blocking.length
         ? '<strong>Datos indispensables que sí detienen el lote</strong><ul>' + [...groups].map(([label,count]) => `<li>${count} operaciones: ${esc(label)}</li>`).join('') + '</ul><button type="button" class="btn secondary" id="openBatchIssues">Corregir datos indispensables</button>'
         : '') + (followup.length
@@ -1423,6 +1524,14 @@
   async function renderKrediyaFlow(id) {
     const flow=$('krediyaFlow');flow.classList.toggle('hidden',selected.plataforma!=='krediya');
     if(selected.plataforma!=='krediya')return;
+    if (selected.missingPagamosIds?.size && !selected.protectExistingOrders && !selected.frozen_at && !selected.approved_at) {
+      flow.textContent='Completa PAGAMOS en Operaciones para calcular en el mismo lote.';
+      return;
+    }
+    if(selected.originalBatch || selected.cutScope || selected.fileUnverified){
+      flow.textContent=selected.originalBatch ? 'La revisión y la aprobación corresponden al archivo completo.' : 'Archivo por verificar.';
+      return;
+    }
     if(selected.frozen_at){flow.innerHTML='<strong>Liquidación aprobada</strong><p>Continúa con las órdenes en Pagos. El informe queda disponible para Gestión y Gerencia.</p>';return;}
     if(selected.estado==='revisada'){flow.innerHTML='<strong>Lista para aprobación de Gerencia</strong><p>El lote está liquidado y el informe generado. La aprobación es una sola para todo el lote.</p>';return;}
     if(selected.estado==='calculada'){flow.innerHTML='<strong>Pendiente de revisión administrativa</strong><p>Comprueba el cálculo y pulsa «Marcar como revisada». Después Gerencia podrá aprobar la liquidación, igual que en PayJoy y ALO. Calcular no autoriza pagos.</p>';return;}
@@ -1464,7 +1573,15 @@
       const { data: contexts, error: contextError } = await sb.rpc('aliados_contextos_precios_krediya', { p_liquidation_id: selected.id });
       if (!isCurrent()) return;
       if (contextError) throw contextError;
-      selected.automaticContexts=contexts || [];renderMetrics();
+      selected.automaticContexts=contexts || [];
+      if (!selected.originalBatch) {
+        const monthly = await readMonthlyProvision();
+        if (!isCurrent()) return;
+        const contextMap = new Map((contexts||[]).map(c=>[c.operation_id,c]));
+        const value = provisionForFile([selected],new Map(data.map(row=>[row.id,row])),contextMap);
+        selected.provisionMetrics = [['Provisión del lote',value],monthly];
+      }
+      renderMetrics();
       const {data:instructions,error:instructionsError}=await sb.from('krediya_instrucciones').select('operation_id').eq('liquidation_id',selected.id);
       if (!isCurrent()) return;
       if(instructionsError)throw instructionsError;
@@ -1562,7 +1679,7 @@
     const stores=[...new Map(rows.map(r=>[r.origen_codigo,r.establishment_name])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'es'));
     $('operationControls').classList.remove('hidden');$('operationPaging').classList.remove('hidden');
     function render() {
-    const filtered=Review.filterOperations(rows,{search,store}).filter(r=>!focusOperationId||r.id===focusOperationId).filter(r=>{const c=contextById.get(r.id)||{};return !priceFilter||(priceFilter==='missing'?(c.correccion_venta?.ambito==='venta_v1'?(c.pvp_aplicado==null||c.pagamos_aplicado==null):(c.pvp_guardado==null||c.pagamos_guardado==null)):c.correccion_venta?.ambito!=='venta_v1'&&c.diferencia_pvp!=null&&Number.isFinite(Number(c.diferencia_pvp))&&Number(c.diferencia_pvp)!==0);}),pages=Math.max(1,Math.ceil(filtered.length/8));page=Math.min(page,pages-1);
+    const filtered=Review.filterOperations(rows,{search,store}).filter(r=>!focusOperationId||r.id===focusOperationId).filter(r=>{const c=contextById.get(r.id)||{};return !priceFilter||(priceFilter==='missing'?(c.correccion_venta?.ambito==='venta_v1'?(c.pvp_aplicado==null||c.pagamos_aplicado==null):(c.pvp_guardado==null||c.pagamos_guardado==null)):c.correccion_venta?.ambito!=='venta_v1'&&c.diferencia_pvp!=null&&Number.isFinite(Number(c.diferencia_pvp))&&Number(c.diferencia_pvp)!==0);}),pages=1;page=Math.min(page,pages-1);
     Object.assign(view,{page,search,store,priceFilter,focusOperationId});
     $('operationControls').innerHTML=`<label>Buscar referencia, cliente o IMEI<input class="control" id="operationSearch" value="${esc(search)}"></label><label>Tienda<select class="control" id="operationStore"><option value="">Todas las tiendas del lote</option>${stores.map(([code,name])=>`<option value="${esc(code)}" ${store===code?'selected':''}>${esc(name)}</option>`).join('')}</select></label><span>${filtered.length} de ${rows.length} operaciones${focusOperationId?' · Operación vinculada a la consulta':''}</span>${focusOperationId?'<button class="btn secondary" id="allOperations">Ver todo el lote</button>':''}`;
     $('operationControls').innerHTML+=`<label>Precios<select class="control" id="operationPriceFilter"><option value="">Todos</option><option value="missing">Falta PVP o PAGAMOS</option><option value="difference">Diferencia con PVP KORA</option></select></label>`;
@@ -1583,7 +1700,7 @@
     };
     $('operationSearch').oninput=e=>{search=e.target.value;page=0;render();$('operationSearch').focus();$('operationSearch').setSelectionRange(search.length,search.length);};
     $('operationStore').onchange=e=>{store=e.target.value;page=0;render();};
-    $('detailBody').innerHTML = filtered.slice(page*8,(page+1)*8)
+    $('detailBody').innerHTML = filtered
       .map(row => krediyaOperationCard(row, contextById.get(row.id) || {}, incidents, selected))
       .join('') || '<tr><td>Sin operaciones.</td></tr>';
     document.querySelectorAll('[data-edit-operation-price]').forEach((button) => { button.onclick = () => openPriceEditor(button.dataset.editOperationPrice, { operationOnly: true }); });
@@ -1901,8 +2018,10 @@
       return;
     }
     const correction = c.correccion_venta?.ambito === 'venta_v1' ? c.correccion_venta : null;
+    const singleSale = targetBatch.liquidation_operations?.length === 1 && targetBatch.liquidation_operations[0].reconocida;
     const completing = operationOnly && !correction && Object.hasOwn(c,'pagamos_aplicado') &&
-      !(Number(c.pagamos_aplicado)>0) && targetBatch.liquidation_operations?.filter(op => op.reconocida).length === 1;
+      !(Number(c.pagamos_aplicado)>0) && (singleSale || targetBatch.missingPagamosIds?.has(operationId));
+    const calculateSingle = completing && singleSale;
     const boundPvp = Number(c.pvp_guardado)>0 ? c.pvp_guardado : c.pvp_recibido;
     const amount = (value) => value == null ? 'No registrado' : money(value);
     const delta = (received, saved) => received == null || saved == null ? '—' : money(Number(received) - Number(saved));
@@ -1929,7 +2048,8 @@
       $('decisionPvp').readOnly = true;
       $('savePriceDecision').textContent = 'Confirmar PVP y guardar PAGAMOS';
       $('saleSavedPrices').textContent = (Number(c.pvp_guardado)>0 ? 'PVP registrado en KORA' : 'PVP del reporte de KrediYA') +
-        ' · ' + amount(boundPvp) + '. Al guardar se calculará esta venta y quedará pendiente de revisión.';
+        ' · ' + amount(boundPvp) + (calculateSingle ? '. Al guardar se calculará esta venta y quedará pendiente de revisión.'
+          : '. Al guardar se actualiza la vista previa. Usa «Liquidar lote» cuando estén completas todas las ventas.');
     }
     let saving = false;
     const readDecision = () => ({mode:$('priceDecision').value,pvp:Number($('decisionPvp').value),pagamos:Number($('decisionPagamos').value),reason:$('priceReason').value.trim()});
@@ -1980,7 +2100,7 @@
         window.scrollTo({top:offset,behavior:'instant'});
       };
       try {
-        const { data: result, error: saveError } = completing
+        const { data: result, error: saveError } = calculateSingle
           ? await sb.rpc('krediya_completar_pagamos', {p_operation_id:operationId,p_liquidation_id:batchId,p_pvp:decision.pvp,p_pagamos:decision.pagamos,p_motivo:decision.reason})
           : await sb.rpc('aliados_resolver_precio_krediya', { p_operation_id:operationId,p_decision:decision.mode,p_precio_venta:decision.pvp,p_pagamos:decision.pagamos,p_justificacion:operationOnly ? decision.reason || 'Corrección individual de PVP y PAGAMOS' : decision.reason });
         if (completing && saveError?.code === 'P0001') {
@@ -1991,7 +2111,7 @@
           return;
         }
         if (saveError) throw saveError;
-        if (completing && (result?.operation_id !== operationId || result.liquidation_id !== batchId ||
+        if (calculateSingle && (result?.operation_id !== operationId || result.liquidation_id !== batchId ||
             Number(result.pagamos) !== decision.pagamos || Number(result.pvp) !== decision.pvp)) throw Error('Resultado sin confirmar');
       } catch (_) {
         priceEditorBusy = false;
@@ -2050,7 +2170,7 @@
             throw Error('No se pudo verificar el archivo.');
           const {data: confirmed, error: verifyError} = await sb.rpc('aliados_contexto_precio_krediya', {p_operation_id:operationId});
           const correction = confirmed?.correccion_venta;
-          if (completing && !['calculada','revisada','aprobada','programada','pagada','conciliada','cerrada'].includes(batches.find(b => b.id === batchId)?.estado))
+          if (calculateSingle && !['calculada','revisada','aprobada','programada','pagada','conciliada','cerrada'].includes(batches.find(b => b.id === batchId)?.estado))
             throw Error('No se pudo verificar el cálculo.');
           if (verifyError || confirmed?.operation_id !== operationId || correction?.ambito !== 'venta_v1' ||
               Number(correction.precio_venta) !== decision.pvp || Number(correction.pagamos) !== decision.pagamos)
@@ -2095,6 +2215,7 @@
     priceEditorInitial = ['priceDecision','decisionPvp','decisionPagamos','priceReason'].map(id => $(id).value);
   }
   async function stateRpc(next, comment = null) {
+    if (['aprobada','revisada'].includes(next) && (selected?.originalBatch || selected?.cutScope || selected?.fileUnverified)) return;
     if (selected?.originalBatch) return withFileLock(()=>transitionBatch(next,comment));
     return transitionBatch(next,comment);
   }
@@ -2218,12 +2339,15 @@
       ? '\n' + [scope.label, scope.count, scope.store].filter(Boolean).join('\n') +
         '\nLa aprobación y los importes corresponden solo a este lote.\n'
       : '';
-    const message = `Confirma la aprobación de ${platformName(selected.plataforma)}\nFecha de corte: ${UX.fechaCorta(selected.fecha_corte)}${scopeNote}\nOperaciones de tiendas propias: ${selected.operaciones_tiendas || 0}\nOperaciones de aliados: ${selected.operaciones_aliados || 0}\nPago tiendas: ${money(selected.total_pago_tiendas)}\nPago aliados: ${money(selected.total_pago_aliados)}\nBonos: ${money(selected.total_bonos)}\nUtilidad total del negocio: ${money(businessUtility(selected))}\nTotal a girar: ${money(selected.total_pagar)}${selected.plataforma === 'krediya' ? '\n\nLas diferencias comerciales quedan en un único informe de 7 días y no modifican PAGAMOS.' : ''}`;
+    const provision = selected.provisionMetrics?.[0]?.[1];
+    const fileNote = selected.plataforma === 'krediya' && selected.liquidation_operations?.length
+      ? `\nLote completo · ${selected.liquidation_operations.length} ventas\nProvisión del lote ${provision == null ? 'Por verificar' : money(provision)}` : '';
+    const message = `Confirma la aprobación de ${platformName(selected.plataforma)}${fileNote}\nFecha de corte: ${UX.fechaCorta(selected.fecha_corte)}${scopeNote}\nOperaciones de tiendas propias: ${selected.operaciones_tiendas || 0}\nOperaciones de aliados: ${selected.operaciones_aliados || 0}\nPago tiendas: ${money(selected.total_pago_tiendas)}\nPago aliados: ${money(selected.total_pago_aliados)}\nBonos: ${money(selected.total_bonos)}\nUtilidad total del negocio: ${money(businessUtility(selected))}\nTotal a girar: ${money(selected.total_pagar)}${selected.plataforma === 'krediya' ? '\n\nLas diferencias comerciales quedan en un único informe de 7 días y no modifican PAGAMOS.' : ''}`;
     const operation = selected.originalBatch && selected.liquidation_operations?.length === 1 ? fileScopeLabel(selected)+'\n' : '';
     return operation+message;
   }
   $('approve').onclick = () => {
-    if (!selected || $('approve').disabled) return;
+    if (!selected || selected.originalBatch || selected.cutScope || selected.fileUnverified || $('approve').disabled) return;
     const message = approvalMessage(selected);
     if (confirm(message)) stateRpc('aprobada');
   };

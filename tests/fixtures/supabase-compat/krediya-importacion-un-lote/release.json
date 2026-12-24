@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "supersedes": [
+    {
+      "path": "tests/fixtures/supabase-compat/krediya-comercios/release.json",
+      "sha256": "80438bffda1ab81703b68ffc4cf9c158a279423dc426396840554ae93b55c287"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/krediya-tarifa/release.json",
+      "sha256": "3460ca915653bd4f94c052504e0b342f7d3e93da407f4ccc000e749beee8a75f"
+    }
+  ],
+  "scope": "Instalación combinada del importador KrediYA sobre la base sintética de comercios y tarifas. No certifica el catálogo de producción.",
+  "migration_sha256": {
+    "supabase/migrations/20261214163714_krediya_separar_comercios.sql": "12930a9b32a4cbad9ae0057d4b8cb54159c1d2c5a6ddc608707be99ee4b60af3",
+    "supabase/migrations/20261223190000_krediya_tarifa_complementaria.sql": "86d3e8dd5d2faff96bd82fdc3615d486fc2ed60f7a588d451e7556d4a6853fe7",
+    "supabase/migrations/20261224234500_krediya_importacion_un_lote.sql": "43d9313e1e7df70344b2531ed97854e2835a79b0fa4e0b460021b790b342546d"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-krediya-importacion-un-lote.test.mjs",
+      "sha256": "22a140c8b9c049e06f69f11480cd95482ca59d6f16d02c60d5a13fba11fd0469"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/upgrade-before.json",
+      "sha256": "daeb34e9d710186ec5a65e5fa6c288d5af46c6f256b60b42e81472887c50a33d"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/upgrade-after.json",
+      "sha256": "c6f62147862b023a75cc9f483eb43cce95a171dd23432dbfb883f1c5e914d078"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/upgrade-contract.json",
+      "sha256": "69d8ad982f83078788abe22f0c7ac45cde341292e02fb88c9e06c447f07f6182"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/upgrade-created.json",
+      "sha256": "1ca01e52dbc160272adddcb54b6e3af3e69f7a2ccfc66bd955cbcbd3d6dc3ee5"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/rebuild-before.json",
+      "sha256": "32e6b178b9f70ce29330f395d0a89058aa2ad45ce7a7bed09bd3a93f9d4eca1b"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/rebuild-after.json",
+      "sha256": "07467b1fac2725f14040dcd26cd7bd5a928311d9b61db7bf9fb8b657c3961579"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/rebuild-contract.json",
+      "sha256": "69d8ad982f83078788abe22f0c7ac45cde341292e02fb88c9e06c447f07f6182"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/rebuild-created.json",
+      "sha256": "1ca01e52dbc160272adddcb54b6e3af3e69f7a2ccfc66bd955cbcbd3d6dc3ee5"
+    }
+  }
+}

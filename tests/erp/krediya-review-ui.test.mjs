@@ -100,5 +100,5 @@ test('integración versionada elimina prompt de novedad y conserva aprobación e
   assert.doesNotMatch(app,/prompt\('Describe la novedad/);assert.match(app,/Liquidar lote/);
   assert.match(app,/Aprobar liquidación/);assert.match(app,/if \(confirm\(message\)\) stateRpc\('aprobada'\)/);
   assert.match(app,/if \(next==='aprobada'\)[\s\S]*setListMode\('pending'\)/);
-  assert.match(app,/slice\(page\*8,\(page\+1\)\*8\)/);
+  assert.doesNotMatch(app,/slice\(page\*8,\(page\+1\)\*8\)/);
 });

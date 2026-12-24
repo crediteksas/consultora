@@ -116,6 +116,18 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
 .modal-box { background: var(--surface); border-radius: 20px; padding: 26px 24px; width: 100%; max-width: 620px; max-height: 92vh; overflow-y: auto; box-shadow: var(--shadow-md); }
 .modal-box h2 { font-family: 'Montserrat', sans-serif; font-size: 17px; margin-bottom: 4px; }
 #avisoAnulacion { margin: 4px 0 16px; padding: 14px; border: 1px solid rgba(0, 124, 135, .24); border-radius: 12px; background: #F0FAFB; font-size: 14px; line-height: 1.5; }
+#avisoAnulacion [hidden] { display:none !important; }
+#panelInicial { border-top:1px solid #b8dadd; padding-top:12px; margin:10px 0; }
+#panelInicial fieldset { border:0; min-width:0; margin:10px 0; }
+#panelInicial legend { margin-bottom:6px; font-weight:600; }
+#panelInicial .opciones { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+#panelInicial .opciones label { background:white; align-items:center; justify-content:center; border:1px solid #bacad5; border-radius:9px; gap:5px; font-size:13px; }
+#panelInicial .opciones label:has(:checked) { background:#0B1E3D; color:white; border-color:#0B1E3D; }
+#panelInicial input[type=radio] { accent-color:#00818b; margin:0; width:16px; height:16px; }
+#panelInicial #campoParcial label { min-height:auto; margin-bottom:4px; }
+#panelInicial .resumen-inicial { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:10px; border-radius:8px; background:white; }
+#panelInicial .resumen-inicial strong { display:block; font-size:17px; }
+#mensajeInicial { margin-top:8px; font-size:13px; color:#394b61; }
 #avisoAnulacion p + label, #avisoAnulacion label + p { margin-top: 12px; }
 #avisoAnulacion label { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
 #ajusteDevolucionConfirmada, #ajusteReembolsoAutorizado { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; accent-color: #007C87; }
@@ -482,11 +494,30 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
     <p class="empty-state" style="padding:6px 0 16px;text-align:left;">La venta original nunca se elimina. Los cambios quedan identificados y auditados.</p>
     <div class="campo"><label>Acción</label><select id="ajusteTipo"><option value="correccion_datos">Corregir datos administrativos</option><option value="anulacion">Anular venta y devolver inventario</option></select></div>
     <div id="avisoAnulacion" hidden>
-      <p>Devuelve los artículos al inventario y registra quién anuló y por qué. Si una venta de contado ya tiene arqueo validado, conserva ese cierre y registra el descuento de caja hoy.</p>
+      <p id="avisoContado">Devuelve los artículos al inventario y registra quién anuló y por qué. Si una venta de contado ya tiene arqueo validado, conserva ese cierre y registra el descuento de caja hoy.</p>
       <label><input type="checkbox" id="ajusteDevolucionConfirmada"> Confirmo que los artículos regresaron a esta tienda en buen estado.</label>
       <label id="confirmacionReembolsoContado"><input type="checkbox" id="ajusteReembolsoAutorizado"> Autorizo devolver el importe total en efectivo desde la caja de esta tienda.</label>
       <p id="avisoEntregaEfectivo">La tienda debe entregar el efectivo a la clienta o cliente; esta acción no ejecuta transferencias.</p>
-      <p>Los créditos conciliados, las liquidaciones y las devoluciones parciales requieren su revisión correspondiente.</p>
+      <section id="panelInicial" hidden aria-label="Devolución de la inicial">
+        Inicial recibida <strong id="inicialRecibida"></strong>
+        <fieldset id="opcionesInicial">
+          <legend>¿Cuánto se devuelve al cliente?</legend>
+          <div class="opciones">
+            <label><input type="radio" name="modoInicial" id="inicialTotal">Total</label>
+            <label><input type="radio" name="modoInicial" id="inicialParcial">Parcial</label>
+            <label><input type="radio" name="modoInicial" id="inicialCero">$0</label>
+          </div>
+        </fieldset>
+        <div class="campo" id="campoParcial" hidden>
+          <label for="valorParcial">Valor a devolver en pesos</label>
+          <input id="valorParcial" inputmode="numeric" maxlength="16" placeholder="Sin puntos ni comas" autocomplete="off">
+        </div>
+        <div class="resumen-inicial" aria-live="polite">
+          <span>Salida de caja hoy<strong id="salidaInicial">—</strong></span>
+          <span>Sin devolver<strong id="restoInicial">—</strong></span>
+        </div>
+        <p id="mensajeInicial" role="status"></p>
+      </section>
     </div>
     <div id="camposCorreccion">
       <div class="campo"><label>Nota administrativa</label><input id="ajusteNota" maxlength="500" placeholder="Dato corregido o aclaración"></div>
@@ -718,6 +749,8 @@ function initPagina() {
   document.getElementById('btnCancelarAjuste').addEventListener('click', cerrarAjusteVenta);
   document.getElementById('btnAplicarAjuste').addEventListener('click', aplicarAjusteVenta);
   document.getElementById('ajusteTipo').addEventListener('change', actualizarCamposAjuste);
+  document.getElementById('opcionesInicial').addEventListener('change', actualizarInicial);
+  document.getElementById('valorParcial').addEventListener('input', actualizarInicial);
 
   document.getElementById('btnActualizarAutorizaciones').addEventListener('click', cargarAutorizacionesVentas);
   cargarDatosBase();
@@ -900,7 +933,7 @@ async function abrirDetalleVenta(ventaId) {
       .eq('venta_id', ventaId)
       .order('id'),
     sb.from('creditos')
-      .select('financiera,cuota_inicial,valor_esperado_financiera,medio_pago_complementario,referencia_pago_complementario,contrato_ref,plazo_meses,estado_conciliacion')
+      .select('id,financiera,cuota_inicial,valor_esperado_financiera,medio_pago_complementario,referencia_pago_complementario,contrato_ref,plazo_meses,estado_conciliacion')
       .eq('venta_id', ventaId)
       .maybeSingle(),
     sb.from('movimientos_lectura')
@@ -960,9 +993,9 @@ async function abrirDetalleVenta(ventaId) {
       Caja: calculada directamente desde esta venta; no crea un movimiento de caja duplicado.
     </div>`;
   const { data: ajustes } = await sb.from('venta_ajustes_administrativos')
-    .select('id,tipo,motivo,created_at,perfiles:usuario_id(nombre)')
+    .select('id,tipo,motivo,created_at,perfiles:usuario_id(nombre),inicial:valores_nuevos->>inicial_recibida,devuelto:valores_nuevos->>reembolso_autorizado,restante:valores_nuevos->>sin_devolver')
     .eq('venta_id',ventaId).order('created_at',{ascending:false});
-  const historialHtml = ajustes?.length ? `<div class="ajuste-historial"><strong>Historial de ajustes</strong>${ajustes.map(a => `${new Date(a.created_at).toLocaleString('es-CO')} · ${a.tipo === 'anulacion' ? 'Anulación' : 'Corrección'} · ${escapeHtml(a.perfiles?.nombre || 'Usuario')}<br>${escapeHtml(a.motivo)} · ID ${escapeHtml(String(a.id).toUpperCase())}`).join('<hr style="border:0;border-top:1px solid var(--border);margin:8px 0">')}</div>` : '';
+  const historialHtml = ajustes?.length ? `<div class="ajuste-historial"><strong>Historial de ajustes</strong>${ajustes.map(a => `${new Date(a.created_at).toLocaleString('es-CO')} · ${a.tipo === 'anulacion' ? 'Anulación' : 'Corrección'} · ${escapeHtml(a.perfiles?.nombre || 'Usuario')}<br>${a.inicial!=null ? `Inicial ${fmtCOP(Number(a.inicial))} · Devolución autorizada ${fmtCOP(Number(a.devuelto))} · Sin devolver ${fmtCOP(Number(a.restante))}<br>` : ''}${escapeHtml(a.motivo)} · ID ${escapeHtml(String(a.id).toUpperCase())}`).join('<hr style="border:0;border-top:1px solid var(--border);margin:8px 0">')}</div>` : '';
 
   contenido.className = '';
   contenido.innerHTML = `
@@ -994,6 +1027,10 @@ function abrirAjusteVenta() {
   document.getElementById('ajusteContrato').value=detalleCreditoActivo?.contrato_ref || '';
   document.getElementById('ajustePlazo').value=detalleCreditoActivo?.plazo_meses || '';
   document.getElementById('ajusteMotivo').value='';
+  contextoInicial={venta:detalleVentaActiva.id,actor:currentUser?.id,credito:detalleCreditoActivo?.id};
+  for(const id of ['inicialTotal','inicialParcial','inicialCero']) document.getElementById(id).checked=false;
+  document.getElementById('valorParcial').value='';
+  document.getElementById('avisoContado').hidden=detalleVentaActiva.tipo!=='contado';
   document.getElementById('ajusteDevolucionConfirmada').checked=false;
   document.getElementById('ajusteReembolsoAutorizado').checked=false;
   document.getElementById('confirmacionReembolsoContado').hidden=detalleVentaActiva?.tipo!=='contado';
@@ -1003,11 +1040,46 @@ function abrirAjusteVenta() {
   document.getElementById('modalAjusteVenta').classList.add('show');
 }
 let ajusteVentaEnCurso=false;
+let contextoInicial;
+function actualizarInicial(){
+  const campo=id=>document.getElementById(id);
+  const c=detalleCreditoActivo;
+  const inicial=Number(c?.cuota_inicial);
+  const parcial=campo('inicialParcial').checked;
+  const importe=campo('valorParcial').value.trim();
+  const medio=c?.medio_pago_complementario;
+  const plataforma=String(c?.financiera || '').trim().toLowerCase();
+  const valida=c?.id && c.cuota_inicial!=null && String(c.cuota_inicial).trim()!=='' && Number.isSafeInteger(inicial) && inicial>=0;
+  let error='',devolver=null;
+  if(!valida || !plataforma) error='No se pudo verificar el crédito y su inicial. Vuelve a consultar la venta.';
+  else if(c.estado_conciliacion!=='pendiente') error='Revisa el estado del crédito en Conciliación antes de anular.';
+  else if(inicial>0 && medio!=='efectivo' && (medio!=null || ['addi','brilla'].includes(plataforma))) error='No se verificó una inicial en efectivo. Revisa el medio de pago con Tesorería.';
+  campo('inicialRecibida').textContent=valida?fmtCOP(inicial):'Sin verificar';
+  campo('opcionesInicial').hidden=!!error;
+  campo('inicialTotal').disabled=inicial===0;
+  campo('inicialParcial').disabled=inicial<2;
+  campo('campoParcial').hidden=!!error || !parcial;
+  if(!error){
+    if(campo('inicialCero').checked) devolver=0;
+    else if(campo('inicialTotal').checked && inicial>0) devolver=inicial;
+    else if(parcial){
+      if(/^[0-9]+$/.test(importe) && Number(importe)>0 && Number(importe)<inicial) devolver=Number(importe);
+      else error='Escribe un valor entero mayor que cero y menor que la inicial.';
+    }else error=inicial===0?'Confirma $0 para continuar.':'Elige si devuelves toda la inicial, una parte o $0.';
+  }
+  campo('salidaInicial').textContent=devolver==null?'—':fmtCOP(devolver);
+  campo('restoInicial').textContent=devolver==null?'—':fmtCOP(inicial-devolver);
+  campo('mensajeInicial').textContent=error || (devolver===0?'No habrá salida de caja. Explica el motivo.':'La tienda entrega el efectivo. KORA registra la salida de hoy y conserva los arqueos anteriores.');
+  return {error,inicial,devolver};
+}
 function cerrarAjusteVenta(){ if(!ajusteVentaEnCurso) document.getElementById('modalAjusteVenta').classList.remove('show'); }
 function actualizarCamposAjuste(){
   const anulacion=document.getElementById('ajusteTipo').value==='anulacion';
   document.getElementById('camposCorreccion').style.display=anulacion?'none':'';
   document.getElementById('avisoAnulacion').hidden=!anulacion;
+  const esCredito=anulacion && detalleVentaActiva?.tipo==='credito';
+  document.getElementById('panelInicial').hidden=!esCredito;
+  if(esCredito) actualizarInicial();
 }
 async function aplicarAjusteVenta(){
   if(ajusteVentaEnCurso || !detalleVentaActiva || !puedeAjustarVentas()) return;
@@ -1018,10 +1090,19 @@ async function aplicarAjusteVenta(){
   const err=document.getElementById('ajusteVentaErr');
   err.classList.remove('show');
   if(motivo.length<10){err.textContent='El motivo debe tener mínimo 10 caracteres.';err.classList.add('show');return;}
+  let solicitudInicial;
   if(tipo==='anulacion'){
     if(!document.getElementById('ajusteDevolucionConfirmada').checked){err.textContent='Confirma que los artículos regresaron a la tienda en buen estado.';err.classList.add('show');return;}
     if(detalleVentaActiva?.tipo==='contado'&&!document.getElementById('ajusteReembolsoAutorizado').checked){err.textContent='Autoriza la devolución del importe total desde la caja de esta tienda.';err.classList.add('show');return;}
-    if(!confirm('¿Anular esta venta y devolver sus artículos al inventario? Si tiene arqueo validado, el cierre se conserva y el descuento de caja se registra hoy.')) return;
+    if(detalleVentaActiva.tipo==='credito'){
+      const {error,inicial,devolver}=actualizarInicial();
+      if(error || contextoInicial.venta!==ventaId || contextoInicial.actor!==actorId || contextoInicial.credito!==detalleCreditoActivo?.id){
+        err.textContent=error || 'La sesión o la venta cambió. Abre el detalle de nuevo.';err.classList.add('show');return;
+      }
+      if(!confirm(`¿Anular la venta #${detalleVentaActiva.consecutivo} y devolver los artículos al inventario?\nInicial recibida ${fmtCOP(inicial)}\nSalida de caja hoy ${fmtCOP(devolver)}\nSin devolver ${fmtCOP(inicial-devolver)}\n${devolver?'La tienda debe entregar el efectivo una sola vez.':'No se devuelve dinero al cliente.'}`)) return;
+      solicitudInicial={p_venta_id:ventaId,p_credito_id:detalleCreditoActivo.id,p_actor:actorId,p_motivo:motivo,
+        p_inicial_esperada:inicial,p_devolver:devolver,p_articulos_recibidos:true};
+    }else if(!confirm('¿Anular esta venta y devolver sus artículos al inventario? Si tiene arqueo validado, el cierre se conserva y el descuento de caja se registra hoy.')) return;
   }
   const credito={}; const contrato=document.getElementById('ajusteContrato').value.trim(); const plazo=document.getElementById('ajustePlazo').value;
   if(detalleCreditoActivo){credito.contrato_ref=contrato||null;if(plazo)credito.plazo_meses=Number(plazo);}
@@ -1034,15 +1115,23 @@ async function aplicarAjusteVenta(){
     const sesion=await sb.auth.getSession();
     if(sesion.error || !actorId || sesion.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió o venció. Vuelve a entrar antes de aplicar el ajuste.');
     let resultado;
-    if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_confirmar_devolucion_total:confirmarDevolucionTotal});
+    if(solicitudInicial) resultado=await sb.rpc('anular_credito_con_devolucion',solicitudInicial);
+    else if(tipo==='anulacion') resultado=await sb.rpc('anular_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_confirmar_devolucion_total:confirmarDevolucionTotal});
     else resultado=await sb.rpc('corregir_venta_administrativa',{p_venta_id:ventaId,p_motivo:motivo,p_cambios:cambios});
     const sesionFinal=await sb.auth.getSession();
     if(sesionFinal.error || sesionFinal.data?.session?.user?.id!==actorId || currentUser?.id!==actorId) throw new Error('La sesión cambió durante la operación. Vuelve a entrar y consulta la venta para confirmar su estado.');
     if(resultado.error) throw resultado.error;
     if(!resultado.data?.ok || !resultado.data?.ajuste_id) throw new Error(tipo==='anulacion' ? 'No se pudo confirmar el resultado. Puedes reintentar la anulación; se comprobará si ya fue aplicada.' : 'No se pudo confirmar la corrección. Consulta la venta antes de volver a enviarla.');
+    if(solicitudInicial && (resultado.data.venta_id!==ventaId || resultado.data.credito_id!==solicitudInicial.p_credito_id ||
+      resultado.data.reembolso_autorizado!==solicitudInicial.p_devolver || resultado.data.inicial_recibida!==solicitudInicial.p_inicial_esperada ||
+      resultado.data.sin_devolver!==solicitudInicial.p_inicial_esperada-solicitudInicial.p_devolver)){
+      throw new Error('No se pudo verificar el recibo. Consulta el historial antes de entregar dinero.');
+    }
     document.getElementById('modalAjusteVenta').classList.remove('show');
     document.getElementById('modalDetalleVenta').classList.remove('show');
-    const cierre=resultado.data.preserva_arqueo ? ` · Arqueo original conservado. Ajuste de caja: ${fmtCOP(resultado.data.ajuste_caja)} (${resultado.data.fecha_efecto})` : '';
+    const cierre=solicitudInicial
+      ? ` · ${resultado.data.ya_aplicado?'Ya registrada. No repitas la entrega. ':''}Salida de caja ${fmtCOP(resultado.data.reembolso_autorizado)} · Sin devolver ${fmtCOP(resultado.data.sin_devolver)}`
+      : resultado.data.preserva_arqueo ? ` · Arqueo original conservado. Ajuste de caja: ${fmtCOP(resultado.data.ajuste_caja)} (${resultado.data.fecha_efecto})` : '';
     mostrarBanner(`${tipo==='anulacion'?'Venta anulada e inventario restituido':'Datos administrativos corregidos'} · Ajuste ${String(resultado.data.ajuste_id).slice(0,8).toUpperCase()}${cierre}`);
     try { await cargarVentas(); } catch { mostrarBanner('El ajuste quedó aplicado, pero la lista no se pudo actualizar. Vuelve a consultar la venta antes de hacer otro cambio.'); }
   } catch(error) {

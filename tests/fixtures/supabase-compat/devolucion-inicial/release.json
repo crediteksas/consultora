@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "PostgreSQL 17 aislado. Reproduce las migraciones de anulaciones y proveedores y Brilla, eCredit y devolución de inicial con datos ficticios.",
+  "supersedes": [
+    {
+      "path": "tests/fixtures/supabase-compat/retenciones-automaticas/release.json",
+      "sha256": "4e5c922dc05c33a2822069e97aed251c71a293e054047bf37fe92724a14c34b8"
+    }
+  ],
+  "prior_combined": {
+    "path": "tests/fixtures/supabase-compat/brilla-pendiente/release.json",
+    "sha256": "6395ae16b2f56e79af8b7127e7a4a5e4fb215212ececdda4d92585cb2ea23dbf"
+  },
+  "refund_sources": [
+    {
+      "path": "tests/erp/ventas-devolucion-inicial.test.mjs",
+      "sha256": "c93ecbdae69591a14ccdf42b0b0cb42302f0ba66be4ec41cc243be6c2378e402"
+    },
+    {
+      "path": "tests/erp/fixtures/devolucion-inicial-caja.sql",
+      "sha256": "706190d01b5873ee8d6b5ac1379a5db5b8754f1e2b7af5efd0c3ce523b73298f"
+    },
+    {
+      "path": "scripts/supabase-compat/devolucion-inicial/native.py",
+      "sha256": "ea43189121a38597237392125dcb11987b39849f47041137469aa6718c9a1f31"
+    }
+  ],
+  "migration_sha256": {
+    "supabase/migrations/20261121165939_retail_anulacion_inicial_retenida_auditada.sql": "eaeb91557708144e703d25a72015970c10d0737421ff647ca7d34f9facf61cb8",
+    "supabase/migrations/20261124164506_proveedores_retencion_automatica.sql": "c5790348f1925c4ebd2d3c88e4d961fea30eb16090a85c0f2135cb61a89cf66f",
+    "supabase/migrations/20261204220053_ventas_anulacion_auditada_tras_arqueo.sql": "100d87d3acadb2a4031e9a6915a62468b45a767a24a563db6efa53f88a5d248d",
+    "supabase/migrations/20261204220500_retefuente_compras_minimo_uvt.sql": "7841ae6efe3fe3dfd6ce1a9f1bb45b8412f5337783b083623697dd28484c4afe",
+    "supabase/migrations/20261204222000_iva_factura_compra.sql": "9a3f4e1c62d6d8fee98ba12b8703f0fa35a7dd3cf49e21d4d8abbd22ca1f7458",
+    "supabase/migrations/20261205031145_documento_proveedor_recepcion_b2b.sql": "8b9cd8b64a7dbcf1a17b5ce6091fdba42aec84183da1686b9e51f7bc7b12b371",
+    "supabase/migrations/20261218175729_brilla_ventas.sql": "7e059dba975000ae8590a5d14305034ce329d90a6ad31e1d6a1ba0b1a19817d6",
+    "supabase/migrations/20261222224118_brilla_pendiente.sql": "f7b4bdabe3c5caeab3527ead2b0fbf8aad6fbfe4de558189d843de47fe5b2ed2",
+    "supabase/migrations/20261222164847_ecredit_compensacion_pendiente.sql": "84830c343a43ee2d2ecae00cf2eda3a3f4762933e558b97f7245601c065000f7",
+    "supabase/migrations/20261224194500_anulacion_credito_devolucion_inicial.sql": "82cd20ac43fb4bd7bd88e853c2c62d353147a240d3c97c0da0deff11f272884d"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-ventas-anulacion-cierre.test.mjs",
+      "sha256": "477b98854f23988c410160927a1a774d1d16d2fa5971f2503fc0d94e461374e7"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-documento-proveedor.test.mjs",
+      "sha256": "977b9f4696a89af9edd6bcb557b9209a685c7657bbb9691be48d6d017ffa1d5a"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-brilla-ventas.test.mjs",
+      "sha256": "504742197115d7e1c8422b917a63a8efbc7b8fe27b456223728526a5ae056506"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-brilla-pendiente.test.mjs",
+      "sha256": "88944cf4c9903ba554c34d0a2d95113c843ba340aafbd531489fd634631e116e"
+    },
+    {
+      "path": "tests/security/supabase-compatibility-devolucion-inicial.test.mjs",
+      "sha256": "4c5c5bb8f7100cb4a5efc69c3b6b6c13c08d00a3d577c3a12b71c416ab2e2e00"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/upgrade-before.json",
+      "sha256": "9d3f31dbba1702909070cd3e2e6dc9aca2d0e524e85a73ce5e395e50f36262d3"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/upgrade-after.json",
+      "sha256": "d017a53b1169576ac2705c2aa5c5d8bb410475780a3c02e7f1b919c8ccb72f30"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/upgrade-contract.json",
+      "sha256": "d01970b319ef8666ea073a141566d9e6210ca79a630a797377abbb08f278b81f"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/upgrade-created.json",
+      "sha256": "7cccfc9a994fc4238dcab10bd6e7c50bb473089a5593a621b289448cfeb7d80a"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/rebuild-before.json",
+      "sha256": "b8ced8941048260c07b74fe7c9cc7112ca98ea6a6a5c76e04e16c284a0b6181c"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/rebuild-after.json",
+      "sha256": "29cfa6c04657237323defc5a7f13de9f435ebec4470fd46c7ed595378fe79e4d"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/rebuild-contract.json",
+      "sha256": "e031bc6c1ccd694d9d3a223d85babe01aba2e1fe07ce093dc3f69e4af9e02529"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/rebuild-created.json",
+      "sha256": "7cccfc9a994fc4238dcab10bd6e7c50bb473089a5593a621b289448cfeb7d80a"
+    }
+  }
+}

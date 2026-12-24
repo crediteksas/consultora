@@ -148,12 +148,12 @@
       "sha256": "2c69e90cbc9db1f9094230357a70bdade74bb1afcab07aabd596c95b06fc01d9"
     },
     {
-      "path": "tests/fixtures/supabase-compat/brilla-pendiente/release.json",
-      "sha256": "6395ae16b2f56e79af8b7127e7a4a5e4fb215212ececdda4d92585cb2ea23dbf"
-    },
-    {
       "path": "tests/fixtures/supabase-compat/krediya-tarifa/release.json",
       "sha256": "3460ca915653bd4f94c052504e0b342f7d3e93da407f4ccc000e749beee8a75f"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/devolucion-inicial/release.json",
+      "sha256": "451057e3ce4dbc1942cb3a41d1c280d34e843a27d778d0907c3b17ed48440149"
     }
   ],
   "upgrade": {

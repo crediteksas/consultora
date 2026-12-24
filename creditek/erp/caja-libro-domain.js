@@ -42,11 +42,17 @@
     }
     for (const a of cuadre.anulaciones_libro || []) {
       if (!a.venta_id || !a.ajuste_id || a.fecha !== cuadre.fecha ||
-          !['cobro_original','anulacion'].includes(a.clase) ||
-          (a.clase === 'cobro_original' ? centavos(a.importe) < 0 : centavos(a.importe) > 0)) {
+          !['cobro_original','anulacion','cobro_inicial','devolucion_inicial'].includes(a.clase) ||
+          (['cobro_original','cobro_inicial'].includes(a.clase) ? centavos(a.importe) < 0 : centavos(a.importe) > 0)) {
         throw new Error('Anulación de caja incompleta. Actualiza el libro.');
       }
-      if (a.clase === 'cobro_original') {
+      if (a.clase === 'cobro_inicial' || a.clase === 'devolucion_inicial') {
+        const entrada=a.clase === 'cobro_inicial';
+        agregar(entrada?'Crédito':'Anulación',entrada?a.venta_id:a.ajuste_id,a.fecha,a.registro,
+          entrada?'Inicial recibida en efectivo':'Devolución de inicial',
+          `Venta #${a.consecutivo} · ${entrada?'cobro original':'salida autorizada'}`,a.usuario,
+          entrada?null:a.autorizado_por,a.importe,null,entrada?'Anulada posteriormente':'Aplicada');
+      } else if (a.clase === 'cobro_original') {
         agregar('Venta',a.venta_id,a.fecha,a.registro,'Venta de contado',
           `Venta #${a.consecutivo} · cobro original conservado en el arqueo`,a.usuario,null,a.importe,null,'Anulada posteriormente');
       } else {

@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Isolated PGlite application table and FK fixtures. CHECK change only. No created objects, grants or policy changes.",
+  "migration_sha256": {
+    "supabase/migrations/20261224212700_aplicaciones_proveedor_centavos.sql": "f61d3b09cbbbdb9f80887aad3b092b03b828fee4c1d3e699038ab2685f2acb3c"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-aplicaciones-centavos.test.mjs",
+      "sha256": "23706c580b49fc4e3609436bb8da9b3ea6433ca1bdf9e512af302f83e4383233"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/upgrade-before.json",
+      "sha256": "a2d428a3164c723636fb25ed7614eaff9ceb85451ef7ddaf824d8d6d47070ec5"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/upgrade-after.json",
+      "sha256": "a2d428a3164c723636fb25ed7614eaff9ceb85451ef7ddaf824d8d6d47070ec5"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/upgrade-contract.json",
+      "sha256": "9bed82cc510169d46970267bad19eef9b582a094e69856a4abc2907214e9965e"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/upgrade-created.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/rebuild-before.json",
+      "sha256": "a2d428a3164c723636fb25ed7614eaff9ceb85451ef7ddaf824d8d6d47070ec5"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/rebuild-after.json",
+      "sha256": "a2d428a3164c723636fb25ed7614eaff9ceb85451ef7ddaf824d8d6d47070ec5"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/rebuild-contract.json",
+      "sha256": "9bed82cc510169d46970267bad19eef9b582a094e69856a4abc2907214e9965e"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/rebuild-created.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    }
+  }
+}

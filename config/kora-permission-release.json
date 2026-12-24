@@ -154,6 +154,10 @@
     {
       "path": "tests/fixtures/supabase-compat/devolucion-inicial/release.json",
       "sha256": "451057e3ce4dbc1942cb3a41d1c280d34e843a27d778d0907c3b17ed48440149"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/release.json",
+      "sha256": "f3cb417f13dc06fcfcc40fe6dcded2db77b8f422e2bf25ae361d7a72f42da3f3"
     }
   ],
   "upgrade": {

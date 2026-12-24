@@ -186,3 +186,49 @@ test('consignación de tienda a proveedor: sobrante trazado y caja/cartera solo 
     assert.equal(await f.total('banco_creditek_cuentas','saldo_actual'),1000);
   }finally{await f.db.close();}
 });
+
+const centavos=await leer('supabase/migrations/20261224212700_aplicaciones_proveedor_centavos.sql');
+test('reparto en centavos: revierte el fallo anterior y reintentar no duplica el giro',async()=>{
+  const f=await fixture();
+  try {
+    const a=await f.factura('120.07'), b=await f.factura('250.00','2026-09-20');
+    const id=await f.prepararGiro(200);
+    await assert.rejects(f.girar(id),/banco_creditek_aplicaciones_proveedor_monto_check/);
+    assert.equal(await f.total('pagos_proveedor','monto'),0);
+    assert.equal(await f.total('banco_creditek_cuentas','saldo_actual'),1000);
+    await f.db.exec(centavos);
+    await f.girar(id);
+    await f.girar(id);
+    const filas=(await f.db.query('select factura_id,monto from banco_creditek_aplicaciones_proveedor order by orden')).rows;
+    assert.deepEqual(filas.map(x=>[x.factura_id,Number(x.monto)]),[[a,120.07],[b,79.93]]);
+    assert.equal(await f.total('pagos_proveedor','monto'),200);
+    assert.equal(await f.total('facturas_proveedor','saldo'),170.07);
+    assert.equal(await f.total('banco_creditek_cuentas','saldo_actual'),800);
+    assert.equal((await f.db.query('select count(*)::int n from banco_creditek_movimientos where solicitud_id=$1',[id])).rows[0].n,1);
+    for(const n of ['0','-0.01','NaN']) await assert.rejects(f.db.query('update banco_creditek_aplicaciones_proveedor set monto=$1',[n]),/monto_check/);
+    await assert.rejects(f.db.query('update banco_creditek_pagos_proveedor set monto=200.01'),/monto_check/);
+  } finally { await f.db.close(); }
+});
+
+test('el sobrante de un centavo permanece como saldo a favor una sola vez',async()=>{
+  const f=await fixture();
+  try {
+    await f.db.exec(centavos);
+    const factura=await f.factura('99.99');
+    const id=await f.prepararGiro(100);
+    await f.girar(id);
+    await f.girar(id);
+    assert.equal(await f.total('banco_creditek_pagos_proveedor','saldo_favor_generado'),0.01);
+    // El saldo a favor se registra como documento de anticipo separado.
+    // saldo_favor_generado es un dato informativo de la solicitud.
+    const docs=(await f.db.query('select id,origen_registro,saldo from facturas_proveedor')).rows;
+    assert.equal(docs.length,2);
+    assert.equal(Number(docs.find(x=>x.id===factura).saldo),0);
+    const anticipo=docs.find(x=>x.origen_registro==='anticipo_proveedor');
+    assert.equal(Number(anticipo.saldo),-0.01);
+    const filas=(await f.db.query('select factura_id,monto from banco_creditek_aplicaciones_proveedor order by orden')).rows;
+    assert.deepEqual(filas.map(x=>[x.factura_id,Number(x.monto)]),[[factura,99.99],[anticipo.id,0.01]]);
+    assert.equal(await f.total('pagos_proveedor','monto'),100);
+    assert.equal(await f.total('banco_creditek_cuentas','saldo_actual'),900);
+  } finally { await f.db.close(); }
+});

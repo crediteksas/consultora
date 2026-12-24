@@ -620,8 +620,8 @@ async function cargarTodo() {
       document.querySelector('#instruccionTipo option[value="CREDITEK"]').disabled = true;
     }
   }
-  await cargarMovimientosCC();
-  if (puedeAutorizarAjusteSaldos()) {
+  const completo = await cargarMovimientosCC();
+  if (completo && puedeAutorizarAjusteSaldos()) {
     document.getElementById('btnInformeAjustes').style.display = 'inline-block';
     await cargarAjustesAuditados();
   }
@@ -751,10 +751,34 @@ async function cargarAjustesAuditados() {
       const { error: aplicarError } = await sb.rpc('autorizar_ajuste_saldos_auditados', { p_id: p.id });
       if (aplicarError) { alert(aplicarError.message || 'No se aplicó el ajuste.'); button.disabled = false; return; }
       mostrarBanner('Ajuste autorizado y aplicado con trazabilidad. Caja y deuda actualizadas.');
-      await cargarMovimientosCC();
-      await cargarAjustesAuditados();
+      if (await cargarMovimientosCC()) await cargarAjustesAuditados();
     });
   });
+}
+
+async function leerHistorialCompleto(tabla, columnas, ascending) {
+  const data = [];
+  const ids = new Set();
+  const limite = 500;
+  const incompleto = () => ({ data: null, error: { message: 'Historial incompleto o modificado. Recarga la página.' } });
+  let total;
+  do {
+    const { data: pagina, error, count } = await sb.from(tabla)
+      .select(columnas, { count: 'exact' })
+      .order('created_at', { ascending })
+      .order('id', { ascending })
+      .range(data.length, data.length + limite - 1);
+    if (error) return { data: null, error };
+    if (total === undefined) total = count;
+    if (!Number.isSafeInteger(total) || total < 0 || count !== total ||
+        !Array.isArray(pagina) || pagina.length !== Math.min(limite, total - data.length)) return incompleto();
+    for (const fila of pagina) {
+      if (fila?.id == null || ids.has(fila.id)) return incompleto();
+      ids.add(fila.id);
+      data.push(fila);
+    }
+  } while (data.length < total);
+  return { data, error: null };
 }
 
 async function cargarMovimientosCC() {
@@ -763,22 +787,18 @@ async function cargarMovimientosCC() {
   empty.textContent = 'Cargando...';
 
   const [resultadoMovimientos, resultadoAbonos, resultadoSaldosIniciales] = await Promise.all([
-    sb.from('cuenta_corriente')
-      .select(cuentaDomain.columnasMovimientos())
-      .order('created_at', { ascending: true }),
-    sb.from('abonos')
-      .select(cuentaDomain.columnasAbonos())
-      .order('created_at', { ascending: false }),
+    leerHistorialCompleto('cuenta_corriente', cuentaDomain.columnasMovimientos(), true),
+    leerHistorialCompleto('abonos', cuentaDomain.columnasAbonos(), false),
     esCentral()
-      ? sb.from('saldos_iniciales_cartera')
-        .select(cuentaDomain.columnasSaldosIniciales())
-        .order('created_at', { ascending: false })
+      ? leerHistorialCompleto('saldos_iniciales_cartera', cuentaDomain.columnasSaldosIniciales(), false)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (resultadoMovimientos.error || resultadoAbonos.error || resultadoSaldosIniciales.error) {
+    document.getElementById('btnInformeAjustes').style.display = 'none';
+    document.getElementById('ajustesSaldosAuditados').replaceChildren();
     empty.textContent = 'Error cargando cuenta corriente: ' +
       (resultadoMovimientos.error?.message || resultadoAbonos.error?.message || resultadoSaldosIniciales.error?.message);
-    return;
+    return false;
   }
   movimientosCC = resultadoMovimientos.data || [];
   imeisCompensaciones = new Map();
@@ -792,6 +812,7 @@ async function cargarMovimientosCC() {
   abonosCache = resultadoAbonos.data || [];
   saldosInicialesCache = resultadoSaldosIniciales.data || [];
   renderTablaTiendas();
+  return true;
 }
 
 function calcularResumenPorTienda() {

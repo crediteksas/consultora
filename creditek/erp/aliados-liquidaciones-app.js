@@ -29,6 +29,7 @@
   let selected;
   let pendingPriceVerification = null;
   let pendingPriceBatchId = null;
+  let fileActionInProgress = false;
   let preserveOtherDetailDuringRefresh = false;
   let priceEditorSession = 0;
   let priceEditorBusy = false;
@@ -337,12 +338,12 @@
     $('openKrediyaTariff').onclick = () => tarifarioKrediya.openTariff();
     gestionKrediya = CreditekKrediyaGestiones.create({ sb, userId:session.user.id, capability:operator.capacidad, money, onReport:()=>loadTab('management'), onOperation:openInstructionOperation });
     $('liquidationsContent').classList.remove('hidden');
-    $('ecreditClose').addEventListener('click', closeECreditDetail);
+    $('ecreditClose').addEventListener('click', () => { closeECreditDetail(); returnToList(); });
     $('ecreditVentas').addEventListener('submit', confirmECredit);
     void loadECredit();
     $('refreshBatches').addEventListener('click', () => {
-      const keepKrediya = preserveOtherDetailDuringRefresh || pendingPriceVerification || (selected?.plataforma === 'krediya' && !$('detail').classList.contains('hidden'));
-      if (!keepKrediya) {
+      const keepDetail = preserveOtherDetailDuringRefresh || pendingPriceVerification || (selected && !$('detail').classList.contains('hidden'));
+      if (!keepDetail) {
         selected = null;
         activeTabRequest = null;
         selectedAddiId = null;
@@ -579,13 +580,43 @@
   }
 
   const expandedPending = new Set();
+  const validFileAmount = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') &&
+    Number.isSafeInteger(Math.round(Number(value) * 100));
+
+  // Usar los mismos importes del motor que muestran las tarjetas. El total a girar
+  // excluye los cruces con tiendas propias, igual que en la liquidación guardada.
+  function previewTotals(batch) {
+    const recognized = (batch.liquidation_operations || []).filter(o=>o.reconocida);
+    const contexts = batch.automaticContexts;
+    if (!recognized.length || !Array.isArray(contexts) || contexts.length !== recognized.length ||
+        batch.approved_at || batch.frozen_at || batch.protectExistingOrders || batch.missingPagamosIds?.size) return null;
+    if (contexts.some(c=>!(Number(c.pagamos_aplicado)>0))) return null;
+    const byId = new Map(contexts.map(c=>[c.operation_id,c.automatica]));
+    const totals = [0,0,0,0];
+    for (const op of recognized) {
+      const calc = byId.get(op.id);
+      if (!calc?.disponible || !['aliado','propia'].includes(op.tipo_establecimiento) ||
+          ![calc.giro,calc.bonos,calc.utilidad_neta].every(validFileAmount)) return null;
+      totals[0] += Number(calc.giro);
+      totals[1] += Number(calc.bonos);
+      totals[2] += Number(calc.utilidad_neta);
+      totals[3] += (op.tipo_establecimiento === 'aliado' ? Number(calc.giro) : 0) + Number(calc.bonos);
+      byId.delete(op.id);
+    }
+    return totals;
+  }
+
   function groupTotals(group) {
     const keys = ['total_pago_aliados','total_pago_tiendas','total_bonos','total_utilidad_creditek','total_pagar'];
-    if (group.some(b => provisionalBatch(b) || awaitingCalculation(b) || keys.some(key => b[key] == null || String(b[key]).trim() === '' || !Number.isFinite(Number(b[key]))))) return null;
-    const sums = keys.map(key => group.reduce((sum, b) => sum + Number(b[key]), 0));
-    const totals = [sums[0] + sums[1], sums[2], sums[3], sums[4]];
-    if ([...sums,...totals].some(value => !Number.isSafeInteger(Math.round(value * 100)))) return null;
-    return totals;
+    const totals = [0,0,0,0];
+    for (const b of group) {
+      if (provisionalBatch(b) || b.estado === 'anulada') return null;
+      const values = awaitingCalculation(b) ? previewTotals(b) : keys.every(k=>validFileAmount(b[k]))
+        ? [Number(b.total_pago_aliados)+Number(b.total_pago_tiendas), b.total_bonos, b.total_utilidad_creditek, b.total_pagar] : null;
+      if (!values) return null;
+      values.forEach((v,i)=>{totals[i]+=Number(v);});
+    }
+    return group.length && totals.every(validFileAmount) ? totals : null;
   }
 
   function fileState(batch) {
@@ -619,6 +650,7 @@
     const issueWarning = (missing ? '<small>'+missing+' sin PAGAMOS</small>' : '') +
       (matched.some(b => b.listIssues === null) ? '<small>Novedades por verificar</small>' : '');
     const totals = valid ? groupTotals(matched) : null;
+    const estimate = totals && matched.some(awaitingCalculation) ? '<small>Automático · sin aprobar</small>' : '';
     const dates = [...new Set(matched.map(b => listMode === 'pending' ? b.imported_at : b.approved_at || b.imported_at).filter(Boolean))];
     const cuts = [...new Set(matched.map(b => b.fecha_corte).filter(Boolean))];
     const dateLabel = dates.length === 1 ? UX.fechaAuditoria(dates[0]) : dates.length ? 'Varias fechas' : 'No informada';
@@ -626,8 +658,8 @@
     const subset = matched.length < group.length ? '<small>Solo registros que coinciden con los filtros; el detalle muestra el archivo completo</small>' : '';
     return `<tr><td>${dateLabel}</td><td>${esc(platformName(parent.plataforma))}</td>
       <td>${cutLabel}</td><td>${[...states].map(([key,count]) => `${count} ${esc(fileStateLabel(key,count))}`).join('<br>')}${issueWarning}${subset}</td>
-      <td>${valid ? operations.length : 'Por verificar'}</td>${(totals || [null,null,null,null]).map(value => `<td>${value == null ? 'Por calcular' : money(value)}</td>`).join('')}
-      <td><button class="btn secondary" type="button" data-open-file="${index}">Ver detalle</button></td></tr>`;
+      <td>${valid ? operations.length : 'Por verificar'}</td>${(totals || [null,null,null,null]).map(value => `<td>${value == null ? 'Por calcular' : money(value)}${estimate}</td>`).join('')}
+      <td><button class="btn secondary" type="button" data-open-file="${index}" data-file-root="${esc(parent.id)}">Ver detalle</button></td></tr>`;
   }
 
   function pendingGroupRow(group, renderRow, index, matched = group) {
@@ -671,6 +703,160 @@
     $('fileOperationControls').classList.remove('hidden');
   }
 
+  function filePaymentSummary(group, orders) {
+    if (!Array.isArray(orders) || orders.length >= 1000 || new Set(orders.map(o=>o.id)).size !== orders.length) return null;
+    const expected = new Map(group.map(b=>[b.id,0]));
+    let paid = 0;
+    for (const order of orders) {
+      if (!order.id || !expected.has(order.liquidation_id) || !validFileAmount(order.valor) ||
+          !['pendiente','programado','pagado','conciliado','anulado'].includes(order.estado)) return null;
+      if (order.estado === 'anulado') continue;
+      expected.set(order.liquidation_id,expected.get(order.liquidation_id)+Number(order.valor));
+      if (['pagado','conciliado'].includes(order.estado)) paid+=Number(order.valor);
+      else if (order.fecha_pagada) return null;
+    }
+    // Las políticas de consulta pueden devolver un subconjunto de las órdenes.
+    // No presentar una lectura parcial como cero pagado.
+    for (const batch of group) {
+      if (awaitingCalculation(batch)) {
+        if (expected.get(batch.id)!==0 || batch.protectExistingOrders) return null;
+      } else if (!validFileAmount(batch.total_pagar) ||
+          Math.round(100*expected.get(batch.id)) !== Math.round(100*Number(batch.total_pagar))) return null;
+    }
+    return validFileAmount(paid) ? paid : null;
+  }
+
+  function renderFileMetrics(group, orders) {
+    const count = rows=>rows.reduce((n,b)=>n+b.liquidation_operations.length,0);
+    const included = rows=>rows.reduce((n,b)=>n+b.liquidation_operations.filter(o=>o.reconocida).length,0);
+    const complete = group.filter(b=>groupTotals([b]) && included([b])>0);
+    const partial = included(complete)!==count(group);
+    const estimated = group.some(b=>!isHistoricalBatch(b));
+    const totals = groupTotals(complete);
+    const paid = filePaymentSummary(group,orders);
+    const approved = complete.filter(isHistoricalBatch);
+    const info = [
+      [estimated ? 'Utilidad estimada' : 'Utilidad del negocio',totals?.[2]],
+      ['Pago a comercios',totals?.[0]],
+      ['Bonos',totals?.[1]],
+      [estimated ? 'Total a pagar estimado' : 'Total a pagar',totals?.[3]],
+      ['Pagado en Tesorería',paid]
+    ];
+    const detail = partial ? `Parcial · ${included(complete)} de ${count(group)} ventas con importes completos.` : '';
+    const approvedInfo = approved.length && estimated
+      ? `Utilidad aprobada (${included(approved)} de ${count(group)} ventas) · ${money(groupTotals(approved)[2])}` : '';
+    $('fileMetrics').innerHTML = `<h2>Resumen general</h2>
+      ${detail ? `<p><strong>${detail}</strong></p>` : ''}
+      <div class="grid">${info.map(([label,value])=>`<div class="metric"><small>${label}</small><strong>${value == null ? 'Por verificar' : money(value)}</strong></div>`).join('')}</div>
+      ${approvedInfo ? `<p class="muted">${approvedInfo}</p>` : ''}`;
+  }
+
+  function fileScopeLabel(batch) {
+    const ops = batch.liquidation_operations;
+    if (ops.length !== 1) return `${batch.cutScope.label} · ${ops.length} ventas`;
+    return [ops[0].establishment_name,ops[0].referencia,ops[0].imei && 'IMEI '+ops[0].imei].filter(Boolean).join(' · ') || batch.cutScope.count;
+  }
+
+  function fileNextAction(batch) {
+    if (batch.frozen_at || isHistoricalBatch(batch) || batch.listIssues === null || !batch.cutScope) return null;
+    if (batch.estado === 'revisada') return ['approve','Aprobar liquidación'];
+    if (batch.estado === 'calculada') return ['review','Marcar como revisada'];
+    if (awaitingCalculation(batch) && !batch.protectExistingOrders && !batch.missingPagamosIds?.size &&
+        batch.liquidation_operations.some(o=>o.reconocida) && batch.automaticContexts &&
+        batch.liquidation_operations.filter(o=>o.reconocida).every(o=>batch.automaticContexts.some(c=>
+          c.operation_id===o.id && Number(c.pagamos_aplicado)>0))) return ['calculate','Liquidar lote'];
+    return null;
+  }
+
+  async function withFileLock(run) {
+    const page = $('groupDetail').closest('.page');
+    if (fileActionInProgress || page.inert || $('detail').inert || priceEditorBusy || pendingPriceVerification) return;
+    fileActionInProgress = true;
+    page.inert = true;
+    try { return await run(); }
+    finally { fileActionInProgress = false; page.inert = false; }
+  }
+
+  function renderFileActions(group, current, unknownOrders) {
+    const actions = $('fileActions');
+    const controls = [];
+    for (const batch of group) {
+      const next = fileNextAction(batch);
+      if (!next) continue;
+      const [action,label] = next;
+      const totals = groupTotals([batch]);
+      const disabled = unknownOrders || action === 'approve' && operator.capacidad !== 'aprobador' ||
+        (action !== 'calculate' && !totals);
+      const amounts = totals ? `Total a pagar ${money(totals[3])} · Utilidad${action==='calculate'?' estimada':''} ${money(totals[2])}` : 'Importes por verificar';
+      controls.push(`<div class="actions"><div><strong>${esc(fileScopeLabel(batch))}</strong><small>${amounts}</small></div>
+        <button type="button" class="btn ${action==='approve'?'primary':'secondary'}" data-file-action="${action}" data-file-id="${esc(batch.id)}" ${disabled?'disabled':''}>${label}</button></div>`);
+    }
+    actions.innerHTML = controls.length ? '<h3>Acciones del lote</h3>'+controls.join('') : '';
+    actions.onclick = async event => {
+      const button = event.target.closest('button[data-file-action]');
+      if (!button || button.disabled || fileActionInProgress || !current()) return;
+      const batch = group.find(b=>b.id===button.dataset.fileId);
+      const action = button.dataset.fileAction;
+      if (!batch || fileNextAction(batch)?.[0]!==action || unknownOrders) return;
+      const message = $('fileActionResult');
+      if (pendingPriceVerification || priceEditorBusy) {
+        message.classList.remove('hidden');
+        message.textContent='Actualiza la información para verificar la corrección antes de continuar.';
+        return;
+      }
+      if (action==='approve' && (operator.capacidad!=='aprobador' || !confirm(approvalMessage(batch)))) return;
+      return withFileLock(()=>submitFileAction(batch,action,current,message));
+    };
+  }
+
+  async function verifyFileBatch(batch,calculating) {
+    const fresh = await sb.from('liquidations').select('*,liquidation_operations(id,reconocida)').eq('id',batch.id).maybeSingle();
+    const snapshot = b=>JSON.stringify([b.id,b.plataforma,b.fecha_corte,b.estado,b.approved_at,b.frozen_at,
+      b.calculated_at,b.updated_at,b.total_pago_aliados,b.total_pago_tiendas,b.total_bonos,b.total_utilidad_creditek,b.total_pagar,
+      b.liquidation_operations.map(o=>[o.id,o.reconocida]).sort()]);
+    if (fresh.error || !fresh.data || snapshot(batch)!==snapshot(fresh.data)) throw Error('El lote cambió o no se pudo verificar. Revisa los importes actualizados.');
+    if (calculating) {
+      const check = await sb.from('payment_orders').select('id').eq('liquidation_id',batch.id).range(0,0);
+      if (check.error || !Array.isArray(check.data) || check.data.length) throw Error('Revisa las órdenes existentes antes de liquidar.');
+    }
+  }
+
+  async function submitFileAction(batch,action,current,message) {
+    const panel = $('groupDetail');
+    const version = panel.dataset.revision;
+    message.classList.remove('hidden');
+    message.textContent='Verificando el lote…';
+    let error;
+    try {
+      // Una sola acción explícita sobre un solo ID, nunca un recorrido de las ventas.
+      await verifyFileBatch(batch,action==='calculate');
+      if (!current()) return;
+      let result;
+      if (action==='calculate') {
+        result = await requestCalculation(batch.id,true);
+      } else {
+        result = await requestBatchState(batch.id, action==='approve'?'aprobada':'revisada',action==='approve'?null:reviewComment);
+      }
+      if (result.error) throw result.error;
+    } catch (failure) { error=failure; }
+    if (!current() || panel.dataset.revision!==version) return;
+    ++detailOpenRevision;
+    activeTabRequest = null;
+    selected = null;
+    $('detail').classList.add('hidden');
+    const loaded = await loadBatches().catch(()=>false);
+    if (panel.dataset.fileRoot!==batch.originalBatch || panel.classList.contains('hidden')) return;
+    const saved = batches.find(b=>b.id===batch.id);
+    const verified = loaded && saved && (action==='approve' ? saved.approved_at : action==='review'
+      ? saved.estado==='revisada' : ['calculada','revisada'].includes(saved.estado));
+    message.textContent = !loaded ? 'No se pudo verificar el cambio. Actualiza antes de continuar.' :
+      error ? error.message || 'Comprueba el estado antes de continuar.' :
+      !verified ? 'No se confirmó el cambio. Revisa el estado del lote.' :
+      action==='approve' ? 'Liquidación aprobada. Los pagos requieren autorización en Tesorería.' :
+      action==='review' ? 'Liquidación revisada.' : 'Lote calculado.';
+    message.classList.remove('hidden');
+  }
+
   async function renderFileDetail(group) {
     const panel = $('groupDetail');
     const parent = group.find(b => b.id === b.originalBatch);
@@ -686,9 +872,7 @@
     try {
       const [operations, orders, prices] = await Promise.all([
         sb.from('liquidation_operations').select(operationFields()).in('liquidation_id',ids).order('operation_at'),
-        group.some(b => b.protectFileOrders)
-          ? sb.from('payment_orders').select('liquidation_id').in('liquidation_id',ids)
-          : {data:[]},
+        sb.from('payment_orders').select('id,liquidation_id,valor,estado,fecha_pagada').in('liquidation_id',ids),
         Promise.all(group.map(async batch => {
           if (batch.frozen_at || batch.approved_at || !awaitingCalculation(batch)) return [];
           if (batch.automaticContexts) return batch.automaticContexts;
@@ -716,6 +900,17 @@
       if (!current()) return;
       const unknownOrders = Boolean(orders.error) || !Array.isArray(orders.data) || orders.data.length >= 1000;
       const protectedIds = new Set((orders.data || []).map(order => order.liquidation_id));
+      const verified = group.map((b,index)=>{
+        if (awaitingCalculation(b)) {
+          b.missingPagamosIds = new Set(b.liquidation_operations.filter(o=>o.reconocida &&
+            !(Number(contexts.get(o.id)?.pagamos_aplicado)>0)).map(o=>o.id));
+          b.missingPrices = b.missingPagamosIds.size;
+        }
+        return {...b, protectExistingOrders:unknownOrders || protectedIds.has(b.id),
+          automaticContexts:b.automaticContexts || (prices[index].length ? prices[index] : null)};
+      });
+      renderFileMetrics(verified,unknownOrders ? null : orders.data);
+      renderFileActions([...verified].sort((a,b)=>Number(b.id===parent.id)-Number(a.id===parent.id)),current,unknownOrders);
       const cards = entries.map(({batch,id}) => {
         const row = rows.get(id);
         const issues = (batch.listIssues || []).filter(i => i.estado === 'abierta' && i.operation_id === id);
@@ -724,7 +919,7 @@
         const notes = issues.filter(i => i.tipo !== 'krediya_regla_precio_ausente').map(i => i.tipo.replaceAll('_',' '));
         const status = [label.charAt(0).toUpperCase()+label.slice(1),...new Set(notes)].join(' · ');
         const readOnly = batch.listIssues === null || unknownOrders || (awaitingCalculation(batch) && !context);
-        const source = {...batch,protectExistingOrders:batch.protectFileOrders && protectedIds.has(batch.id)};
+        const source = {...batch,protectExistingOrders:protectedIds.has(batch.id)};
         return krediyaOperationCard(row,context || {},issues,source,{status,readOnly});
       });
       $('groupDetailRows').innerHTML = cards.join('');
@@ -760,6 +955,9 @@
     const panel = $('groupDetail');
     if (panel.classList.contains('hidden')) return;
     $('groupDetailStatus').textContent = 'Actualizando las ventas del archivo…';
+    $('fileActions').replaceChildren();
+    $('fileMetrics').replaceChildren();
+    $('fileActionResult').classList.add('hidden');
     $('fileOperationControls').classList.add('hidden');
     $('groupDetailRows').setAttribute('aria-busy','true');
     panel.querySelectorAll('[data-file-status]').forEach(cell=>{cell.textContent='Actualizando…';});
@@ -801,6 +999,8 @@
     const panel = $('groupDetail');
     if (panel.classList.contains('hidden')) return;
     $('groupDetailStatus').textContent = 'No se pudo verificar el archivo. Actualiza antes de continuar.';
+    $('fileActions').replaceChildren();
+    $('fileMetrics').replaceChildren();
     panel.querySelectorAll('[data-file-status]').forEach(cell=>{cell.textContent='No disponible';});
     panel.querySelectorAll('[data-file-batch],[data-file-price]').forEach(button=>{button.disabled=true;});
     $('fileOperationControls').classList.add('hidden');
@@ -1121,7 +1321,8 @@
     $('detail').style.scrollMarginTop = '100px';
     $('detail').setAttribute('tabindex', '-1');
     if (!preservePosition) {
-      $('detail').scrollIntoView({ behavior: 'instant', block: 'start' });
+      const start = $('detailVerification').classList.contains('hidden') ? $('detailExit') : $('detailVerification');
+      start.scrollIntoView({ behavior: 'instant', block: 'start' });
     }
     $('workflowError').classList.add('hidden');
     $('workflowError').textContent = '';
@@ -1132,7 +1333,7 @@
     renderMetrics();
     await loadReversalSummary(id);
     if (!stillOpen()) return false;
-    if (selected.protectFileOrders && !selected.approved_at && !selected.frozen_at) {
+    if ((selected.protectFileOrders || selected.originalBatch) && !selected.approved_at && !selected.frozen_at) {
       const result = await sb.from('payment_orders').select('id').eq('liquidation_id',id).range(0,0);
       if (!stillOpen()) return false;
       selected.protectExistingOrders = Boolean(result.error) || !Array.isArray(result.data) || result.data.length > 0;
@@ -1894,11 +2095,16 @@
     priceEditorInitial = ['priceDecision','decisionPvp','decisionPagamos','priceReason'].map(id => $(id).value);
   }
   async function stateRpc(next, comment = null) {
+    if (selected?.originalBatch) return withFileLock(()=>transitionBatch(next,comment));
+    return transitionBatch(next,comment);
+  }
+
+  async function transitionBatch(next, comment) {
     const batchId = selected.id;
     if (next === 'aprobada') $('approve').disabled = true;
     let data, error;
     try {
-      ({ data, error } = await sb.rpc('aliados_cambiar_estado', { p_id: batchId, p_estado: next, p_comentario: comment }));
+      ({ data, error } = await requestBatchState(batchId,next,comment));
     } catch (failure) { error = failure; }
     const confirmed = Array.isArray(data) ? data[0] : data;
     if (!error && next === 'aprobada') {
@@ -1944,6 +2150,10 @@
     }
     await openDetail(selectedId);
   }
+  function requestBatchState(batchId,next,comment) {
+    return sb.rpc('aliados_cambiar_estado', { p_id: batchId, p_estado: next, p_comentario: comment });
+  }
+
   async function changePayment(id, next) {
     const result = next === 'programado'
       ? await sb.rpc('aliados_autorizar_pago', { p_id: id })
@@ -1963,12 +2173,20 @@
   };
   $('calculate').onclick = async () => {
     if (!selected || selected.protectExistingOrders || selected.missingPagamosIds?.size || $('calculate').disabled) return;
+    if (selected.originalBatch) return withFileLock(calculateSelected);
+    return calculateSelected();
+  };
+  function requestCalculation(batchId,krediya) {
+    return sb.rpc(krediya?'krediya_calcular_y_enviar_aprobacion':'aliados_calcular_liquidacion',{p_id:batchId});
+  }
+  async function calculateSelected() {
     const target=selected, batchId=target.id,krediya=target.plataforma==='krediya';
     $('calculate').disabled=true;
     let calculationError;
     try {
+      if (target.originalBatch) await verifyFileBatch(target,true);
       // El servidor prepara catálogo, bonos y cálculo en una sola transacción.
-      const {error}=await sb.rpc(krediya?'krediya_calcular_y_enviar_aprobacion':'aliados_calcular_liquidacion',{p_id:batchId});
+      const {error}=await requestCalculation(batchId,krediya);
       if(error)throw error;
       await loadBatches();
       if (selected === target) await openDetail(batchId);
@@ -1979,8 +2197,9 @@
         if(calculationError){$('workflowError').textContent=calculationError.message;$('workflowError').classList.remove('hidden');}
       }
     }
-  };
-  $('review').onclick = () => stateRpc('revisada', 'Revisión administrativa completada por Maite');
+  }
+  const reviewComment = 'Revisión administrativa completada por Maite';
+  $('review').onclick = () => stateRpc('revisada', reviewComment);
   $('reject').onclick = () => {
     if (!selected || selected.protectExistingOrders || $('reject').disabled) return;
     return stateRpc('con_novedades', prompt('Motivo para devolver a revisión:') || 'Requiere corrección');
@@ -1993,13 +2212,19 @@
       catch(error){form.querySelector('[role=alert]').textContent=error.message;button.disabled=false;}
     };
   };
-  $('approve').onclick = () => {
+  function approvalMessage(selected) {
     const scope = selected.cutScope;
     const scopeNote = scope
       ? '\n' + [scope.label, scope.count, scope.store].filter(Boolean).join('\n') +
         '\nLa aprobación y los importes corresponden solo a este lote.\n'
       : '';
     const message = `Confirma la aprobación de ${platformName(selected.plataforma)}\nFecha de corte: ${UX.fechaCorta(selected.fecha_corte)}${scopeNote}\nOperaciones de tiendas propias: ${selected.operaciones_tiendas || 0}\nOperaciones de aliados: ${selected.operaciones_aliados || 0}\nPago tiendas: ${money(selected.total_pago_tiendas)}\nPago aliados: ${money(selected.total_pago_aliados)}\nBonos: ${money(selected.total_bonos)}\nUtilidad total del negocio: ${money(businessUtility(selected))}\nTotal a girar: ${money(selected.total_pagar)}${selected.plataforma === 'krediya' ? '\n\nLas diferencias comerciales quedan en un único informe de 7 días y no modifican PAGAMOS.' : ''}`;
+    const operation = selected.originalBatch && selected.liquidation_operations?.length === 1 ? fileScopeLabel(selected)+'\n' : '';
+    return operation+message;
+  }
+  $('approve').onclick = () => {
+    if (!selected || $('approve').disabled) return;
+    const message = approvalMessage(selected);
     if (confirm(message)) stateRpc('aprobada');
   };
   document.querySelectorAll('[data-tab]').forEach((button) => { button.onclick = () => loadTab(button.dataset.tab); });
@@ -2007,10 +2232,52 @@
   $('filterPlatform').onchange = () => { closeECreditDetail(); selectedAddiId=null; $('addiFollowup').classList.add('hidden'); loadBatches(); };
   $('filterState').onchange = renderBatches;
   $('filterSearch').oninput = renderBatches;
+  // Se conserva la bandeja en el DOM. Sus botones pueden regenerarse durante una actualización.
+  let listOrigin = null;
+  let fileOrigin = null;
+  $('batches').addEventListener('click',event=>{
+    const button = event.target.closest('[data-open],[data-open-addi],[data-open-ecredit],[data-open-file]');
+    if (!button) return;
+    const key = ['open','openAddi','openEcredit','fileRoot'].find(k=>button.dataset[k]);
+    listOrigin = {key, id:button.dataset[key], top:window.scrollY};
+    fileOrigin = null;
+  },true);
+  $('groupDetailRows').addEventListener('click',event=>{
+    const button = event.target.closest('[data-file-operation]');
+    if (button) fileOrigin = {id:button.dataset.fileOperation,top:window.scrollY};
+  },true);
+
+  function returnToList() {
+    const origin = listOrigin;
+    listOrigin = fileOrigin = null;
+    const button = origin && [...$('batches').querySelectorAll('button')].find(b=>b.dataset[origin.key]===origin.id);
+    (button || $('filterPlatform')).focus({preventScroll:true});
+    window.scrollTo({top:origin?.top || 0,behavior:'instant'});
+  }
+
+  function closeSelectedDetail() {
+    ++detailOpenRevision;
+    activeTabRequest = null;
+    selected = null;
+    $('detail').classList.add('hidden');
+    $('detail').inert = false;
+    if (!pendingPriceVerification) clearDetailUnverified();
+    if ($('groupDetail').classList.contains('hidden')) return returnToList();
+    const button = [...$('groupDetailRows').querySelectorAll('[data-file-operation]')]
+      .find(b=>b.dataset.fileOperation===fileOrigin?.id && !b.disabled);
+    (button || $('groupDetail')).focus({preventScroll:true});
+    window.scrollTo({top:button ? fileOrigin.top : 0,behavior:'instant'});
+  }
+
+  $('closeDetail').onclick = closeSelectedDetail;
+  $('closeAddiDetail').onclick = () => {
+    selectedAddiId = null;
+    $('addiFollowup').classList.add('hidden');
+    returnToList();
+  };
   $('closeGroupDetail').onclick = () => {
     $('groupDetail').classList.add('hidden');
-    $('detail').classList.add('hidden');
-    selected = null;
+    closeSelectedDetail();
   };
   const historyTools=document.createElement('div');historyTools.className='filters hidden';historyTools.id='historyTools';
   historyTools.innerHTML='<label>Desde<input class="control" type="date" id="historyFrom"></label><label>Hasta<input class="control" type="date" id="historyUntil"></label><button class="btn secondary" id="downloadHistory">Descargar rentabilidad</button>';
@@ -2025,7 +2292,7 @@
   };
   async function refreshVerifiedDetail() {
     const detail = $('detail');
-    if (pendingPriceVerification || (detail.dataset.unverified === 'true' && selected?.plataforma !== 'krediya' && !detail.classList.contains('hidden'))) {
+    if (pendingPriceVerification || (selected && selected.plataforma !== 'krediya' && !detail.classList.contains('hidden'))) {
       const otherId = selected?.plataforma !== 'krediya' && !detail.classList.contains('hidden') ? selected?.id : null;
       if (!otherId) return pendingPriceVerification ? pendingPriceVerification() : false;
       if (priceEditorBusy) { $('lastUpdated').textContent = 'Espera a que termine la verificación en curso y vuelve a actualizar.'; return false; }

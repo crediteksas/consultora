@@ -52,3 +52,74 @@ test('fecha y totales de la fila pertenecen solo al subconjunto seleccionado',()
  assert.match(html,/2026-12-22/);assert.doesNotMatch(html,/2026-12-01<\/td><td>krediya/);
  assert.match(html,/<td>200<\/td>/);assert.doesNotMatch(html,/<td>300<\/td>/);assert.match(html,/Solo registros que coinciden/);
 });
+
+const {previewTotals,filePaymentSummary,fileNextAction}=Function(
+ src.slice(src.indexOf('  const awaitingCalculation ='),src.indexOf('  function statesForMode('))+
+ helpers+';return {previewTotals,filePaymentSummary,fileNextAction}',
+)();
+const mixed={
+ id:'mixto', plataforma:'krediya', estado:'importada', listIssues:[], cutScope:{label:'Lote principal'},
+ liquidation_operations:[
+  {id:'aliado',reconocida:true,tipo_establecimiento:'aliado',ejecutivo_id:'operador'},
+  {id:'tienda',reconocida:true,tipo_establecimiento:'propia'},
+  {id:'excluida',reconocida:false,tipo_establecimiento:'aliado'}
+ ],
+ automaticContexts:[
+  {operation_id:'tienda',pagamos_aplicado:350000,automatica:{disponible:true,giro:'250000.00',bonos:0,utilidad_neta:'-1000.50'}},
+  {operation_id:'aliado',pagamos_aplicado:590000,automatica:{disponible:true,giro:490000,bonos:50000,utilidad_neta:106229.09}}
+ ]
+};
+const approved={id:'previa',plataforma:'krediya',estado:'aprobada',approved_at:'2026-12-23',cutScope:{label:'Lote anterior'},
+ total_pago_aliados:150000,total_pago_tiendas:70000,total_bonos:50000,total_utilidad_creditek:41000,total_pagar:200000};
+const orders=[
+ {id:'giro',liquidation_id:'previa',valor:'150000.00',estado:'pagado',fecha_pagada:'2026-12-23'},
+ {id:'bono',liquidation_id:'previa',valor:50000,estado:'pendiente'}
+];
+
+test('el cruce de tienda propia entra en comercios y queda fuera del giro a Tesorería',()=>{
+ assert.deepEqual(previewTotals(mixed),[740000,50000,105228.59,540000]);
+ assert.deepEqual(groupTotals([mixed,approved]),[960000,100000,146228.59,740000]);
+ assert.equal(filePaymentSummary([mixed,approved],orders),150000);
+ assert.deepEqual(fileNextAction(mixed),['calculate','Liquidar lote']);
+});
+
+test('un PAGAMOS faltante impide totalizar o liquidar el archivo y no convierte un importe desconocido en cero',()=>{
+ const pending={...mixed,missingPagamosIds:new Set(['aliado'])};
+ assert.equal(previewTotals(pending),null);
+ assert.equal(groupTotals([pending,approved]),null);
+ assert.equal(fileNextAction(pending),null);
+ const [own,ally]=mixed.automaticContexts;
+ for(const contexts of [[own],[own,own],[own,{...ally,automatica:{disponible:false}}],[own,{...ally,automatica:{...ally.automatica,giro:null}}]])
+  assert.equal(previewTotals({...mixed,automaticContexts:contexts}),null);
+ for(const value of [null,0,undefined])
+  assert.equal(fileNextAction({...mixed,automaticContexts:[own,{...ally,pagamos_aplicado:value}]}),null);
+});
+
+test('pagado incluye solo giros realizados o conciliados y exige órdenes completas por liquidación',()=>{
+ const [principal,bonus]=orders;
+ const paid=estado=>filePaymentSummary([approved],[principal,{...bonus,estado}]);
+ assert.equal(paid('programado'),150000);
+ assert.equal(paid('conciliado'),200000);
+ assert.equal(filePaymentSummary([approved],orders.map(order=>({...order,estado:'pendiente',fecha_pagada:null}))),0);
+ assert.equal(filePaymentSummary([approved],[...orders,{...bonus,id:'anulada',estado:'anulado',valor:0}]),150000);
+ for(const incomplete of [null,[],[principal],[bonus],[principal,{...bonus,id:principal.id}],
+    [principal,{...bonus,liquidation_id:'otra'}],[principal,{...bonus,fecha_pagada:'2026-12-23'}],
+    [principal,{...bonus,valor:49999.99}],[principal,{...bonus,estado:'desconocido'}]])
+  assert.equal(filePaymentSummary([approved],incomplete),null);
+ const second={...approved,id:'otra'};
+ // El total global coincide, pero no pertenecen a la misma liquidación.
+ assert.equal(filePaymentSummary([approved,second],[{...principal,valor:400000}]),null);
+ assert.equal(filePaymentSummary([mixed],[{...principal,liquidation_id:mixed.id}]),null);
+});
+
+test('cada registro usa su siguiente acción sin repetir cálculos, revisiones o aprobaciones',()=>{
+ const protectedBatch={...mixed,protectExistingOrders:true};
+ assert.equal(previewTotals(protectedBatch),null);
+ assert.equal(fileNextAction(protectedBatch),null);
+ assert.deepEqual(fileNextAction({...protectedBatch,estado:'calculada'}),['review','Marcar como revisada']);
+ assert.deepEqual(fileNextAction({...protectedBatch,estado:'revisada'}),['approve','Aprobar liquidación']);
+ for(const blocked of [approved,{...approved,estado:'revisada'},{...mixed,frozen_at:'2026-12-23'},
+    {...mixed,cutScope:null},{...mixed,listIssues:null},{...mixed,liquidation_operations:[]}])
+  assert.equal(fileNextAction(blocked),null);
+ assert.equal(previewTotals({...mixed,approved_at:'2026-12-23'}),null);
+});

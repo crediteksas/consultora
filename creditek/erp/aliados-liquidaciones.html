@@ -112,15 +112,18 @@
 <link rel="stylesheet" href="kora-finish.css?v=1.0.0" media="screen">
 </head><body class="liquidations-view" data-kora-requires-auth="true" data-kora-finish="2026.11">
 <div id="app" class="hidden"><div id="accessDenied" class="denied hidden"><div><h2>Acceso denegado</h2><p>Tu usuario no tiene permiso para consultar Creditek Aliados.</p></div></div><div id="liquidationsContent" class="main-content hidden"><main class="page">
-<div class="page-top"><div><h1>Creditek Aliados</h1><div class="muted">Liquidaciones de PayJoy, ALO Credit, Krediya, Addi y eCredit</div></div><div class="actions"><button class="btn secondary" id="openKrediyaTariff">Tarifario Krediya</button><button class="btn secondary" id="refreshBatches">Actualizar</button><button class="btn primary" id="newImport">Nueva importación</button></div></div>
+<div class="page-top" id="batchHeader"><div data-list-only><h1>Creditek Aliados</h1><div class="muted">Liquidaciones de PayJoy, ALO Credit, Krediya, Addi y eCredit</div></div><div class="actions"><button class="btn secondary" data-list-only id="openKrediyaTariff">Tarifario Krediya</button><button class="btn secondary" id="refreshBatches">Actualizar</button><button class="btn primary" data-list-only id="newImport">Nueva importación</button></div></div>
 <p class="muted list-alert" id="ecreditEstado" role="status"></p>
 <p class="muted list-alert" id="addiListError" role="status"></p>
 <section class="card" id="monthlySummary" aria-live="polite">Consultando utilidad del mes…</section>
-<section class="card"><div class="page-top" style="margin-bottom:0"><div class="tabs" style="margin:0"><button class="btn secondary active" id="showWeek">Liquidado esta semana (0)</button><button class="btn secondary" id="showPending">Pendientes (0)</button><button class="btn secondary" id="showHistory">Consultar historial (0)</button></div><div class="muted" id="lastUpdated">Consultando información…</div></div><p class="muted" id="listPeriod"></p></section>
-<section class="card"><div class="filters"><select class="control" id="filterPlatform"><option value="">Todas las plataformas</option><option value="payjoy">PayJoy</option><option value="alo">ALO Credit</option><option value="krediya">Krediya</option><option value="addi">Addi</option><option value="ecredit">eCredit</option></select><select class="control" id="filterState"><option value="">Todos los estados</option></select><input class="control" id="filterSearch" placeholder="Venta, tienda, IMEI o liquidación"></div></section>
+<section class="card" id="batchTabs"><div class="page-top" style="margin-bottom:0"><div class="tabs" data-list-only style="margin:0"><button class="btn secondary active" id="showWeek">Liquidado esta semana (0)</button><button class="btn secondary" id="showPending">Pendientes (0)</button><button class="btn secondary" id="showHistory">Consultar historial (0)</button></div><div class="muted" id="lastUpdated">Consultando información…</div></div><p class="muted" id="listPeriod"></p></section>
+<section class="card" data-list-only><div class="filters"><select class="control" id="filterPlatform"><option value="">Todas las plataformas</option><option value="payjoy">PayJoy</option><option value="alo">ALO Credit</option><option value="krediya">Krediya</option><option value="addi">Addi</option><option value="ecredit">eCredit</option></select><select class="control" id="filterState"><option value="">Todos los estados</option></select><input class="control" id="filterSearch" placeholder="Venta, tienda, IMEI o liquidación"></div></section>
 <section class="table-wrap batches-table"><table><thead><tr><th id="batchDateHeader">Liquidada</th><th>Plataforma</th><th>Corte</th><th id="batchStateHeader">Estado</th><th>Operaciones</th><th>Pago a comercios</th><th>Bonos</th><th>Margen liquidado</th><th>Total a pagar</th><th>Detalle</th></tr></thead><tbody id="batches"></tbody></table></section>
 <section class="card hidden" id="groupDetail" aria-live="polite" tabindex="-1">
   <div class="page-top"><div><h2 id="groupDetailTitle">Detalle de liquidación</h2><p class="muted" id="groupDetailStatus"></p></div><button type="button" class="btn secondary" id="closeGroupDetail">Cerrar detalle</button></div>
+  <div id="fileMetrics"></div>
+  <div class="workflow-group" id="fileActions"></div>
+  <p id="fileActionResult" role="status" class="hidden"></p>
   <div id="fileOperationControls" class="krediya-review-controls hidden">
     <label>Buscar referencia, cliente o IMEI<input class="control" id="fileSearch"></label>
     <label>Tienda<select class="control" id="fileStore"></select></label>
@@ -137,8 +140,9 @@
   </div>
   <div id="ecreditVentas"></div>
 </section>
-<section class="card hidden" id="addiFollowup" aria-live="polite"><h2>Detalle de liquidación · Addi</h2><p class="muted" id="addiFollowupStatus">Consultando crédito…</p><p class="muted">Addi descuenta 7,5 % y el IVA de esa tarifa. El cobro bancario se concilia por separado.</p><div class="table-wrap"><table><thead><tr><th>Venta / tienda</th><th>Crédito</th><th>Descuento Addi</th><th>Neto Addi</th><th>A tienda</th><th>Utilidad</th><th>Pago Addi</th><th>Estado / acción</th></tr></thead><tbody id="addiFollowupRows"></tbody><tfoot id="addiFollowupTotals"></tfoot></table></div><p class="muted">El detalle de diferencias se abre desde el crédito; <a href="banco-creditek.html?vista=cobros">Banco Creditek</a> confirma el pago real.</p></section>
+<section class="card hidden" id="addiFollowup" aria-live="polite"><div class="page-top"><h2>Detalle de liquidación · Addi</h2><button type="button" class="btn secondary" id="closeAddiDetail">Cerrar detalle</button></div><p class="muted" id="addiFollowupStatus">Consultando crédito…</p><p class="muted">Addi descuenta 7,5 % y el IVA de esa tarifa. El cobro bancario se concilia por separado.</p><div class="table-wrap"><table><thead><tr><th>Venta / tienda</th><th>Crédito</th><th>Descuento Addi</th><th>Neto Addi</th><th>A tienda</th><th>Utilidad</th><th>Pago Addi</th><th>Estado / acción</th></tr></thead><tbody id="addiFollowupRows"></tbody><tfoot id="addiFollowupTotals"></tfoot></table></div><p class="muted">El detalle de diferencias se abre desde el crédito; <a href="banco-creditek.html?vista=cobros">Banco Creditek</a> confirma el pago real.</p></section>
 <div class="card error hidden" id="detailVerification" role="alert"><span id="detailVerificationMessage"></span> <button type="button" class="btn secondary" id="retryDetailVerification">Actualizar información</button></div>
+<div id="detailExit"><button type="button" class="btn secondary" id="closeDetail">Cerrar detalle</button></div>
 <section id="detail" class="hidden">
   <div class="card batch-workflow"><div class="page-top"><div><h2 id="detailTitle">Detalle</h2><div id="batchScope"></div><div class="muted">Estado actual: <strong id="currentState">—</strong></div></div></div>
     <div class="workflow-group"><h3>Acciones del lote</h3><div class="actions" aria-label="Acciones del lote en orden"><button class="btn secondary" id="validate">Validar</button><button class="btn secondary" id="calculate">Calcular</button><button class="btn secondary" id="review">Marcar como revisada</button><button class="btn primary" id="approve">Aprobar liquidación</button></div></div>
@@ -151,6 +155,23 @@
 </section>
 </main></div></div>
 <style>
+/* El detalle sustituye a la bandeja sin desmontar sus filtros ni sus filas. */
+#liquidationsContent .page:has(> #groupDetail:not(.hidden), > #detail:not(.hidden), > #addiFollowup:not(.hidden), > #ecreditLiquidaciones:not([hidden]))
+  :is([data-list-only], .list-alert, #monthlySummary, #listPeriod, .batches-table){display:none!important}
+#liquidationsContent .page:has(> #groupDetail:not(.hidden), > #detail:not(.hidden))
+  :is(#batchHeader, #batchHeader > .actions, #batchTabs, #batchTabs > .page-top){display:contents!important}
+#liquidationsContent .page:has(> #groupDetail:not(.hidden), > #detail:not(.hidden)) #lastUpdated{display:inline;margin-inline-start:12px}
+#liquidationsContent .page:has(> #addiFollowup:not(.hidden), > #ecreditLiquidaciones:not([hidden]))
+  :is(#batchHeader, #batchTabs){display:none!important}
+#liquidationsContent #detailExit:not(:has(+ #detail:not(.hidden))){display:none!important}
+#detailExit{display:flex;justify-content:flex-end;scroll-margin-top:100px;margin:12px 0}
+#groupDetail{margin-top:14px}
+#fileActions:empty{display:none}
+#fileActions .actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:8px 0}
+#fileActions .actions + .actions{border-top:1px solid var(--border)}
+#fileActions .actions>div{flex:1 1 320px;overflow-wrap:anywhere}
+#fileActions small{display:block}
+#fileMetrics .metric strong{overflow-wrap:anywhere}
 #batchScope:empty{display:none}
 #batchScope .cut-scope>*{display:block;font-size:14px}
 #batchScope .cut-scope strong{color:#006d74;font-weight:700;font-size:15px}
@@ -169,7 +190,8 @@
 #groupDetail .operation-status{flex-shrink:1;overflow-wrap:anywhere}
 #groupDetail .operation-actions{display:flex;flex-wrap:wrap;gap:8px}
 #detail[data-unverified="true"] > *{visibility:hidden}
-#detailVerification{position:sticky;top:110px;z-index:2}
+#detailVerification{position:static;scroll-margin-top:110px}
+#detailVerification:has(~ #detail[data-unverified="true"]:not(.hidden)){position:sticky;top:110px;z-index:2}
 
 @media(max-width:700px){#liquidationsContent .batches-table td:nth-child(6):before{content:'Pago a comercios'}}
 </style>
@@ -177,4 +199,4 @@
 <div class="modal" id="importModal"><div class="modal-box"><div class="page-top"><h2>Nueva importación</h2><button class="btn secondary" id="closeImport" data-kora-finish-role="dismiss">Cerrar</button></div><div class="grid"><label>Plataforma<select class="control" id="importPlatform"><option value="payjoy">PayJoy</option><option value="alo">ALO Credit</option><option value="krediya">Krediya</option></select></label><label>Fecha de corte<input class="control" id="cutoff" type="date"></label><label>Periodo desde<input class="control" id="periodFrom" type="date"></label><label>Periodo hasta<input class="control" id="periodTo" type="date"></label></div><div class="drop" style="margin-top:16px"><input id="file" type="file" accept=".xlsx,.xls"><p class="muted">El archivo original se conserva; KORA no genera otro Excel.</p></div><div id="preview" class="hidden"><div class="grid" id="previewMetrics" style="margin-top:16px"></div><div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Detalle</th></tr></thead><tbody id="previewIssues"></tbody></table></div></div><div class="error" id="importError"></div><div class="actions" style="justify-content:flex-end;margin-top:16px"><button class="btn secondary" id="validateImport">Validar archivo</button><button class="btn primary" id="saveImport" disabled>Guardar importación</button></div></div></div>
 <div class="modal" id="priceEditor" role="dialog" aria-modal="true" aria-labelledby="priceEditorTitle"><div class="modal-box"><div class="page-top"><h2 id="priceEditorTitle">Corregir PVP y PAGAMOS de esta venta</h2><button class="btn secondary" id="closePriceEditor" type="button" data-kora-finish-role="dismiss">Cerrar</button></div><div id="priceEditorContent"></div></div></div>
 <div class="modal" id="instructionEditor" role="dialog" aria-modal="true" aria-labelledby="instructionEditorTitle"><div class="modal-box"><div class="page-top"><h2 id="instructionEditorTitle">Instrucción para Maythe · Krediya</h2><button class="btn secondary" id="closeInstructionEditor" type="button" data-kora-finish-role="dismiss">Cerrar</button></div><div id="instructionContent"></div></div></div>
-<link rel="stylesheet" href="krediya-review-ui.css?v=1.0.2"><script src="krediya-review-ui.js?v=1.0.0"></script><script src="aliados-cuentas-domain.js?v=2.0.1"></script><script src="krediya-gestiones.js?v=1.1.0"></script><link rel="stylesheet" href="krediya-tarifario.css?v=1.0.1"><script src="krediya-tarifario.js?v=1.4.2"></script><script src="liquidaciones-importaciones.js?v=1.0.2"></script><link rel="stylesheet" href="liquidaciones-comercios.css?v=1.0.0"><script src="liquidaciones-comercios.js?v=1.0.0"></script><script src="tesoreria-preparacion.js?v=1.3.0"></script><script src="liquidaciones-import-validation.js?v=1.0.0"></script><script src="liquidaciones-excel.js?v=1.2.1"></script><script src="aliados-reversiones-domain.js?v=1.0.0"></script><script src="tablero-ejecutivos.js?v=1.1.0"></script><script src="tablero-utilidad.js?v=1.0.4"></script><script src="aliados-liquidaciones-app.js?v=2.15.3"></script></body></html>
+<link rel="stylesheet" href="krediya-review-ui.css?v=1.0.2"><script src="krediya-review-ui.js?v=1.0.0"></script><script src="aliados-cuentas-domain.js?v=2.0.1"></script><script src="krediya-gestiones.js?v=1.1.0"></script><link rel="stylesheet" href="krediya-tarifario.css?v=1.0.1"><script src="krediya-tarifario.js?v=1.4.2"></script><script src="liquidaciones-importaciones.js?v=1.0.2"></script><link rel="stylesheet" href="liquidaciones-comercios.css?v=1.0.0"><script src="liquidaciones-comercios.js?v=1.0.0"></script><script src="tesoreria-preparacion.js?v=1.3.0"></script><script src="liquidaciones-import-validation.js?v=1.0.0"></script><script src="liquidaciones-excel.js?v=1.2.1"></script><script src="aliados-reversiones-domain.js?v=1.0.0"></script><script src="tablero-ejecutivos.js?v=1.1.0"></script><script src="tablero-utilidad.js?v=1.0.4"></script><script src="aliados-liquidaciones-app.js?v=2.15.4"></script></body></html>

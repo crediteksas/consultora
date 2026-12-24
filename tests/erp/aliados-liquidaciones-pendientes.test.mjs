@@ -21,7 +21,10 @@ test('los estados terminados se consultan desde un historial separado', () => {
 test('la pantalla permite actualizar y muestra la hora de la última consulta', () => {
   assert.match(html, /id="refreshBatches">Actualizar</);
   assert.match(html, /id="lastUpdated">Consultando información/);
-  assert.match(app, /refreshBatches'\)\.onclick = loadBatches/);
+  assert.match(app, /refreshBatches'\)\.onclick = refreshVerifiedDetail/);
+  const refresh = app.slice(app.indexOf('async function refreshVerifiedDetail()'), app.indexOf("$('refreshBatches').onclick"));
+  assert.match(refresh, /await loadBatches\(\)/);
+  assert.match(refresh, /await openDetail\(selectedId,\{preservePosition:true/);
   assert.match(app, /lastUpdated'\)\.textContent = `Actualizado/);
 });
 

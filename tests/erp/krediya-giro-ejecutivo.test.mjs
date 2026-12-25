@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-const {executiveTransfers,transferRows}=createRequire(import.meta.url)('../../creditek/erp/tesoreria-pagos-unificados.js');
+const {fileTransfers,transferRows}=createRequire(import.meta.url)('../../creditek/erp/tesoreria-pagos-unificados.js');
 function payment(id,patch={}) {
   return {id,report_ref:'PO-'+id,liquidation_id:'L'+id,payment_kind:'ejecutivo',beneficiary_id:'E',bank_account_id:'C',
     platform_snapshot:'krediya',cutoff_snapshot:'2026-12-20',estado:'programado',authorized_by:'A',authorized_at:'2026-12-24',
@@ -16,14 +16,14 @@ test('misma fecha no mezcla archivos, beneficiarios, destinos, pagos cerrados ni
     payment(9,{bank_account_id:'otra'}),payment(10,{authorized_at:null}),payment(11,{recovery_review_required:true}),
     payment(12,{payment_kind:'aliado'}),payment(13),payment(14,{cutoff_snapshot:'2026-12-19'})];
   const archived={payment_dispatch_items:[{report_ref:'PO-13',snapshot:rows[12]}]};
-  const result=await executiveTransfers(rows,[archived],sources);
+  const result=await fileTransfers(rows,[archived],sources);
   assert.deepEqual([...result.keys()],[1,2]);
   assert.deepEqual(result.get(1),{file_id:'uno',refs:['PO-1','PO-2']});
   assert.equal(transferRows(rows).length,rows.length,'sin marcador cada referencia sigue siendo individual');
 });
 test('preserva importes, rechaza grupos incompletos y evita mezclar giros informados o adiciones',async()=>{
   const rows=[payment(1,{valor:'150.51'}),payment(2,{valor:'50.49'})];
-  const result=await executiveTransfers(rows,[],sources);
+  const result=await fileTransfers(rows,[],sources);
   const marked=rows.map(p=>({...p,executive_transfer:result.get(p.id)}));
   const items=marked.map(snapshot=>({snapshot,report_ref:snapshot.report_ref,reported_paid:false}));
   const saved=structuredClone(items);
@@ -36,6 +36,6 @@ test('preserva importes, rechaza grupos incompletos y evita mezclar giros inform
   assert.throws(()=>transferRows([marked[0],{...marked[1],dispatch_addition:{added_at:'otra'}}],items),/referencias/);
   items[0].reported_paid=true;
   assert.throws(()=>transferRows(marked,items),/referencias/);
-  const replay=await executiveTransfers(rows,[{payment_dispatch_items:items}],()=>assert.fail('No reconstruir el giro ya emitido'));
+  const replay=await fileTransfers(rows,[{payment_dispatch_items:items}],()=>assert.fail('No reconstruir el giro ya emitido'));
   assert.deepEqual(replay,result);
 });

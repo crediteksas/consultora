@@ -351,7 +351,7 @@
       addiLiquidations,
       addiCandidatesResult,
       paymentDestinationCorrections,
-      dispatches,
+      savedDispatches,
       supplierBankPayments,
       liquidations,
     ] = await runTreasuryLoadTasks([
@@ -398,7 +398,8 @@
       throw error;
     });
     if (revision !== treasuryLoadRevision || view !== treasuryView) return;
-    const transfers=await window.CreditekPagosUnificados.executiveTransfers(payments,dispatches,
+    const dispatches=window.CreditekPagosUnificados.projectAllyDispatches(savedDispatches,payments);
+    const transfers=await window.CreditekPagosUnificados.fileTransfers(payments,dispatches,
       ids=>loadCompensations('liquidation_source_rows','id,liquidation_id,file_id','liquidation_id',q=>q.in('liquidation_id',ids)));
     if (revision !== treasuryLoadRevision || view !== treasuryView) return;
     data = {
@@ -428,7 +429,7 @@
       liquidations,
     };
     data.payments = payments.map(p => transfers.has(p.id)
-      ? {...normalizePayment(p),executive_transfer:transfers.get(p.id)} : normalizePayment(p));
+      ? {...normalizePayment(p),[p.payment_kind==='aliado'?'ally_transfer':'executive_transfer']:transfers.get(p.id)} : normalizePayment(p));
     data.dispatches.forEach(d=>d.payment_dispatch_items.sort((a,b)=>a.position-b.position));
     fillCompensationStores();
     render();
@@ -543,7 +544,7 @@
         paginas('payment_dispatches',columns,'created_at',q => instants(q.is('original_issued_at',null),'created_at')),
       ]);
       if (!vigente()) return {};
-      const dispatches = groups.flat();
+      const dispatches = groups.flat(), liveOrders=[];
       const supports = new Map();
       const bySource = new Map();
       for (const d of dispatches) {
@@ -568,11 +569,15 @@
         const values = [...ids];
         for (let i=0; i<values.length; i+=100) {
           if (!vigente()) return {};
-          const rows = await safe(sb.from(table).select('id,'+path).in('id',values.slice(i,i+100)));
+          const columns=prefix==='PO'
+            ? 'id,liquidation_id,beneficiary_id,bank_account_id,bank_snapshot,payment_kind,platform_snapshot,cutoff_snapshot,estado,valor,authorized_by,authorized_at,fecha_pagada,paid_by,soporte_path,recovery_review_required,historico_inicial'
+            : 'id,'+path;
+          const rows = await safe(sb.from(table).select(columns).in('id',values.slice(i,i+100)));
+          if(prefix==='PO') liveOrders.push(...rows);
           for (const row of rows) if (row[path]) supports.set(prefix+'-'+row.id,row[path]);
         }
       }
-      return {dispatches, supports};
+      return {dispatches:window.CreditekPagosUnificados.projectAllyDispatches(dispatches,liveOrders), supports};
     }
     const legacy = q => q.eq('historico_inicial',true).is('fecha_pagada',null);
     const groups = await Promise.all([
@@ -708,13 +713,16 @@
       })
       .map((row) => row.payment);
   }
+  const transferMarker=p=>window.CreditekPagosUnificados.markerOf(p);
   function paymentGroups(kind, queue = "authorization") {
     const groups = new Map();
     const source = paymentsForCurrentView().filter((x) => x.payment_kind === kind && (treasuryView === "history" || (paymentAuthorizationStates.has(x.id) ? queue === 'authorization' : window.CreditekTesoreriaTercerizacion.paymentQueue(x) === queue)));
     const visible = treasuryView === "history" ? filtered(source) : source;
     for (const payment of visible) {
       const key = paymentAuthorizationStates.has(payment.id) ? payment.id :
-        payment.executive_transfer ? JSON.stringify(payment.executive_transfer.refs) :
+        transferMarker(payment) ? JSON.stringify(transferMarker(payment).refs) :
+        // Las liquidaciones sin vínculo de giro no deben compartir comprobante con otro archivo.
+        payment.payment_kind==='aliado' && queue==='support' && payment.liquidation_id ? payment.id :
         window.CreditekTesoreriaTercerizacion.paymentGroupKey(payment);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(payment);
@@ -743,15 +751,15 @@
             : '<span class="approval-pending">Sin ejecutivo asignado</span>',
           issued = group.map(x=>dispatchItem(`PO-${x.id}`)).filter(Boolean),
           reported = issued.filter(x=>x.reported_paid),
-          action = p.executive_transfer && (!completeTransfer(group) || !group.every(x=>paymentReady(x).ready) ||
+          action = transferMarker(p) && (!completeTransfer(group) || !group.every(x=>paymentReady(x).ready) ||
               (issued.length && (issued.length!==group.length || new Set(issued.map(i=>i.dispatch_id)).size!==1 ||
                 (reported.length && reported.length!==group.length))))
-            ? '<span class="approval-pending">Verifica el giro completo del ejecutivo antes de registrar el soporte.</span>'
+            ? '<span class="approval-pending">Verifica el giro completo antes de registrar el soporte.</span>'
             : group.length > 1 && group.every(x => paymentReady(x).ready)
               ? `<button class="btn primary" data-payment-group="${ids}">Adjuntar soporte y registrar</button>`
               : paymentAction(p, missing);
         return `<article class="payment-card">
-  <div class="payment-card__top"><div><div class="payment-card__title">${business ? `${esc(business)} <span class="payment-card__holder">· Titular: ${esc(p.beneficiary_name)}</span>` : esc(p.beneficiary_name)}</div><div class="payment-card__ref">${group.length > 1 ? `${p.executive_transfer ? "1 giro · " : ""}${group.length} órdenes consolidadas` : `Orden PO-${shortId(p.id)}`} · ${esc([...new Set(group.map((x) => platformName(x.platform_snapshot)))].join(", "))}</div></div>${p.historico_inicial ? badge("pagado", "Histórico pagado") : badge(p.estado)}</div>
+  <div class="payment-card__top"><div><div class="payment-card__title">${business ? `${esc(business)} <span class="payment-card__holder">· Titular: ${esc(p.beneficiary_name)}</span>` : esc(p.beneficiary_name)}</div><div class="payment-card__ref">${group.length > 1 ? `${transferMarker(p) ? "1 giro · " : ""}${group.length} órdenes consolidadas` : `Orden PO-${shortId(p.id)}`} · ${esc([...new Set(group.map((x) => platformName(x.platform_snapshot)))].join(", "))}</div></div>${p.historico_inicial ? badge("pagado", "Histórico pagado") : badge(p.estado)}</div>
   <p class="payment-card__ref">Liquidación: ${window.CreditekTesoreriaTercerizacion.loteAutorizado(p)?'aprobada':'pendiente de aprobación'} · Pago: ${esc(p.estado)}</p>
   ${kind === "aliado" ? `<p class="payment-card__executive"><strong>${executives.length > 1 ? "Ejecutivos" : "Ejecutivo"}:</strong> ${executiveText}</p>` : ""}
   <div class="payment-card__grid"><div class="payment-field"><small>${kind === "ejecutivo" ? "Bonificación total" : "Valor total a girar"}</small><strong>${cop(total)}</strong></div><div class="payment-field"><small>${kind === "ejecutivo" ? "Periodos" : "Cortes"}</small><strong>${esc([...new Set(group.map((x) => date(x.cutoff_snapshot)))].join(", "))}</strong></div><div class="payment-field"><small>Operaciones</small><strong>${operations}</strong></div><div class="payment-field"><small>Cuenta destino</small><strong>${mask(p.bank_snapshot)}</strong>${missing.length ? `<span class="approval-pending">Falta: ${esc(missing.join(", "))}</span>` : ""}</div></div>
@@ -920,7 +928,7 @@
     $("#authorizedPaymentsSection").classList.toggle("hidden", treasuryView !== "supports");
     $("#authorizedAllyPayments").innerHTML = historical ? "" : paymentCards("aliado", "support");
     $("#authorizedExecutivePayments").innerHTML = historical ? "" : paymentCards("ejecutivo", "support");
-    $("#authorizedPaymentsCount").textContent = historical ? 0 : ["aliado", "ejecutivo"].reduce((n, kind) => n + paymentGroups(kind, "support").flat().length, 0);
+    $("#authorizedPaymentsCount").textContent = historical ? 0 : ["aliado", "ejecutivo"].reduce((n, kind) => n + paymentGroups(kind, "support").length, 0);
     const expenseSource = data.movements.filter((x) => {
         if (!x.aliados_gasto_id) return false;
         const closed = ["pagado", "conciliado", "rechazado", "anulado"].includes(x.status);
@@ -1385,12 +1393,12 @@
   function openPaymentDetail(id) {
     const p = treasuryView === 'history' ? currentHistory().visible.find(r=>r.id===id)?.paymentRow?.payment : data.payments?.find(x=>x.id===id);
     if (!p) return;
-    const parts=p.executive_transfer ? data.payments.filter(x=>p.executive_transfer.refs.includes('PO-'+x.id)) : [p];
+    const parts=transferMarker(p) ? data.payments.filter(x=>transferMarker(p).refs.includes('PO-'+x.id)) : [p];
     const bank = p.bank_snapshot || {},
       executives = paymentExecutiveNames(p),
       authorized = window.CreditekTesoreriaTercerizacion.pagoAutorizado(p);
     $("#paymentDetailBody").innerHTML = `<div class="payment-detail-grid">
- <div><small>${p.executive_transfer?'Un solo giro':'Orden KORA'}</small><strong>${parts.map(x=>'PO-'+shortId(x.id)).join(' · ')}</strong></div><div><small>Estado</small><strong>${p.historico_inicial ? "Histórico pagado · sin soporte requerido" : esc(String(p.estado || "—").replaceAll("_", " "))}</strong></div>
+ <div><small>${transferMarker(p)?'Un solo giro':'Orden KORA'}</small><strong>${parts.map(x=>'PO-'+shortId(x.id)).join(' · ')}</strong></div><div><small>Estado</small><strong>${p.historico_inicial ? "Histórico pagado · sin soporte requerido" : esc(String(p.estado || "—").replaceAll("_", " "))}</strong></div>
  <div><small>Negocio relacionado</small><strong>${esc(paymentBusinessName(p) || "No aplica")}</strong></div><div><small>Titular / beneficiario</small><strong>${esc(p.beneficiary_name)}</strong></div>
  ${p.payment_kind === "aliado" ? `<div><small>Ejecutivo</small><strong>${executives.length ? esc(executives.join(", ")) : "Sin ejecutivo asignado"}</strong></div>` : ""}
  <div><small>Identificación</small><strong>${esc(p.beneficiary_identification)}</strong></div><div><small>Fecha real del pago</small><strong>${esc(window.CreditekTesoreriaTercerizacion.historyDay(p.fecha_pagada) || "—")}</strong></div>
@@ -1455,7 +1463,7 @@
   }
   function completeTransfer(payments,ids) {
     if(ids && payments.length!==ids.length) return false;
-    if(!payments.some(p=>p.executive_transfer)) return true;
+    if(!payments.some(p=>transferMarker(p))) return true;
     try {
       const rows=payments.map(p=>({...p,report_ref:'PO-'+p.id}));
       return window.CreditekPagosUnificados.transferRows(rows).length===1;
@@ -1472,7 +1480,7 @@
     if (blocked.length) return notice(blocked.map(x=>x.check.reason).join('. '),true);
     const total = payments.reduce((n, p) => n + Number(p.valor), 0);
     $("#paymentSupportSummary").textContent =
-      `${payments[0].beneficiary_name} · ${payments[0].executive_transfer ? "1 giro · " : ""}${payments.length} ${payments.length === 1 ? "orden" : "órdenes"} · ${cop(total)}`;
+      `${payments[0].beneficiary_name} · ${transferMarker(payments[0]) ? "1 giro · " : ""}${payments.length} ${payments.length === 1 ? "orden" : "órdenes"} · ${cop(total)}`;
     $("#paymentSupportError").classList.add("hidden");
     $("#paymentSupportSelected").classList.add("hidden");
     showPaymentModal($("#paymentSupportModal"));
@@ -1632,11 +1640,11 @@
   }
   function dispatchLines(d) {
     const items=d?.payment_dispatch_items||[];
-    if(!items.some(i=>i.snapshot?.executive_transfer)) return items.map(item=>({payment:item.snapshot,parts:[item]}));
+    if(!items.some(i=>transferMarker(i.snapshot))) return items.map(item=>({payment:item.snapshot,parts:[item]}));
     const byRef=new Map(items.map(i=>[i.report_ref,i]));
     try {
       return window.CreditekPagosUnificados.transferRows(items.map(i=>i.snapshot),items)
-        .map(p=>({payment:p,parts:(p.executive_transfer?.refs||[p.report_ref]).map(ref=>byRef.get(ref))}));
+        .map(p=>({payment:p,parts:(transferMarker(p)?.refs||[p.report_ref]).map(ref=>byRef.get(ref))}));
     } catch {
       return items.map(item=>({payment:item.snapshot,parts:[item]}));
     }
@@ -1698,10 +1706,11 @@
     return missing;
   }
   function reportSignature(p) {
+    const marker=transferMarker(p);
     return JSON.stringify([p.report_ref,p.valor,p.beneficiary_name,p.beneficiary_identification,
       p.bank_snapshot?.bank,p.bank_snapshot?.account_type,p.bank_snapshot?.account_number,
       p.concept,p.report_platform,p.report_date,p.report_business,p.destination_instructions,
-      p.executive_transfer ? [p.executive_transfer.file_id,p.executive_transfer.refs,p.beneficiary_id,p.bank_account_id,p.bank_snapshot] : null]);
+      marker ? [marker.file_id,marker.refs,p.payment_kind,p.beneficiary_id,p.bank_account_id,p.bank_snapshot] : null]);
   }
   function pendingDestinationCorrection(p) {
     const kind=p.report_ref?.startsWith('FIN-')?'financial_entry':p.report_ref?.startsWith('TM-')?'treasury_movement':null;
@@ -1752,7 +1761,7 @@
         const action=pending?`<p>Datos ya preparados por Maite; actualiza la lista. No hay una autorización separada del destino.</p>`:
           missing.length&&kind&&profile?.id==='d1782db6-bacc-4caf-af6f-ce1b8d1c0391'?destinationCorrectionForm(p):'';
         const validation=pending?'<p>Datos preparados · sincronización pendiente.</p>':missing.length?`<p style="color:#b42318">Falta: ${esc(missing.join(', '))}.</p>`:p.report_ref.startsWith('BP-')?`<p>Instrucción de giro autorizada:</p><p style="white-space:pre-wrap">${esc(p.destination_instructions)}</p>`:'<p>Datos completos · listo para incluir.</p>';
-        return `<article style="border:1px solid #dbe3ea;border-radius:10px;padding:12px;margin:8px 0"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-report-ref="${esc(p.report_ref)}" ${chosen.has(p.report_ref)&&eligible?'checked':''} ${eligible?'':'disabled'}><strong>${esc(p.beneficiary_name||p.concept)}</strong> · ${cop(p.valor)} · ${esc(p.report_kind)}${p.report_platform?' · '+esc(platformName(p.report_platform)):''}</label><small>${esc(p.concept||'')}${p.transfer_parts ? ' · Corte '+esc(date(p.cutoff_snapshot)) : ''}</small>${validation}${action}</article>`;
+        return `<article style="border:1px solid #dbe3ea;border-radius:10px;padding:12px;margin:8px 0"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-report-ref="${esc(p.report_ref)}" ${chosen.has(p.report_ref)&&eligible?'checked':''} ${eligible?'':'disabled'}><strong>${p.ally_transfer && paymentBusinessName(p) ? esc(paymentBusinessName(p))+' · ' : ''}${esc(p.beneficiary_name||p.concept)}</strong> · ${cop(p.valor)} · ${esc(p.report_kind)}${p.report_platform?' · '+esc(platformName(p.report_platform)):''}</label><small>${esc(p.concept||'')}${p.transfer_parts ? ' · Corte '+esc(date(p.cutoff_snapshot)) : ''}</small>${validation}${action}</article>`;
       }).join(''):'<p>No hay pagos autorizados para esta plataforma.</p>';
       dialog.querySelector('[data-selection-summary]').textContent=`${chosen.size} seleccionado(s) · ${cop(transfers.filter(p=>chosen.has(p.report_ref)).reduce((n,p)=>n+Number(p.valor||0),0))}`;
       dialog.querySelector('[data-generate-selected]').disabled=!chosen.size;
@@ -1772,7 +1781,7 @@
     });
     dialog.querySelector('[data-generate-selected]').onclick=async()=>{
       const button=dialog.querySelector('[data-generate-selected]');if(button.disabled)return;
-      const refs=new Set(transfers.filter(p=>chosen.has(p.report_ref)).flatMap(p=>p.executive_transfer?.refs||[p.report_ref]));
+      const refs=new Set(transfers.filter(p=>chosen.has(p.report_ref)).flatMap(p=>transferMarker(p)?.refs||[p.report_ref]));
       const selected=rows.filter(p=>refs.has(p.report_ref));
       if(!selected.length)return status('Selecciona al menos un pago.');
       button.disabled=true;status('');
@@ -1858,7 +1867,7 @@
     rows=window.CreditekPagosUnificados.orderPaymentReportRows(rows,paymentBusinessName);
     const grouped=rows.some(p=>p.transfer_parts);
     const fileByLot=new Map();
-    for(const line of rows) for(const part of line.transfer_parts || []) fileByLot.set(part.liquidation_id,line.executive_transfer.file_id);
+    for(const line of rows) for(const part of line.transfer_parts || []) fileByLot.set(part.liquidation_id,(line.ally_transfer || line.executive_transfer).file_id);
     const files=new Set(rows.filter(p=>p.liquidation_id).map(p=>fileByLot.get(p.liquidation_id) || p.liquidation_id));
     // Render inside KORA: installed apps and popup blockers must not hide the order.
     const previousReport = document.getElementById('treasuryPaymentReportDialog');
@@ -1899,7 +1908,7 @@ thead{display:table-header-group}th{background:#0B1E3D;color:#fff;padding:6px 4p
 td{padding:3px 4px;border-bottom:1px solid #dfe5ec;vertical-align:top;overflow-wrap:anywhere}
 tr{break-inside:avoid}.money{text-align:right;font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .payment-number{font-size:13px;font-weight:700}.account{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
-.internal-ref{display:block;color:#64748b;font-size:8px;line-height:1.2;margin-top:2px;white-space:nowrap}
+.internal-ref{display:block;color:#64748b;font-size:8px;line-height:1.2;margin-top:2px}
 .muted{display:block;color:#536176;font-size:11px;line-height:1.2}.total td{font-size:14px;font-weight:800;padding:6px 4px;border-top:2px solid #00C4CC;background:#eefbfd}
 .trace{margin-top:6px;font-size:10.5px;line-height:1.2;color:#536176}.foot{display:flex;justify-content:space-between;gap:12px;margin-top:6px;padding-top:5px;border-top:1px solid #ccd6e0;font-size:10px;color:#536176}
 .tools{position:sticky;bottom:0;display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:10px 0;background:#fff}
@@ -1907,7 +1916,7 @@ tr{break-inside:avoid}.money{text-align:right;font-size:12px;font-weight:700;whi
 @media print{.no-print{display:none!important}}
 </style></head><body>
 <header class="head"><div class="brand"><img src="${esc(logo)}" alt="Creditek"><div><div class="eyebrow">Tesorería</div><h1>Orden de pagos ${esc(reportId)}</h1></div></div><div class="meta">${esc(generated)}<br>Responsable: ${esc(dispatch.issued_by_name || "Registro de orden anterior")}</div></header>
-<p class="trace"><strong>${dispatch.payment_dispatch_items?.every(i=>i.reported_paid)?'GIROS YA REALIZADOS · NO VOLVER A PAGAR. Pendiente adjuntar soportes.':'ORDEN EMITIDA Y GUARDADA. Consultar o reimprimir conserva el mismo consecutivo.'}</strong></p>
+<p class="trace"><strong>${dispatch.payment_dispatch_items?.every(i=>i.reported_paid)?'GIROS YA REALIZADOS · NO VOLVER A PAGAR. Pendiente adjuntar soportes.':dispatch.grouped_ally_copy?'MISMA ORDEN · Giros de aliados agrupados. Verifica los giros anteriores para evitar pagos duplicados.':'ORDEN EMITIDA Y GUARDADA. Consultar o reimprimir conserva el mismo consecutivo.'}</strong></p>
 ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${esc(new Intl.DateTimeFormat('es-CO',{dateStyle:'short',timeStyle:'short',timeZone:'America/Bogota'}).format(new Date(amendment.updatedAt)))}</strong><br>Se conservan ${amendment.originalCount} pagos anteriores y se agregan ${amendment.addedCount} por ${cop(amendment.addedTotal)}. No es una segunda orden. Antes de montar un giro, verifica si ya fue realizado; no repitas los pagos anteriores.<br>${esc(dispatch.note||'')}</p>`:''}
 <section class="summary"><span><strong>${rows.length}</strong> ${grouped ? (rows.length===1?'giro':'giros') : 'pagos autorizados'}</span><span>${grouped ? files.size+(files.size===1?' lote':' lotes') : liquidationRefs.length+' liquidaciones'}</span><span>Total <strong class="money">${cop(total)}</strong></span></section>
 <table><colgroup><col style="width:7%"><col style="width:33%"><col style="width:22.5%"><col style="width:23%"><col style="width:14.5%"></colgroup><thead><tr><th>N.º</th><th>Beneficiario</th><th>Cuenta destino</th><th>Concepto y fecha</th><th style="text-align:right">Valor</th></tr></thead><tbody>${rows.map((p, i) => {
@@ -1929,7 +1938,7 @@ ${amendment.addedCount?`<p class="trace"><strong>MISMA ORDEN ACTUALIZADA · ${es
         const shortBonus = p.liquidation_id && bonus && bonus[2] === String(p.cutoff_snapshot) && samePlatform(bonus[1]);
         const label = shortCredit ? (credit[1] + " crédito" + (Number(credit[1]) === 1 ? "" : "s") + " " + platform) : shortBonus ? "Bonos y comisiones" : concept;
         const separateBusiness = business && business !== "No aplica" && String(business).trim().toLowerCase() !== String(holder || "").trim().toLowerCase();
-        return `<tr><td><span class="payment-number">${i + 1}</span><span class="internal-ref" title="${esc(p.executive_transfer?.refs.join(', ') || p.report_ref)}">${p.transfer_parts ? p.transfer_parts.length+' refs.' : 'Ref. '+esc(String(p.report_ref || "").slice(-4).toUpperCase())}</span></td><td>${separateBusiness ? `<strong>${esc(business)}</strong><span class="muted">${esc(holder)}</span>` : `<strong>${esc(holder)}</strong>`}<span class="muted">${esc(p.bank_snapshot.holder_identification || p.beneficiary_identification)}</span>${supplier?'<span class="muted">Proveedor acreedor · titular del giro en la instrucción autorizada</span>':''}</td><td>${destination}</td><td>${esc(label)}<span class="muted">${p.liquidation_id ? `${shortCredit ? "" : esc(platform) + " "}${date(p.cutoff_snapshot)}` : `${esc(p.report_kind)} ${esc(p.report_date)}`}</span>${inclusion}</td><td class="money">${cop(p.valor)}</td></tr>`;
+        return `<tr><td><span class="payment-number">${i + 1}</span><span class="internal-ref" title="${esc((p.ally_transfer || p.executive_transfer)?.refs.join(', ') || p.report_ref)}">${p.ally_transfer && p.ally_transfer.refs.length===2 ? esc(p.ally_transfer.refs.map(ref=>ref.slice(-4).toUpperCase()).join(' · ')) : p.transfer_parts ? p.transfer_parts.length+' refs.' : 'Ref. '+esc(String(p.report_ref || "").slice(-4).toUpperCase())}</span></td><td>${separateBusiness ? `<strong>${esc(business)}</strong><span class="muted">${esc(holder)}</span>` : `<strong>${esc(holder)}</strong>`}<span class="muted">${esc(p.bank_snapshot.holder_identification || p.beneficiary_identification)}</span>${supplier?'<span class="muted">Proveedor acreedor · titular del giro en la instrucción autorizada</span>':''}</td><td>${destination}</td><td>${esc(label)}<span class="muted">${p.liquidation_id ? `${shortCredit ? "" : esc(platform) + " "}${date(p.cutoff_snapshot)}` : `${esc(p.report_kind)} ${esc(p.report_date)}`}</span>${inclusion}</td><td class="money">${cop(p.valor)}</td></tr>`;
       }).join("")}<tr class="total"><td colspan="4">${dispatch.payment_dispatch_items?.every(i=>i.reported_paid)?'TOTAL GIRADO INFORMADO':'TOTAL DE LA ORDEN'}</td><td class="money">${cop(total)}</td></tr></tbody></table>
 <section class="trace">Orden emitida. Consulta el estado de los soportes en KORA. ${dispatch.original_reference?`Referencia original: ${esc(dispatch.original_reference)}. `:''} La referencia corta es interna, no un comprobante bancario.<details class="no-print"><summary>Trazabilidad KORA · referencias completas</summary>${rows.flatMap((line, i) => (line.transfer_parts || [line]).map(p=>`<div>${i + 1} · ${esc(p.report_ref)}${p.liquidation_id ? ` · LQ-${shortId(p.liquidation_id)}` : ""} · ${esc(p.concept)}${line.transfer_parts ? ` · ${cop(p.valor)}` : ""}</div>`)).join("")}</details></section>
 <footer class="foot"><span>Creditek S.A.S. · NIT 901.259.859-0 · Valores en COP</span><span>${esc(reportId)}</span></footer>

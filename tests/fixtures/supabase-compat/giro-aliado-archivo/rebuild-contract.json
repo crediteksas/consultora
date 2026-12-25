@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "objects": [
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "name": "payment_dispatch_create",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [
+        {
+          "grantee": "authenticated",
+          "grantor": "postgres",
+          "grantable": false,
+          "privilege": "EXECUTE"
+        }
+      ],
+      "schema": "kora_private",
+      "identity": "p_request uuid, p_rows jsonb",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "5f9b76cf3d1e91f3f355d54ed8ed4b4f",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-giro-aliado-archivo.test.mjs",
+      "justification": "Se preserva el acceso a la emisión de giros al validar grupos completos de un mismo archivo, beneficiario y destino."
+    }
+  ]
+}

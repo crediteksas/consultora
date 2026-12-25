@@ -1,0 +1,8 @@
+[
+  {
+    "kind": "function",
+    "schema": "kora_private",
+    "name": "payment_dispatch_create",
+    "identity": "p_request uuid, p_rows jsonb"
+  }
+]

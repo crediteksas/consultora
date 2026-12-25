@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "supersedes": [
+    {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/release.json",
+      "sha256": "63e0830ee1794371e47b6bea038fb417b3b2719bfe45f7d5ba1f71987f0bfccf"
+    }
+  ],
+  "scope": "Emisión de giros de ejecutivos y aliados con datos ficticios en PostgreSQL aislado. No certifica el catálogo de producción.",
+  "migration_sha256": {
+    "supabase/migrations/20261225002000_krediya_giro_ejecutivo.sql": "6ac84d89c030b8939358e715550009121771fc8164798fdd4b0253185cf58695",
+    "supabase/migrations/20261225005500_giro_aliado_archivo.sql": "982c89b441b000ec97a38dde2a5b29b8f253dfc3220c8c36eba83043ade4c1c6"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-giro-aliado-archivo.test.mjs",
+      "sha256": "beadb7cd9a4024004bfd446565f8e89cfb664f3d171394ae754b282ebc06a40f"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/upgrade-before.json",
+      "sha256": "83891be289b9376ff38ade5dcbbe81d17a996e06b9cb3c9eb3823025b70c2ec3"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/upgrade-after.json",
+      "sha256": "98ad4cce97b1acebeae7cc92095349d7ba711bd90dbb34c5c109f3f30aad1083"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/upgrade-contract.json",
+      "sha256": "5661ddf2819c14d41a0fd9460f19f892a532a7f242af82b609f47f65478178eb"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/upgrade-created.json",
+      "sha256": "3c55e3fc9aca660b35cb4c11557c8415f7e900dbb954f52b5bc8b8ca8b07b4e6"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/rebuild-before.json",
+      "sha256": "4221490172351511b5c0f6b430c3273e1b1e05b75f0a86e66441d5441da57249"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/rebuild-after.json",
+      "sha256": "8157fb1fda2525aaf931a7244cc0703fea1a277c2410835ce1047c460fabbdf8"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/rebuild-contract.json",
+      "sha256": "5661ddf2819c14d41a0fd9460f19f892a532a7f242af82b609f47f65478178eb"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/rebuild-created.json",
+      "sha256": "3c55e3fc9aca660b35cb4c11557c8415f7e900dbb954f52b5bc8b8ca8b07b4e6"
+    }
+  }
+}

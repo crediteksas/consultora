@@ -19,42 +19,46 @@
     const matches=dispatches.filter(d=>!d.legacy&&d.created_at&&day(d.created_at)===day(now));
     return matches.length===1?matches[0]:null;
   }
-  // Una referencia contable por PO, un giro por ejecutivo del archivo original.
-  // El corte y el nombre del titular por sí solos no identifican un archivo.
+  // Misma liquidación de origen o archivo. No se agrupa solo por titular o por corte.
   function canonical(value) {
     if (Array.isArray(value)) return value.map(canonical);
     if (value && typeof value==='object') return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])]));
     return value;
   }
-  function executiveKey(p) {
+  const markerOf=p=>p?.ally_transfer || p?.executive_transfer;
+  function transferKey(p) {
     const b=p.bank_snapshot;
-    if(p.payment_kind!=='ejecutivo' || p.platform_snapshot!=='krediya' ||
-       !p.id || !p.liquidation_id || !p.beneficiary_id || !p.bank_account_id || !p.cutoff_snapshot ||
+    const allowed=p.payment_kind==='ejecutivo' ? p.platform_snapshot==='krediya' :
+      p.payment_kind==='aliado' && ['krediya','alo','payjoy'].includes(p.platform_snapshot);
+    if(!allowed || !p.id || !p.liquidation_id || !p.beneficiary_id || !p.bank_account_id || !p.cutoff_snapshot ||
        p.estado!=='programado' || !p.authorized_by || !p.authorized_at || p.historico_inicial ||
        p.recovery_review_required || p.fecha_pagada || p.soporte_path || p.paid_by ||
        !b?.bank || !b.account_type || !b.account_number || !b.holder || !b.holder_identification ||
        !(Number(p.valor)>0) || !Number.isSafeInteger(Math.round(Number(p.valor)*100))) return null;
-    return JSON.stringify([p.beneficiary_id,p.cutoff_snapshot,p.bank_account_id,canonical(b)]);
+    return JSON.stringify([p.payment_kind,p.platform_snapshot,p.beneficiary_id,p.cutoff_snapshot,p.bank_account_id,canonical(b)]);
   }
-
-  async function executiveTransfers(payments,dispatches,readSources) {
+  function addTo(map,key,value) {
+    if(!map.has(key)) map.set(key,[]);
+    map.get(key).push(value);
+  }
+  function canGroup(group) {
+    return group.length>1 && (group[0].payment_kind==='aliado' || new Set(group.map(p=>p.liquidation_id)).size>1);
+  }
+  // Para órdenes ya emitidas se respeta el marcador guardado, incluso tras reimprimir.
+  async function fileTransfers(payments,dispatches,readSources) {
     const issued=new Map(), result=new Map(), candidates=new Map();
     for (const d of dispatches) for(const item of d.payment_dispatch_items || []) {
-      if(item.report_ref?.startsWith('PO-')) issued.set(item.report_ref,item.snapshot?.executive_transfer);
+      if(item.report_ref?.startsWith('PO-')) issued.set(item.report_ref,markerOf(item.snapshot));
     }
     for(const p of payments) {
-      const key=executiveKey(p);
+      const key=transferKey(p);
       if(!key) continue;
       const ref='PO-'+p.id;
       if(issued.has(ref)) {
-        // Las órdenes antiguas conservan las instrucciones originales.
         if(issued.get(ref)) result.set(p.id,issued.get(ref));
-        continue;
-      }
-      if(!candidates.has(key)) candidates.set(key,[]);
-      candidates.get(key).push(p);
+      } else addTo(candidates,key,p);
     }
-    const sets=[...candidates.values()].filter(g=>new Set(g.map(p=>p.liquidation_id)).size>1);
+    const sets=[...candidates.values()].filter(canGroup);
     const ids=[...new Set(sets.flat().map(p=>p.liquidation_id))], sources=new Map();
     for(let i=0;i<ids.length;i+=50) {
       const rows=await readSources(ids.slice(i,i+50));
@@ -69,12 +73,10 @@
         const files=sources.get(p.liquidation_id);
         if(files?.size!==1) continue;
         const [file]=files;
-        if(!file) continue;
-        if(!byFile.has(file)) byFile.set(file,[]);
-        byFile.get(file).push(p);
+        if(file) addTo(byFile,file,p);
       }
       for(const [file_id,group] of byFile) {
-        if(new Set(group.map(p=>p.liquidation_id)).size<2) continue;
+        if(!canGroup(group)) continue;
         const refs=group.map(p=>'PO-'+p.id).sort();
         for(const p of group) result.set(p.id,{file_id,refs});
       }
@@ -82,25 +84,72 @@
     return result;
   }
 
-  // Tanto la selección como la reimpresión conservan las referencias individuales.
-  // En una OP emitida solo se usa el grupo guardado por el servidor.
+  // Compatibilidad con las OP que ya guardaban el archivo en los giros de ejecutivos.
+  // Solo se proyecta una copia. No se cambian los ítems originales ni se emite otra OP.
+  function projectAllyDispatches(dispatches,payments) {
+    const current=new Map(payments.map(p=>[p.id,p]));
+    return dispatches.map(d=>{
+      const items=d.payment_dispatch_items || [];
+      if(d.legacy || !items.some(i=>i.snapshot?.executive_transfer) ||
+         items.some(i=>i.snapshot?.ally_transfer)) return d;
+      const lots=new Map(), groups=new Map(), projected=new Map();
+      const snapshots=items.map(i=>i.snapshot);
+      if(snapshots.some((p,i)=>!p || p.report_ref!==items[i].report_ref)) return d;
+      // Se requiere una relación lote-archivo validada al emitir la orden.
+      try { transferRows(snapshots,items); } catch { return d; }
+      for(const p of snapshots) if(p.executive_transfer) {
+        const id=p.executive_transfer.file_id;
+        if(lots.has(p.liquidation_id) && lots.get(p.liquidation_id)!==id) return d;
+        lots.set(p.liquidation_id,id);
+      }
+      for(const item of items) {
+        const p=item.snapshot, file=lots.get(p.liquidation_id);
+        if(!file || p.payment_kind!=='aliado' || p.platform_snapshot!=='krediya' || !transferKey(p)) continue;
+        addTo(groups,JSON.stringify([file,transferKey(p),p.dispatch_addition?.added_at]),item);
+      }
+      for(const group of groups.values()) {
+        if(group.length<2 || group.length>50 || group.some(i=>i.reported_paid)) continue;
+        const paidTogether=new Set();
+        const consistent=group.every(({snapshot:p})=>{
+          const row=current.get(p.id);
+          if(!row || 'PO-'+p.id!==p.report_ref || row.liquidation_id!==p.liquidation_id ||
+             Number(row.valor)!==Number(p.valor) || row.recovery_review_required || row.historico_inicial) return false;
+          if(!row.soporte_path) return transferKey(row)===transferKey(p);
+          // Solo conservar el grupo cerrado si todas comparten el mismo comprobante.
+          if(!['pagado','conciliado'].includes(row.estado) || !row.fecha_pagada) return false;
+          paidTogether.add(row.soporte_path);
+          return transferKey({...row,estado:'programado',soporte_path:null,fecha_pagada:null,paid_by:null})===transferKey(p);
+        });
+        if(!consistent || paidTogether.size>1 ||
+           (paidTogether.size && group.some(i=>!current.get(i.snapshot.id).soporte_path))) continue;
+        const refs=group.map(i=>i.report_ref).sort(), file_id=lots.get(group[0].snapshot.liquidation_id);
+        for(const ref of refs) projected.set(ref,{file_id,refs});
+      }
+      if(!projected.size) return d;
+      return {...d,grouped_ally_copy:true,payment_dispatch_items:items.map(i=>projected.has(i.report_ref)
+        ? {...i,snapshot:{...i.snapshot,ally_transfer:projected.get(i.report_ref)}} : i)};
+    });
+  }
+
   function transferRows(rows,items=[]) {
-    if(!rows.some(p=>p.executive_transfer)) return rows;
+    if(!rows.some(markerOf)) return rows;
     const byRef=new Map(rows.map(p=>[p.report_ref,p]));
     const issued=new Map(items.map(i=>[i.report_ref,i]));
     const seen=new Set(), lines=[];
     for(const row of rows) {
-      const marker=row.executive_transfer;
+      const marker=markerOf(row);
       if(!marker) {lines.push(row);continue;}
       if(seen.has(row.report_ref)) continue;
-      const refs=marker.refs,key=executiveKey(row);
+      const refs=marker.refs,key=transferKey(row);
       if(!marker.file_id || !key || !Array.isArray(refs) || refs.length<2 || refs.length>50 ||
          new Set(refs).size!==refs.length || !refs.includes(row.report_ref) || byRef.size!==rows.length)
-        throw Error('No se pudo verificar el giro completo del ejecutivo. Actualiza Tesorería.');
+        throw Error('No se pudo verificar el giro completo. Actualiza Tesorería.');
       const group=refs.map(ref=>byRef.get(ref));
       if(group.some((p,i)=>!p || 'PO-'+p.id!==refs[i] || seen.has(refs[i]) ||
-         executiveKey(p)!==key || p.executive_transfer?.file_id!==marker.file_id ||
-         JSON.stringify(p.executive_transfer.refs)!==JSON.stringify(refs) ||
+         transferKey(p)!==key || markerOf(p)?.file_id!==marker.file_id ||
+         Boolean(p.ally_transfer)!==(p.payment_kind==='aliado') ||
+         Boolean(p.executive_transfer)!==(p.payment_kind==='ejecutivo') ||
+         JSON.stringify(markerOf(p).refs)!==JSON.stringify(refs) ||
          (items.length && (!issued.has(refs[i]) ||
             issued.get(refs[i]).reported_paid!==issued.get(row.report_ref)?.reported_paid ||
             p.dispatch_addition?.added_at!==row.dispatch_addition?.added_at))))
@@ -108,7 +157,11 @@
       const cents=group.reduce((sum,p)=>sum+Math.round(Number(p.valor)*100),0);
       if(!Number.isSafeInteger(cents)) throw Error('Verifica el importe del giro.');
       refs.forEach(ref=>seen.add(ref));
-      lines.push({...row,valor:cents/100,concept:'Bonos y comisiones · un solo giro',transfer_parts:group});
+      const operations_count=group.reduce((sum,p)=>sum+Number(p.operations_count||0),0);
+      const concept=row.ally_transfer
+        ? (operations_count ? operations_count+' créditos' : 'Pago a comercio')+' · un solo giro'
+        : 'Bonos y comisiones · un solo giro';
+      lines.push({...row,valor:cents/100,operations_count,concept,transfer_parts:group});
     }
     return lines;
   }
@@ -179,6 +232,6 @@
     }
     return {record};
   }
-  const api={executiveTransfers,transferRows,approved,account,reportRows,orderPaymentReportRows,cards,createRecorder,supplierApproved,supplierRows,supplierCards,dispatchAmendment,currentDispatch};
+  const api={fileTransfers,projectAllyDispatches,markerOf,transferRows,approved,account,reportRows,orderPaymentReportRows,cards,createRecorder,supplierApproved,supplierRows,supplierCards,dispatchAmendment,currentDispatch};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.CreditekPagosUnificados=api;
 })(typeof window==='undefined'?globalThis:window);

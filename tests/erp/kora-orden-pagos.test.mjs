@@ -65,7 +65,7 @@ test('la orden impresa numera los pagos y abrevia solo las referencias internas'
   }));
   const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
   const cop = value => `$ ${Number(value).toLocaleString('es-CO')}`;
-  const context = {dispatch:{consecutive:7,issued_by_name:'Prueba'},amendment:Unified.dispatchAmendment({}),rows, total: 3000003, reportId: 'OP-20260917-120000', generated: '17 de septiembre de 2026', logo: 'logo.png', profile: {nombre: 'Prueba'}, liquidationRefs: [], esc, cop, paymentBusinessName: () => '', platformName: x => x, date: x => x, shortId: x => String(x).slice(0, 8)};
+  const context = {dispatch:{consecutive:7,issued_by_name:'Prueba'},amendment:Unified.dispatchAmendment({}),rows, total: 3000003, reportId: 'OP-20260917-120000', generated: '17 de septiembre de 2026', logo: 'logo.png', profile: {nombre: 'Prueba'}, grouped:false, files:new Set(), liquidationRefs: [], esc, cop, paymentBusinessName: () => '', platformName: x => x, date: x => x, shortId: x => String(x).slice(0, 8)};
   const html = new Function(...Object.keys(context), `return ${template};`)(...Object.values(context));
   context.dispatch.payment_dispatch_items=[{reported_paid:true}];
   const paidHtml=new Function(...Object.keys(context), `return ${template};`)(...Object.values(context));
@@ -138,8 +138,8 @@ test('sin nombre de aliado usa beneficiario/titular/concepto y el HTML carga amb
   const rows=[{report_ref:'C',concept:'Zeta ficticia',bank_snapshot:{},valor:1},{report_ref:'B',bank_snapshot:{holder:'Beta ficticia'},valor:2},{report_ref:'A',liquidation_id:'L-ficticia',beneficiary_name:'Alfa ficticia',bank_snapshot:{},valor:3}];
   assert.deepEqual(Unified.orderPaymentReportRows(rows,()=> 'No aplica').map(p=>p.report_ref),['A','B','C']);
   const html=await readFile('creditek/erp/aliados-tesoreria.html','utf8');
-  assert.match(html,/tesoreria-pagos-unificados\.js\?v=20261203\.1\.0/);
-  assert.match(html,/aliados-tesoreria-app\.js\?v=20261211\.1\.0/);
+  assert.match(html,/tesoreria-pagos-unificados\.js\?v=20261224\.2\.0/);
+  assert.match(html,/aliados-tesoreria-app\.js\?v=20261224\.2\.0/);
 });
 
 test('el informe de giros se obtiene por cualquier rango y consolida por persona', () => {

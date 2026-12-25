@@ -170,6 +170,10 @@
     {
       "path": "tests/fixtures/supabase-compat/krediya-importacion-un-lote/release.json",
       "sha256": "0417a26b2f6b4dd6e7d74cb2aa99cde7c272e119b60060de94d707b1a5d19ec7"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/release.json",
+      "sha256": "63e0830ee1794371e47b6bea038fb417b3b2719bfe45f7d5ba1f71987f0bfccf"
     }
   ],
   "upgrade": {

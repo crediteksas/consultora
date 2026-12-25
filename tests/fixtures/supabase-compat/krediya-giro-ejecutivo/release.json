@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Emisión de órdenes en PostgreSQL aislado con las funciones originales de registro, documentos sintéticos y roles locales. No certifica producción ni PostgREST.",
+  "migration_sha256": {
+    "supabase/migrations/20261225002000_krediya_giro_ejecutivo.sql": "6ac84d89c030b8939358e715550009121771fc8164798fdd4b0253185cf58695"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-krediya-giro-ejecutivo.test.mjs",
+      "sha256": "b43639320a181a3c50d0d32ba260e4dedd894a23397d695793165d4c6eb49fb1"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/upgrade-before.json",
+      "sha256": "83891be289b9376ff38ade5dcbbe81d17a996e06b9cb3c9eb3823025b70c2ec3"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/upgrade-after.json",
+      "sha256": "cb2604fb845a54b18345d79f5719c14981f26d2f6afb4718ef51925aeb03a0a0"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/upgrade-contract.json",
+      "sha256": "8e482ceb12f091777f3ab4407601e436f57bc6c37ab592b1eaf5418befa1ad33"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/upgrade-created.json",
+      "sha256": "3c55e3fc9aca660b35cb4c11557c8415f7e900dbb954f52b5bc8b8ca8b07b4e6"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/rebuild-before.json",
+      "sha256": "4221490172351511b5c0f6b430c3273e1b1e05b75f0a86e66441d5441da57249"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/rebuild-after.json",
+      "sha256": "2d6b5debafcf4f3e59dc1a88d51b660fae54ec46d9747e177b354e43d3497ecd"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/rebuild-contract.json",
+      "sha256": "8e482ceb12f091777f3ab4407601e436f57bc6c37ab592b1eaf5418befa1ad33"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/krediya-giro-ejecutivo/rebuild-created.json",
+      "sha256": "3c55e3fc9aca660b35cb4c11557c8415f7e900dbb954f52b5bc8b8ca8b07b4e6"
+    }
+  }
+}

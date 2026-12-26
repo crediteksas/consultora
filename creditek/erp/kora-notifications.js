@@ -6,6 +6,8 @@
   const MAYTE = 'd1782db6-bacc-4caf-af6f-ce1b8d1c0391';
   const sharedApprovals = new Set(['inventory-counts','sales-approval','incidents','store-expenses']);
   const delegatedToMayte = new Set(['transfers']);
+  // Estas respuestas solo se leen al mostrar su contenido en el detalle.
+  const detailNotices = new Set(['incident_comment', 'incident_resolved', 'incident_information_requested']);
   function personalQueue(profile) {
     if (profile.rol==='gerencia' && profile.id===OSCAR) return 'gerencia';
     if (profile.rol==='auditoria' && profile.id===MAYTE) return 'gestion';
@@ -223,9 +225,10 @@
       const unread = notifications.filter(item => !item.read_at).length;
       const tasks = pending.filter(item=>!item.stale).reduce((sum,item)=>sum+item.count,0);
       // Los avisos históricos no son trámites pendientes ni se suman dos veces.
-      count.textContent = incomplete ? '!' : tasks > 99 ? '99+' : String(tasks);
-      count.hidden = tasks === 0 && !incomplete;
-      const summary = `${tasks} pendientes${incomplete?' comprobados · consulta incompleta':''} · ${unread} avisos sin leer`;
+      const showDot = profile.rol === 'admin_tienda' && !tasks && unread > 0;
+      count.textContent = incomplete ? '!' : showDot ? '•' : tasks > 99 ? '99+' : String(tasks);
+      count.hidden = tasks === 0 && !incomplete && !showDot;
+      const summary = `${tasks} pendientes${incomplete?' comprobados · consulta incompleta':''} · ${unread} ${unread === 1 ? 'aviso' : 'avisos'} sin leer`;
       trigger.setAttribute('aria-label', `Notificaciones, ${summary}`);
       trigger.title = summary;
       panel.querySelector('[data-kora-notifications-summary]').textContent = tasks || unread || incomplete ? summary : 'Sin pendientes ni avisos nuevos';
@@ -241,7 +244,7 @@
     }
 
     async function markRead(item) {
-      if (item.read_at) return;
+      if (item.read_at || detailNotices.has(item.type)) return;
       const readAt = new Date().toISOString();
       const { error } = await sb.from('kora_notifications')
         .update({ read_at: readAt })
@@ -312,6 +315,26 @@
       updateCount();
     }
 
+    async function loadNotices() {
+      if (personalQueue(profile)) return {data: []};
+      const limit = 50;
+      const latest = () => sb.from('kora_notifications')
+        .select('id,type,title,message,incident_id,read_at,created_at,metadata')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      const recent = await latest();
+      if (recent.error || !Array.isArray(recent.data)) return recent;
+      const read = recent.data.filter(item => item.read_at);
+      if (!read.length) return recent;
+      // Un aviso sin leer puede ser anterior a los últimos 50. Conservar el
+      // orden de creación en ambos grupos, sin ordenar por fecha de lectura.
+      const unread = recent.data.length === limit
+        ? await latest().is('read_at', null)
+        : {data: recent.data.filter(item => !item.read_at)};
+      if (unread.error || !Array.isArray(unread.data)) return unread;
+      return {data: [...unread.data, ...read].slice(0, limit)};
+    }
+
     async function load() {
       if (loading) { reloadRequested = true; return; }
       loading = true;
@@ -322,10 +345,7 @@
         Promise.resolve(request).then(resolve,reject).finally(()=>global.clearTimeout(timer));
       });
       try {
-        const results = await Promise.allSettled([personalQueue(profile)?Promise.resolve({data:[]}):sb.from('kora_notifications')
-          .select('id,type,title,message,incident_id,read_at,created_at,metadata')
-          .order('created_at', { ascending: false })
-          .limit(50),
+        const results = await Promise.allSettled([loadNotices(),
           ['gerencia','auditoria'].includes(profile.rol)?sb.rpc('es_controlador_financiero'):Promise.resolve({data:false}),
           ['gerencia','auditoria'].includes(profile.rol)&&profile.activo!==false?sb.rpc('puede_autorizar_venta_excepcional'):Promise.resolve({data:false}),
         ].map(bounded));
@@ -388,11 +408,17 @@
     trigger.addEventListener('click', () => panel.hidden ? open() : close());
     panel.querySelector('[data-kora-notifications-refresh]').addEventListener('click',load);
     panel.querySelector('[data-kora-notifications-read-all]').addEventListener('click', async () => {
-      const unread = notifications.filter(item => !item.read_at);
-      if (!unread.length) return;
+      const unread = notifications.filter(item => !item.read_at && !detailNotices.has(item.type));
+      const remaining = notifications.some(item => !item.read_at && detailNotices.has(item.type));
+      const hint = 'Abre cada incidencia para leer su respuesta.';
+      if (!unread.length) {
+        if (remaining) setStatus(hint);
+        return;
+      }
       const readAt = new Date().toISOString();
       const { error } = await sb.from('kora_notifications')
         .update({ read_at: readAt })
+        .in('id', unread.map(item => item.id))
         .is('read_at', null);
       if (error) {
         setStatus(error.message || 'No fue posible marcar las notificaciones.', true);
@@ -400,7 +426,7 @@
       }
       unread.forEach(item => { item.read_at = readAt; });
       render();
-      setStatus('Avisos marcados como leídos. Los trámites pendientes se retiran al resolverlos.');
+      setStatus(remaining ? hint : 'Avisos marcados como leídos. Los trámites pendientes se retiran al resolverlos.');
       refreshAfterChange();
     });
     document.addEventListener('keydown', event => {

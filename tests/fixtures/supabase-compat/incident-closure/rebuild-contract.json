@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "objects": [
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "read_terminal_incident_notices",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "kora_private",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "3ddbf4b183f92641bf223b088600eb80",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-incident-closure.test.mjs",
+      "justification": "El trigger privado conserva los permisos y la visibilidad por destinatario al proteger las respuestas sin leer."
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "name": "read_new_terminal_incident_notice",
+      "owner": "postgres",
+      "config": [
+        "search_path=\"\""
+      ],
+      "grants": [],
+      "schema": "kora_private",
+      "identity": "",
+      "config_md5": "033ede72622928c856582b307dccfe4b",
+      "routine_kind": "f",
+      "definition_md5": "d32b975957fdfee57583cca039cb5196",
+      "security_definer": true,
+      "kind": "function",
+      "column_acls": {},
+      "isolation_test": "tests/security/supabase-compatibility-incident-closure.test.mjs",
+      "justification": "El trigger privado conserva los permisos y la visibilidad por destinatario al proteger las respuestas sin leer."
+    }
+  ]
+}

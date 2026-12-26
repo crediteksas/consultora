@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project": "kora",
+  "scope": "Avisos de cierre en PostgreSQL aislado con las migraciones del Centro de Incidencias. La captura cubre los permisos locales de ambos triggers.",
+  "migration_sha256": {
+    "supabase/migrations/20261226172201_incident_closure_recipient_read.sql": "0bc8208c083e9761bb809863dae0adce2d19425d3db3907b0f3096fd4c97fa76"
+  },
+  "isolation_tests": [
+    {
+      "path": "tests/security/supabase-compatibility-incident-closure.test.mjs",
+      "sha256": "abefbacf030bb9ee6caf7c44fee86fb390cfb9abdbba321569a3260b2827e073"
+    }
+  ],
+  "test_runner_sha256": "bd59347f9fd39574dab2a780736a6c1161a9c9e61963531d463cd380afaf6d98",
+  "upgrade": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/upgrade-before.json",
+      "sha256": "53a5a2baefabe8268b05bdf1ec8c8737ac24dba1d716cd282d5317843cc505ee"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/upgrade-after.json",
+      "sha256": "2208357526a4fdead1d0cdc3712335d0be165454b69b8b38310c79afd9983396"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/upgrade-contract.json",
+      "sha256": "8969253a0d6d0b508d7c46e7c17e5befe722fdfca846c2065b082355157a36da"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/upgrade-created.json",
+      "sha256": "48aebf4309781ecec23ab1af10b54d1f8cf83545c274f16cd6d49ba910c1a22c"
+    }
+  },
+  "rebuild": {
+    "before": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/rebuild-before.json",
+      "sha256": "e0cb8e39b8bce68e6d820c28554703b78b07e86b8904302ba37650d4654aa67a"
+    },
+    "after": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/rebuild-after.json",
+      "sha256": "304fb5b2dbfcf7c50307e8fa1d53c24a55b95b84b57450c9c70243e2256b07b9"
+    },
+    "contract": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/rebuild-contract.json",
+      "sha256": "8969253a0d6d0b508d7c46e7c17e5befe722fdfca846c2065b082355157a36da"
+    },
+    "created": {
+      "path": "tests/fixtures/supabase-compat/incident-closure/rebuild-created.json",
+      "sha256": "48aebf4309781ecec23ab1af10b54d1f8cf83545c274f16cd6d49ba910c1a22c"
+    }
+  }
+}

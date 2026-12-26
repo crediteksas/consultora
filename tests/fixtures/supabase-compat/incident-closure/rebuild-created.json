@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "function",
+    "schema": "kora_private",
+    "name": "read_terminal_incident_notices",
+    "identity": ""
+  },
+  {
+    "kind": "function",
+    "schema": "kora_private",
+    "name": "read_new_terminal_incident_notice",
+    "identity": ""
+  }
+]

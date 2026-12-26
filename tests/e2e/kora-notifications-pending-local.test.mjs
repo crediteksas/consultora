@@ -11,12 +11,12 @@ test('campana conserva trámites al leer avisos y actualiza estados sin mutar do
     await page.evaluate(()=>{
       window.counts={ajustes_inventario:0,kora_incidents:2,traslados:6,gastos:4,aliados_gastos_operativos:1,financial_entries:2,ventas_autorizaciones:3};
       window.writes=[];window.fail=false;
-      window.sb={rpc:async name=>({data:name==='listar_confirmaciones_deuda'?{diarias:[],diferencias:[]}:['conteos_pendientes_cantidad','inventario_fotos_pendientes_cantidad'].includes(name)?0:true}),from(table){let count=false,update=false;const q={select(fields,options){count=!!options?.head;return q;},eq(){return q;},in(){return q;},is(){return q;},order(){return q;},limit(){return q;},update(){window.writes.push(table);update=true;return q;},then(ok,bad){return Promise.resolve(update?{error:null}:count?{count:window.fail&&table==='traslados'?null:window.counts[table],error:window.fail&&table==='traslados'?{message:'Network error'}:null}:{data:[{id:'n1',type:'incident_resolved',title:'Incidencia corregida',message:'Prueba',incident_id:'00000000-0000-0000-0000-000000000001',read_at:null,created_at:'2026-09-21T12:00:00Z'}],error:null}).then(ok,bad);}};return q;}};
+      window.sb={rpc:async name=>({data:name==='listar_confirmaciones_deuda'?{diarias:[],diferencias:[]}:['conteos_pendientes_cantidad','inventario_fotos_pendientes_cantidad'].includes(name)?0:true}),from(table){let count=false,update=false;const q={select(fields,options){count=!!options?.head;return q;},eq(){return q;},in(){return q;},is(){return q;},order(){return q;},limit(){return q;},update(){window.writes.push(table);update=true;return q;},then(ok,bad){return Promise.resolve(update?{error:null}:count?{count:window.fail&&table==='traslados'?null:window.counts[table],error:window.fail&&table==='traslados'?{message:'Network error'}:null}:{data:[{id:'n1',type:'incident_assigned',title:'Incidencia asignada',message:'Prueba',incident_id:'00000000-0000-0000-0000-000000000001',read_at:null,created_at:'2026-09-21T12:00:00Z'}],error:null}).then(ok,bad);}};return q;}};
     });
     await page.addScriptTag({content:await readFile('creditek/erp/kora-notifications.js','utf8')});
     await page.evaluate(()=>KoraNotifications.mount({sb,profile:{id:'a',activo:true,rol:'gerencia'}}));
     await page.waitForFunction(()=>document.querySelector('[data-kora-notification-count]').textContent==='20');
-    assert.match(await page.locator('[data-kora-notifications-summary]').textContent(),/20 pendientes · 1 avisos sin leer/);
+    assert.match(await page.locator('[data-kora-notifications-summary]').textContent(),/20 pendientes · 1 aviso sin leer/);
     await page.locator('[data-kora-notifications]').click();
     await page.locator('[data-kora-notifications-read-all]').click();
     assert.equal(await page.locator('[data-kora-notification-count]').textContent(),'20');
@@ -38,6 +38,80 @@ test('campana conserva trámites al leer avisos y actualiza estados sin mutar do
     }
     assert.deepEqual(await page.evaluate(()=>writes),['kora_notifications']);
   }finally{await browser.close();}
+});
+
+test('la tienda ve las respuestas sin leer incluso fuera del historial reciente y solo el detalle puede leerlas', async () => {
+  const browser = await chromium.launch({channel:'chrome', headless:true});
+  try {
+    const script = await readFile('creditek/erp/kora-notifications.js', 'utf8');
+    for (const type of ['incident_resolved', 'incident_comment', 'incident_information_requested']) {
+      const page = await browser.newPage();
+      const writes = [];
+      await page.exposeFunction('recordWrite', ids => writes.push(ids));
+      await page.route('**/*', route => route.fulfill({contentType:'text/html',body:'<button data-kora-notifications>Campana</button>'}));
+      await page.goto('https://kora.test/creditek/erp/app.html');
+      await page.addScriptTag({content:script});
+      await page.evaluate(type => {
+        const incident_id = '00000000-0000-0000-0000-000000000012';
+        const rows = Array.from({length:55}, (_,index) => ({
+          id:String(index), type:'incident_assigned', title:'Aviso '+index, message:'Historial', incident_id,
+          created_at:new Date(2026, 8, 1, 12, 0, 55-index).toISOString(),
+          read_at:new Date(2026, 8, 2, 12, 0, index).toISOString(),
+        }));
+        Object.assign(rows[54], {type, title:'Respuesta de soporte', read_at:null,
+          metadata:{internal_path:'/creditek/erp/mis-reportes.html?id='+incident_id, resolution:'Solución de prueba'}});
+        window.addNotice = () => { rows[0].read_at = null; };
+        const sb = {rpc:async name => ({data:name==='brilla_tareas_registro' ? {pendientes:[]} : 0}), from(table) {
+          let head, unreadOnly, ids, limit, patch;
+          const q = {
+            select(_, options){ head = options?.head; return q; },
+            order(column, options){
+              if (column !== 'created_at' || options.ascending) throw Error('El historial se ordena por fecha de creación descendente');
+              return q;
+            },
+            limit(n){ limit = n; return q; },
+            eq(){ return q; },
+            in(key, values){ if (key==='id') ids = values; return q; },
+            is(key, value){ unreadOnly = key==='read_at' && value===null; return q; },
+            update(values){ patch = values; return q; },
+            async then(resolve, reject){
+              if (head) return resolve({count:0});
+              if (table!=='kora_notifications') return reject(Error('Consulta inesperada'));
+              const selected = rows.filter(row => (!unreadOnly || !row.read_at) && (!ids || ids.includes(row.id)));
+              if (patch) {
+                await recordWrite(ids || ['sin filtro']);
+                selected.forEach(row => Object.assign(row, patch));
+                return resolve({error:null});
+              }
+              resolve({data:structuredClone(selected.slice(0, limit))});
+            }
+          };
+          return q;
+        }};
+        KoraNotifications.mount({sb, profile:{id:'tienda', rol:'admin_tienda', activo:true, tienda_codigo:'CK-TEST'}});
+      }, type);
+      const badge = page.locator('[data-kora-notification-count]');
+      await badge.waitFor({state:'visible'});
+      assert.equal(await badge.textContent(), '•');
+      await page.locator('[data-kora-notifications]').click();
+      const labels = page.locator('[data-kora-notifications-list] button strong');
+      assert.equal(await labels.count(), 50);
+      assert.deepEqual((await labels.allTextContents()).slice(0,3), ['Respuesta de soporte', 'Aviso 0', 'Aviso 1']);
+      if (type==='incident_resolved') assert.match(await page.locator('[data-unread="true"]').textContent(), /Solución de prueba/);
+      const all = page.locator('[data-kora-notifications-read-all]');
+      await all.click();
+      assert.deepEqual(writes, []);
+      await page.evaluate(() => { addNotice(); document.dispatchEvent(new CustomEvent('kora-notifications-refresh')); });
+      await page.waitForFunction(() => document.querySelectorAll('[data-unread="true"]').length===2);
+      await all.click();
+      await page.waitForFunction(() => document.querySelectorAll('[data-unread="true"]').length===1);
+      assert.equal(await badge.textContent(), '•');
+      await page.locator('[data-unread="true"]').click();
+      await page.waitForURL('https://kora.test/creditek/erp/incidencias.html?id=00000000-0000-0000-0000-000000000012');
+      assert.deepEqual(writes, [['0']], 'el clic no lee la respuesta antes de cargar el detalle');
+      await page.close();
+    }
+  } finally { await browser.close(); }
 });
 
 test('ventas en campana: permiso del servidor, error visible y enlace directo sin autorizar',async()=>{
@@ -72,7 +146,7 @@ test('ventas en campana: permiso del servidor, error visible y enlace directo si
       await page.waitForFunction(()=>document.querySelector('[data-kora-notification-count]').textContent==='1');
       await page.locator('[data-kora-notifications]').click();
       const sale=page.locator('[data-pending="sales-approval"]');
-      assert.match(await sale.textContent(),/1 · Ventas bajo costo u obsequios por autorizar/);
+      assert.match(await sale.textContent(),/1 · Ventas por autorizar · Brilla, bajo costo u obsequios/);
       await page.evaluate(()=>{failCount=true;document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));});
       await page.waitForFunction(()=>document.querySelector('[data-kora-notification-count]').textContent==='!');
       assert.equal(await sale.count(),1,'un error conserva la categoría sin fingir un conteo vigente');
@@ -128,7 +202,7 @@ test('aprobación, pago y cierre sincronizan dos ventanas; avisos históricos no
     rows.kora_incidents.forEach(r=>r.status='corregido');await refresh();
     for(const page of pages){
       await page.waitForFunction(()=>document.querySelector('[data-kora-notification-count]').hidden);
-      assert.match(await page.locator('[data-kora-notifications-summary]').textContent(),/0 pendientes · 1 avisos sin leer/);
+      assert.match(await page.locator('[data-kora-notifications-summary]').textContent(),/0 pendientes · 1 aviso sin leer/);
       assert.match(await page.locator('[data-kora-notifications-list]').textContent(),/Historial de avisos/);
       assert.equal(await page.locator('[data-pending]').count(),0);
     }

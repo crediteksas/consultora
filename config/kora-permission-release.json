@@ -178,6 +178,10 @@
     {
       "path": "tests/fixtures/supabase-compat/giro-aliado-archivo/release.json",
       "sha256": "b7003313e797be1d904f590fb6d981adca983756b03a31b0cc348f03a66bd3a1"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/incident-closure/release.json",
+      "sha256": "37da476e79b365959f85013efc92e5e593fdaafde20cd148d1b91c1960cb089f"
     }
   ],
   "upgrade": {

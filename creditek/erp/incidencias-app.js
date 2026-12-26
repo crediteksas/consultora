@@ -168,7 +168,104 @@
     link.rel = 'noopener noreferrer';
     target.append(link);
   }
+  let detailGeneration = 0;
+  let stopObservingReplies;
+  function resetReplyTracking() {
+    stopObservingReplies?.();
+    stopObservingReplies = null;
+    return ++detailGeneration;
+  }
+
+  // Solo cuenta la respuesta que llegó a mostrarse en la pestaña activa.
+  // Una consulta fallida, un cambio de detalle o una respuesta posterior
+  // a esta carga no deben producir un acuse de lectura.
+  async function trackReplies(item, generation, history, resolution, comments) {
+    const user = state.profile.id;
+    const current = () => generation === detailGeneration && state.selected?.id === item.id;
+    if (item.user_id !== user || !current()) return;
+    const { data, error } = await state.sb.from('kora_notifications')
+      .select('id,type,metadata,created_at,deduplication_key')
+      .eq('user_id', user).eq('incident_id', item.id).is('read_at', null)
+      .in('type', ['incident_comment', 'incident_information_requested', 'incident_resolved']);
+    if (!current()) return;
+    if (error) throw error;
+    const pending = new Map();
+    for (const notice of data || []) {
+      let node;
+      if (notice.type === 'incident_resolved') {
+        const { resolution: text, closure_event: eventId } = notice.metadata || {};
+        if (eventId && !history.some(event => String(event.id) === eventId)) continue;
+        if (text && text === resolution?.textContent) node = resolution;
+        else if (text) {
+          // Una reapertura puede tener otra solución pendiente de consulta.
+          node = el('p', text);
+          document.querySelector('[data-detail-content]').append(el('h3', 'Respuesta anterior'), node);
+        }
+      } else if (notice.type === 'incident_comment') {
+        node = comments.get(notice.deduplication_key)?.node;
+      } else if (notice.type === 'incident_information_requested') {
+        // El comentario y la solicitud se crean en la misma transacción.
+        node = [...comments.values()].find(c => c.date === notice.created_at)?.node;
+      }
+      if (!node) continue;
+      if (!pending.has(node)) pending.set(node, []);
+      pending.get(node).push(notice.deduplication_key);
+    }
+    if (!pending.size) return;
+    let timer;
+    const visible = new Set();
+    function registerVisible() {
+      if (!current() || document.hidden) return;
+      const keys = [];
+      for (const node of visible) {
+        keys.push(...pending.get(node));
+        pending.delete(node);
+        observer.unobserve(node);
+      }
+      visible.clear();
+      if (!keys.length) return;
+      // La clave cambia si un aviso de corrección se convierte en cierre.
+      state.sb.from('kora_notifications').update({ read_at: new Date().toISOString() })
+        .eq('user_id', user).eq('incident_id', item.id).is('read_at', null)
+        .in('deduplication_key', keys)
+        .then(({ error }) => {
+          if (error) throw error;
+          document.dispatchEvent(new CustomEvent('kora-notifications-refresh'));
+        }).catch(() => {
+          if (current()) status('No se pudo registrar la lectura. Vuelve a abrir la incidencia.', true);
+        });
+    }
+    // Dejar que termine el desplazamiento del detalle. Pasar de largo
+    // o volver de inmediato al listado no equivale a abrir la respuesta.
+    const observer = new IntersectionObserver(entries => {
+      if (!current() || document.hidden) return;
+      for (const entry of entries) {
+        if (!pending.has(entry.target)) continue;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.1) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      clearTimeout(timer);
+      if (visible.size) timer = setTimeout(registerVisible, 650);
+    }, { rootMargin: '-72px 0px -20px 0px', threshold: 0.1 });
+    function reset() {
+      clearTimeout(timer);
+      visible.clear();
+      observer.disconnect();
+    }
+    function watch() {
+      reset();
+      if (!document.hidden && current()) pending.forEach((_, node) => observer.observe(node));
+    }
+    stopObservingReplies = () => {
+      reset();
+      document.removeEventListener('visibilitychange', watch);
+    };
+    document.addEventListener('visibilitychange', watch);
+    watch();
+  }
+
   async function openDetail(item, activator = null) {
+    const generation = resetReplyTracking();
     state.selected = item;
     const detail = document.querySelector('[data-incident-detail]');
     if (detail.hidden) state.listScrollY = scrollY;
@@ -176,18 +273,27 @@
     detail.hidden = false;
     detail.querySelector('[data-detail-title]').textContent = `${item.incident_code} · ${item.title}`;
     const content = detail.querySelector('[data-detail-content]');
+    const resolution = item.user_id === state.profile.id && item.resolution_summary && ['corregido', 'cerrado'].includes(item.status)
+      ? el('p', item.resolution_summary) : null;
+    detail.querySelector('[data-incident-comments]').replaceChildren();
+    detail.querySelector('[data-incident-history]').replaceChildren();
     content.replaceChildren(
+      ...(resolution ? [el('h3', item.status === 'cerrado' ? 'Respuesta de cierre' : 'Resolución'), resolution] : []),
       el('p', item.description),
       el('h3', 'Acción intentada'),
       el('p', item.attempted_action),
       el('h3', 'Datos técnicos'),
       el('p', `${item.module} · ${item.page_name} · ${item.browser || 'Navegador no disponible'} · ${item.viewport || 'Viewport no disponible'}`),
     );
-    await evidenceLink(item, content);
+    const evidence = document.createDocumentFragment();
+    await evidenceLink(item, evidence);
+    if (generation !== detailGeneration) return;
+    content.append(evidence);
     const [{ data: history, error: historyError }, { data: comments, error: commentsError }] = await Promise.all([
       state.sb.from('kora_incident_history').select('*').eq('incident_id', item.id).order('created_at'),
       state.sb.from('kora_incident_comments').select('*').eq('incident_id', item.id).order('created_at'),
     ]);
+    if (generation !== detailGeneration) return;
     if (historyError || commentsError) throw historyError || commentsError;
     state.selectedHistory = history || [];
     (comments || []).forEach(comment => {
@@ -201,6 +307,7 @@
       return el('li', `${formatDate(event.created_at)} · ${text}`);
     }));
     const commentsNode = detail.querySelector('[data-incident-comments]');
+    const replies = new Map();
     commentsNode.replaceChildren();
     for (const comment of comments || []) {
       const paragraph = el('p', `${comment.author_name_snapshot}: ${comment.body}`);
@@ -215,7 +322,11 @@
           paragraph.append(link);
         }
       }
+      if (generation !== detailGeneration) return;
       commentsNode.append(paragraph);
+      if (!comment.is_internal && comment.author_user_id !== item.user_id) {
+        replies.set('comment:' + comment.id, { node: paragraph, date: comment.created_at });
+      }
     }
     const commentForm = detail.querySelector('[data-incident-comment-form]');
     if (commentForm) commentForm.hidden = !(state.canComment && OPEN_INCIDENT_STATES.has(item.status));
@@ -235,8 +346,12 @@
       clearManagementErrors();
     }
     detail.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    trackReplies(item, generation, history || [], resolution, replies).catch(() => {
+      if (generation === detailGeneration) status('No se pudieron comprobar los avisos de esta incidencia.', true);
+    });
   }
   function closeDetail() {
+    resetReplyTracking();
     const detail = document.querySelector('[data-incident-detail]');
     detail.hidden = true;
     state.selected = null;
@@ -556,8 +671,16 @@
       ]);
       const requestedId = new URLSearchParams(location.search).get('id');
       if (requestedId) {
-        const requested = state.incidents.find(item => item.id === requestedId);
+        let requested = state.incidents.find(item => item.id === requestedId);
+        if (!requested && /^[0-9a-f-]{36}$/i.test(requestedId)) {
+          let query = state.sb.from('kora_incidents').select('*').eq('id', requestedId);
+          if (state.mode === 'own') query = query.eq('user_id', state.profile.id);
+          const { data, error } = await query.maybeSingle();
+          if (error) throw error;
+          requested = data;
+        }
         if (requested) await openDetail(requested);
+        else status('No se pudo abrir la incidencia solicitada.', true);
       }
     } catch (error) {
       status(error.message || 'No fue posible cargar las incidencias.', true);

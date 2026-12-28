@@ -1190,6 +1190,7 @@ async function cargarAutorizacionesVentas(remota=false) {
       if (cierreError) throw cierreError;
       cierresValidados = cierres || [];
     }
+    const hoyBrilla = fechaVentaColombia(new Date());
     const cierrePosterior = r => cierresValidados.find(c => c.tienda_codigo === r.tienda_codigo && c.fecha >= fechaOperacion(r));
     estado.textContent = solicitudes.length ? `${solicitudes.length} ventas registradas pendientes de contabilizar` : 'No hay ventas pendientes de autorización.';
     const abiertas=new Set(Array.from(lista.querySelectorAll('details[open] [data-solicitud]'),b=>b.dataset.solicitud));
@@ -1199,6 +1200,9 @@ async function cargarAutorizacionesVentas(remota=false) {
       const obsequioSinEfectivo = r.tipo === 'contado' && Number(r.total) === 0 && !r.credito
         && Array.isArray(r.items) && r.items.length > 0 && r.items.every(i => Number(i.precio_venta) === 0);
       const bloqueadaPorCierre = cierre && !obsequioSinEfectivo;
+      const tardia = bloqueadaPorCierre && r.tipo==='credito' && r.credito?.financiera==='brilla' && fechaOperacion(r)<hoyBrilla;
+      const hoyCerrado = tardia && cierresValidados.some(c => c.tienda_codigo===r.tienda_codigo && c.fecha>=hoyBrilla);
+      const puedeTardia = tardia && !hoyCerrado && puede && currentPerfil?.rol==='gerencia';
       return `<details>
       <summary>${escapeHtml(nombresTiendas.get(r.tienda_codigo) || 'Tienda sin nombre registrado')} · ${escapeHtml(r.tienda_codigo)} · Venta #${escapeHtml(r.consecutivo_venta)} · ${r.estado === 'pendiente' ? bloqueadaPorCierre ? 'registrada · arqueo cerrado' : 'registrada · pendiente de contabilizar' : r.estado === 'aprobada' ? 'contabilizada' : 'registrada · contabilización rechazada'} · ${fmtCOP(r.total)}</summary>
       ${r.credito?.financiera === 'brilla' ? `<p><b>Brilla · Entrega ${escapeHtml(fechaOperacion(r))}</b> · Voucher ${escapeHtml(r.credito.voucher)} · Aporte ${fmtCOP(r.credito.cuota_inicial)} (${escapeHtml(r.credito.medio_pago_complementario || 'sin aporte')}) · Financiado ${fmtCOP(r.credito.valor_esperado)} · Válido el ${escapeHtml(r.credito.vigencia)} ${puede ? `<button type="button" data-br-soporte="${escapeHtml(r.credito.soporte_brilla)}">Ver voucher</button>` : ''}</p>` : ''}
@@ -1207,7 +1211,9 @@ async function cargarAutorizacionesVentas(remota=false) {
       ${soloGerencia ? '<p><strong>Excepción Brilla · Solo Gerencia puede resolver esta venta.</strong> La tienda debe completar el registro documental.</p>' : ''}
       ${r.nota ? `<p><strong>Explicación registrada:</strong> ${escapeHtml(r.nota)}</p>` : r.estado === 'pendiente' && (r.detalle || []).some(i => i.requiere_autorizacion) ? '<p>Esta solicitud anterior no trae explicación de la tienda.</p>' : ''}
       ${r.motivo ? `<p>Motivo: ${escapeHtml(r.motivo)}</p>` : ''}
-      ${bloqueadaPorCierre ? `<p class="autorizacion-error" role="status">La caja de ${escapeHtml(nombresTiendas.get(r.tienda_codigo) || 'esta tienda')} ya tiene arqueo validado desde ${escapeHtml(cierre.fecha)}. Esta venta no se puede contabilizar retroactivamente sin una corrección auditable; el cierre original no se modifica.</p>` : ''}
+      ${tardia ? `<p role="status">Entrega del ${escapeHtml(fechaOperacion(r))} con arqueo cerrado. ${hoyCerrado ? 'La caja de hoy ya cerró. Espera al siguiente día abierto.' : 'Solo Gerencia puede contabilizarla hoy, '+escapeHtml(hoyBrilla)+', conservando la entrega original y los arqueos cerrados.'}</p>` : ''}
+      ${puedeTardia ? `<button type="button" data-solicitud="${escapeHtml(r.id)}" data-aprobar="true" data-extemporanea="${hoyBrilla}" data-numero="${escapeHtml(r.consecutivo_venta)}" data-total="${escapeHtml(fmtCOP(r.total))}" data-aporte="${escapeHtml(fmtCOP(r.credito.cuota_inicial))}">Autorizar Brilla y contabilizar hoy</button>` : ''}
+      ${bloqueadaPorCierre && !tardia ? `<p class="autorizacion-error" role="status">La caja de ${escapeHtml(nombresTiendas.get(r.tienda_codigo) || 'esta tienda')} ya tiene arqueo validado desde ${escapeHtml(cierre.fecha)}. Esta venta no se puede contabilizar retroactivamente sin una corrección auditable; el cierre original no se modifica.</p>` : ''}
       ${cierre && obsequioSinEfectivo ? `<p role="status">Arqueo validado el ${escapeHtml(cierre.fecha)}. Este obsequio de $0 puede recibir el visto bueno de Mayte u Óscar: descuenta inventario, no mueve efectivo ni modifica el cierre.</p>` : ''}
       ${r.estado === 'pendiente' && puede && (!soloGerencia || currentPerfil.rol==='gerencia') ? `${bloqueadaPorCierre ? '' : `<button type="button" data-solicitud="${escapeHtml(r.id)}" data-aprobar="true">Dar visto bueno y contabilizar</button>`}<button type="button" data-solicitud="${escapeHtml(r.id)}" data-aprobar="false">Rechazar</button>` : ''}
       <p class="autorizacion-error" role="alert" hidden></p>
@@ -1220,9 +1226,15 @@ async function cargarAutorizacionesVentas(remota=false) {
     lista.querySelectorAll('button[data-solicitud]').forEach(btn => btn.addEventListener('click', async () => {
       if(ventasEnDecision.has(btn.dataset.solicitud)) return;
       const aprobar = btn.dataset.aprobar === 'true';
-      const motivo = aprobar ? null : prompt('Motivo del rechazo:');
+      const fechaBrilla = btn.dataset.extemporanea;
+      const motivo = fechaBrilla ? prompt('Motivo de la contabilización extemporánea (5 a 300 caracteres)')?.trim() : aprobar ? null : prompt('Motivo del rechazo:');
+      if (fechaBrilla) {
+        if (motivo == null) return;
+        if (motivo.length<5 || motivo.length>300) { alert('Indica un motivo de 5 a 300 caracteres.'); return; }
+        if (!confirm(`¿Contabilizar la venta Brilla #${btn.dataset.numero} por ${btn.dataset.total} el ${fechaBrilla}? Se descontará el inventario hoy. Aporte a registrar hoy: ${btn.dataset.aporte}. Confirma que no se haya registrado antes. Se conservan la fecha de entrega y los arqueos cerrados.`)) return;
+      }
       if (!aprobar && !motivo?.trim()) return;
-      if (aprobar && !confirm('¿Dar el visto bueno y contabilizar esta venta ya registrada? Se conservarán su número y sus precios. Si es un obsequio de $0, no moverá efectivo ni modificará el arqueo.')) return;
+      if (aprobar && !fechaBrilla && !confirm('¿Dar el visto bueno y contabilizar esta venta ya registrada? Se conservarán su número y sus precios. Si es un obsequio de $0, no moverá efectivo ni modificará el arqueo.')) return;
       ventasEnDecision.add(btn.dataset.solicitud);
       const detalle = btn.closest('details');
       const avisoError = detalle.querySelector('.autorizacion-error[role="alert"]');
@@ -1230,9 +1242,11 @@ async function cargarAutorizacionesVentas(remota=false) {
       const botones = detalle.querySelectorAll('button');
       botones.forEach(b => { b.disabled = true; });
       try {
-        const { data, error: resolverError } = await sb.rpc('resolver_autorizacion_venta', { p_id: btn.dataset.solicitud, p_aprobar: aprobar, p_motivo: motivo });
+        const { data, error: resolverError } = fechaBrilla
+          ? await sb.rpc('autorizar_brilla_extemporanea', {p_id:btn.dataset.solicitud,p_motivo:motivo,p_fecha:fechaBrilla})
+          : await sb.rpc('resolver_autorizacion_venta', { p_id: btn.dataset.solicitud, p_aprobar: aprobar, p_motivo: motivo });
         if (resolverError) throw resolverError;
-        mostrarBanner(data.estado === 'aprobada' ? `Venta #${data.consecutivo} contabilizada. Se conservaron los precios registrados.` : 'Contabilización rechazada. La venta permanece registrada.');
+        mostrarBanner(fechaBrilla && data.estado==='aprobada' ? `Venta Brilla #${data.consecutivo} contabilizada. Entrega y cierres originales conservados.` : data.estado === 'aprobada' ? `Venta #${data.consecutivo} contabilizada. Se conservaron los precios registrados.` : 'Contabilización rechazada. La venta permanece registrada.');
         await cargarAutorizacionesVentas();
         await cargarVentas();
       } catch (e) {

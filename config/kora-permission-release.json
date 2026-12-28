@@ -152,10 +152,6 @@
       "sha256": "3460ca915653bd4f94c052504e0b342f7d3e93da407f4ccc000e749beee8a75f"
     },
     {
-      "path": "tests/fixtures/supabase-compat/devolucion-inicial/release.json",
-      "sha256": "451057e3ce4dbc1942cb3a41d1c280d34e843a27d778d0907c3b17ed48440149"
-    },
-    {
       "path": "tests/fixtures/supabase-compat/aplicaciones-centavos/release.json",
       "sha256": "f3cb417f13dc06fcfcc40fe6dcded2db77b8f422e2bf25ae361d7a72f42da3f3"
     },
@@ -182,6 +178,10 @@
     {
       "path": "tests/fixtures/supabase-compat/incident-closure/release.json",
       "sha256": "37da476e79b365959f85013efc92e5e593fdaafde20cd148d1b91c1960cb089f"
+    },
+    {
+      "path": "tests/fixtures/supabase-compat/brilla-extemporanea/release.json",
+      "sha256": "96734494ef299b220c96c9ff1fc6ba28672c51a4014b4c9759f0dcc48707f4ab"
     }
   ],
   "upgrade": {

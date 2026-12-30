@@ -14,7 +14,7 @@
     return [
       'id',
       'tipo',
-      'total',
+      'total', 'datafono_monto',
       'clientes(nombre_completo)',
       'creditos(financiera,cuota_inicial,valor_esperado_financiera,medio_pago_complementario)',
       'venta_items:venta_items_lectura(cantidad,precio_venta,utilidad,productos(nombre,tipo))',
@@ -73,11 +73,12 @@
       accesoriosUnidades: accesorios.reduce((total, item) => total + item.cantidad, 0),
       accesoriosTotal: accesorios.reduce((total, item) => total + item.total, 0),
       creditosDelDia,
+      totalDatafono: (ventas || []).reduce((s,v) => s + numero(v.datafono_monto), 0),
       totalContado: (ventas || [])
-        .filter(venta => venta.tipo === 'contado')
+        .filter(venta => venta.tipo === 'contado' && !numero(venta.datafono_monto))
         .reduce((total, venta) => total + numero(venta.total), 0),
       totalIniciales: creditosDelDia.reduce((total, credito) => total +
-        (['addi', 'brilla'].includes(credito.financiera) && credito.medioComplementario && credito.medioComplementario !== 'efectivo' ? 0 : credito.inicial), 0),
+        (credito.medioComplementario === 'datafono' || ['addi', 'brilla'].includes(credito.financiera) && credito.medioComplementario && credito.medioComplementario !== 'efectivo' ? 0 : credito.inicial), 0),
       totalUtilidad,
     };
   }

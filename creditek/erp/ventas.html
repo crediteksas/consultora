@@ -586,7 +586,12 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
       <div class="campo"><label for="creditoValorEsperado" id="creditoValorEsperadoLabel">Valor esperado de la financiera</label><input type="number" id="creditoValorEsperado" min="0" step="1" placeholder="0"></div>
       <div class="aviso-validacion" id="addiLiquidacionVista" role="status" aria-live="polite" hidden></div>
       <div class="campo" id="addiComplementoGrupo" style="display:none"><label for="addiComplemento">Total que recibirá la tienda</label><input type="number" id="addiComplemento" readonly></div>
-      <div class="campo" id="addiMedioGrupo" style="display:none"><label for="addiMedio">¿Cómo recibió la tienda la inicial?</label><select id="addiMedio"><option value="">Selecciona el medio de pago</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro medio</option></select></div>
+      <div class="campo" id="inicialDirecta" hidden>
+        <label for="medioInicial">Forma de pago de la inicial</label>
+        <select id="medioInicial"><option value="efectivo">Efectivo en tienda</option><option value="datafono">Datáfono · Creditek</option></select>
+        <div id="refInicialGrupo" hidden><label for="refInicial">ID único de transacción del datáfono</label><input id="refInicial" maxlength="100" autocomplete="off"></div>
+      </div>
+      <div class="campo" id="addiMedioGrupo" style="display:none"><label for="addiMedio">¿Cómo recibió la tienda la inicial?</label><select id="addiMedio"><option value="">Selecciona el medio de pago</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="datafono">Datáfono · Creditek</option><option value="tarjeta">Tarjeta</option><option value="otro">Otro medio</option></select></div>
       <div class="campo" id="addiReferenciaGrupo" style="display:none"><label for="addiReferencia">Referencia del pago de la inicial</label><input type="text" id="addiReferencia" maxlength="120" placeholder="Número de comprobante o transacción"></div>
       <section id="brVenta" class="br" hidden>
         <div class="br-metrics" id="brNeto" aria-live="polite"></div>
@@ -612,6 +617,15 @@ tbody tr:hover { background: rgba(11,30,61,0.02); }
 
     <!-- Paso 5: confirmar -->
     <div class="paso" id="paso5">
+      <div class="campo" id="pagoContado" hidden>
+        <label for="medioContado">Forma de pago</label>
+        <select id="medioContado"><option value="efectivo">Efectivo en tienda</option><option value="datafono">Datáfono · Creditek</option></select>
+        <div id="voucherContado" hidden>
+          <label for="refContado">ID único de transacción del datáfono</label>
+          <input id="refContado" maxlength="100" autocomplete="off">
+          <small>Creditek recibe el pago directamente. No entra efectivo a la caja de la tienda.</small>
+        </div>
+      </div>
       <div class="resumen-venta" id="resumenFinal"></div>
       <p id="avisoAutorizacionVenta" role="status" hidden>La venta quedará registrada con estos precios. Por el obsequio o el precio inferior al costo, quedará pendiente de contabilizar hasta recibir el visto bueno de Mayte u Óscar.</p>
       <div class="campo" id="campoMotivoExcepcion" hidden>
@@ -987,6 +1001,7 @@ async function abrirDetalleVenta(ventaId) {
   const movimientosHtml = `
     <div class="detalle-credito">
       <b>Trazabilidad KORA</b><br>
+      ${ventaSeleccionada.datafono_ref ? `Datáfono · Creditek · ${fmtCOP(ventaSeleccionada.datafono_monto)} · Ref. ${escapeHtml(ventaSeleccionada.datafono_ref)}<br>` : ''}
       Venta: <span class="trace-id">${escapeHtml(String(ventaSeleccionada.id).toUpperCase())}</span> ·
       Líneas: ${detalle.items.length} · Movimientos de inventario: ${movimientos.length}<br>
       ${estadoMovimientos}<br>
@@ -1083,6 +1098,7 @@ function actualizarCamposAjuste(){
 }
 async function aplicarAjusteVenta(){
   if(ajusteVentaEnCurso || !detalleVentaActiva || !puedeAjustarVentas()) return;
+  if (detalleVentaActiva.datafono_ref) { alert('Pago por datáfono. Revisa la reversión con Tesorería. No devuelvas efectivo de caja.'); return; }
   const ventaId=detalleVentaActiva.id;
   const actorId=currentUser?.id;
   const tipo=document.getElementById('ajusteTipo').value;
@@ -1264,10 +1280,17 @@ async function cargarAutorizacionesVentas(remota=false) {
 
 // ─── Wizard de nueva venta ──────────────────────────────────────────────
 let venta = {};
+document.getElementById('medioContado').addEventListener('change', e => {
+  document.getElementById('voucherContado').hidden = e.target.value !== 'datafono';
+  document.getElementById('refContado').value = '';
+});
 let pasoActual = 1;
 
 function abrirWizard() {
   window.KoraBrillaVenta?.limpiar();
+  document.getElementById('medioContado').value = 'efectivo';
+  document.getElementById('refContado').value = '';
+  document.getElementById('voucherContado').hidden = true;
   venta = { tipo: null, cliente_id: null, clienteInfo: null, saltoValidacion: false, items: [] };
   pasoActual = 1;
   document.getElementById('btnTipoContado').classList.remove('seleccionado');
@@ -1277,6 +1300,8 @@ function abrirWizard() {
   document.getElementById('itemsVentaContainer').innerHTML = '';
   document.getElementById('creditoInicial').value = '';
   document.getElementById('creditoValorEsperado').value = '';
+  document.getElementById('medioInicial').value = 'efectivo';
+  document.getElementById('refInicial').value = '';
   document.getElementById('addiMedio').value = '';
   document.getElementById('addiReferencia').value = '';
   document.getElementById('creditoFinanciera').value = 'payjoy';
@@ -1300,9 +1325,15 @@ function mostrarPaso(n) {
   }
   if (n === 4) actualizarCamposFinanciera();
   if (n === 5) {
+    document.getElementById('pagoContado').hidden = venta.tipo !== 'contado';
     let pendiente;
     try {
       const items = itemsParaRegistrarVenta();
+      if (venta.tipo==='contado' && !items.some(it=>Number(it.precio_venta)>0)) {
+        document.getElementById('pagoContado').hidden=true;
+        document.getElementById('medioContado').value='efectivo';
+        document.getElementById('voucherContado').hidden=true;
+      }
       renderResumenFinal(items);
       pendiente = ventaRequiereAutorizacion(items);
     } catch (error) {
@@ -1348,16 +1379,24 @@ function actualizarCamposFinanciera() {
   if (esAddi) inicial.setAttribute('step', '1');
   else inicial.removeAttribute('step');
   document.getElementById('creditoValorEsperadoLabel').textContent = esAddi ? 'Valor por el que se está haciendo el crédito Addi' : esECredit ? 'Saldo por cobrar a eCredit' : 'Valor esperado de la financiera';
-  document.getElementById('creditoInicialLabel').textContent = esAddi ? 'Inicial recibida directamente del cliente' : esECredit ? 'Inicial recibida en efectivo' : 'Cuota inicial';
+  document.getElementById('creditoInicialLabel').textContent = esAddi ? 'Inicial recibida directamente del cliente' : 'Cuota inicial';
   campo.readOnly = esECredit;
   if (esECredit) campo.value = String(Math.max(0, total - Number(inicial.value || 0)));
   inicial.readOnly = false;
   inicial.closest('.campo').style.display = '';
   document.getElementById('creditoPlazo').closest('.campo').style.display = esAddi || esECredit ? 'none' : '';
   document.getElementById('addiComplementoGrupo').style.display = esAddi ? '' : 'none';
+  if (brilla || esAddi) document.getElementById('inicialDirecta').hidden = true;
   if (brilla) KoraBrillaVenta.mostrar(true, total);
   if (brilla) return;
-  if (!esAddi) { vista.hidden = true; document.getElementById('addiMedioGrupo').style.display = 'none'; document.getElementById('addiReferenciaGrupo').style.display = 'none'; return; }
+  if (!esAddi) {
+    vista.hidden = true;
+    document.getElementById('inicialDirecta').hidden = !(Number(inicial.value)>0);
+    document.getElementById('refInicialGrupo').hidden = document.getElementById('medioInicial').value !== 'datafono';
+    document.getElementById('addiMedioGrupo').style.display = 'none';
+    document.getElementById('addiReferenciaGrupo').style.display = 'none';
+    return;
+  }
   const credito = Number(campo.value || 0);
   vista.hidden = false;
   document.getElementById('addiComplemento').value = '';
@@ -1419,6 +1458,7 @@ document.getElementById('creditoFinanciera').addEventListener('change', () => {
 });
 document.getElementById('creditoInicial').addEventListener('input', actualizarCamposFinanciera);
 document.getElementById('creditoValorEsperado').addEventListener('input', actualizarCamposFinanciera);
+document.getElementById('medioInicial').addEventListener('change', actualizarCamposFinanciera);
 document.getElementById('addiMedio').addEventListener('change', actualizarCamposFinanciera);
 
 function avanzarPaso() {
@@ -1491,7 +1531,12 @@ function avanzarPaso() {
       plazo_meses: esAddi || financiera === 'ecredit' ? null : Number(document.getElementById('creditoPlazo').value),
       ...(esAddi ? { medio_pago_complementario: medioComplementario, referencia_pago_complementario: referenciaComplementaria } : {}),
       ...brilla?.campos,
+      ...(!brilla && !esAddi && inicial > 0 && document.getElementById('medioInicial').value === 'datafono'
+        ? {medio_pago_complementario:'datafono', referencia_pago_complementario:document.getElementById('refInicial').value.trim()} : {}),
     };
+    if (venta.credito.medio_pago_complementario === 'datafono' && !/^[A-Za-z0-9._/-]{4,100}$/.test(venta.credito.referencia_pago_complementario || '')) {
+      mostrarErrorVenta(new Error('Ingresa el ID único del datáfono (4 a 100 caracteres, sin espacios).')); return;
+    }
     mostrarPaso(5);
     return;
   }
@@ -1752,6 +1797,7 @@ function renderResumenFinal(items = itemsParaRegistrarVenta()) {
   let creditoHtml = '';
   if (venta.tipo === 'credito' && venta.credito) {
     creditoHtml = `
+      ${venta.credito.medio_pago_complementario === 'datafono' ? '<div>Inicial por datáfono · Creditek recibe el dinero directamente. No ingresa a caja.</div>' : ''}
       <div class="linea"><span>Financiera</span><span>${escapeHtml(venta.credito.financiera === 'ecredit' ? 'eCredit' : venta.credito.financiera === 'brilla' ? 'Brilla' : venta.credito.financiera)}</span></div>
       <div class="linea"><span>${venta.credito.financiera === 'addi' ? `Inicial recibida (${escapeHtml(venta.credito.medio_pago_complementario || 'sin medio')})` : venta.credito.financiera === 'brilla' ? 'Aporte del cliente' : 'Cuota inicial'}</span><span>${fmtCOP(venta.credito.cuota_inicial)}</span></div>
       <div class="linea"><span>${venta.credito.financiera === 'addi' ? 'Valor bruto del crédito Addi' : venta.credito.financiera === 'ecredit' ? 'Saldo por cobrar a eCredit' : venta.credito.financiera === 'brilla' ? 'Financiado por Brilla' : 'Valor esperado'}</span><span>${fmtCOP(venta.credito.valor_esperado)}</span></div>
@@ -1809,6 +1855,11 @@ async function confirmarVenta() {
     return;
   }
   const anterior = venta.tipo === 'credito' && venta.credito?.financiera === 'brilla' && venta.credito.fecha_entrega < KoraBrillaVenta.hoy();
+  const porDatafono = venta.tipo === 'contado' && document.getElementById('medioContado').value === 'datafono';
+  const refDatafono = porDatafono ? document.getElementById('refContado').value.trim().toUpperCase() : null;
+  if (porDatafono && !/^[A-Z0-9._/-]{4,100}$/.test(refDatafono)) {
+    mostrarErrorVenta(new Error('Ingresa el ID único del datáfono (4 a 100 caracteres, sin espacios).')); return;
+  }
   if (!confirm(anterior ? '¿Enviar esta entrega anterior a revisión? Quedará sin contabilizar hasta el visto bueno de Retail. Los cierres se conservan.' : esAddi
     ? '¿Registrar la venta Addi con el total y los precios del resumen?'
     : '¿Registrar la venta con los precios ingresados?')) return;
@@ -1831,12 +1882,13 @@ async function confirmarVenta() {
   const nota = notas.join(' ') || null;
 
   // La misma carga se puede reintentar tras un fallo de red sin duplicarla.
-  const firma = JSON.stringify([currentPerfil.tienda_codigo, venta.tipo, venta.cliente_id, items, venta.credito, nota]);
+  const firma = JSON.stringify([currentPerfil.tienda_codigo, venta.tipo, venta.cliente_id, items, venta.credito, nota, refDatafono]);
   if (venta.firmaSolicitud !== firma) { venta.solicitudId = crypto.randomUUID(); venta.firmaSolicitud = firma; }
   btn.disabled = true; btn.textContent = 'Guardando...';
   try {
 
-  let creditoRegistro = venta.tipo === 'credito' ? venta.credito : null;
+  let creditoRegistro = venta.tipo === 'credito' ? venta.credito : porDatafono
+    ? {medio_pago_complementario:'datafono', referencia_pago_complementario:refDatafono} : null;
   if (creditoRegistro?.financiera === 'brilla') {
     const ruta = await KoraBrillaVenta.adjuntar(sb, venta.solicitudId, venta.voucherBrilla);
     creditoRegistro = { ...creditoRegistro, soporte_brilla:ruta };

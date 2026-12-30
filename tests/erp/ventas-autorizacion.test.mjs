@@ -247,7 +247,8 @@ test('venta a cero o bajo costo pregunta el motivo sin exigir factura ni celular
   const boton={disabled:false,textContent:''};
   const error={textContent:'',classList:{add(){},remove(){}}};
   const motivo={value:'',focus(){}};
-  const elementos={btnSiguiente:boton,modalVentaErr:error,motivoVentaExcepcion:motivo};
+  const elementos={btnSiguiente:boton,modalVentaErr:error,motivoVentaExcepcion:motivo,
+    medioContado:{value:precio===0?'efectivo':'datafono'},refContado:{value:' tx-01 '}};
   const c=vm.createContext({document:{getElementById:id=>elementos[id]},venta:{tipo:'contado',cliente_id:null,credito:null,saltoValidacion:false,items:[{producto_id:product,unidad_id:null,cantidad:1,precio_venta:precio,costo_unitario:1500,nombreProducto:'Vidrio blindado'}]},ventaRequiereAutorizacion:()=>true,confirm:()=>true,currentPerfil:{tienda_codigo:'CK-01'},crypto:{randomUUID:()=>request},sb:{rpc:async(_,args)=>{argumentos=args;return{data:{estado:'pendiente',consecutivo:42},error:null};}},cerrarWizard(){},mostrarBanner(){},cargarVentas(){},cargarAutorizacionesVentas(){},fmtCOP:x=>String(x)});
   vm.runInContext(fuente,c);
   await c.confirmarVenta();
@@ -258,6 +259,8 @@ test('venta a cero o bajo costo pregunta el motivo sin exigir factura ni celular
   assert.match(argumentos.p_nota,/Cortesía por fidelización/);
   assert.match(argumentos.p_nota,precio===0?/obsequio/:/precio inferior al costo/);
   assert.equal(argumentos.p_items[0].precio_venta,precio);
+  assert.equal(argumentos.p_credito?.referencia_pago_complementario,precio===0?undefined:'TX-01');
+  assert.equal(argumentos.p_credito?.medio_pago_complementario,precio===0?undefined:'datafono');
  }
 });
 test('el motivo escrito queda visible en la solicitud y en la venta aprobada',async()=>{

@@ -168,12 +168,89 @@
     if(error){form.querySelector('button[type=submit]').disabled=false;alert('No se registró el giro ni se movió ningún saldo: '+error.message);return;}
     await cargar();document.dispatchEvent(new CustomEvent('kora-supplier-payment-changed',{detail:{source:'supplier-workspace'}}));
   }
+  function prepararDatafono(){
+    const dia=$('diaDatafono'), panel=$('datafonoPanel'), salida=$('cobrosDatafono');
+    const abono=$('fechaAbonoDatafono'), hasta=$('hastaDatafono');
+    if(!dia || !panel || !salida)return;
+    dia.value=hasta.value=abono.value=today();
+    let consulta=0;
+    const cents=n=>Math.round(Number(n)*100);
+    const cop=n=>(n/100).toLocaleString('es-CO',{style:'currency',currency:'COP'});
+    async function todas(f){
+      const rows=[];
+      for(;;){
+        const {data,error}=await f().range(rows.length,rows.length+199);
+        if(error)throw error;
+        if(!data.length)return rows;
+        rows.push(...data);
+      }
+    }
+    async function consultar(){
+      const turno=++consulta, desde=dia.value, fin=hasta.value, fecha=abono.value;
+      if(!desde || !fin || fin<desde || !fecha){salida.textContent='Revisa las fechas seleccionadas.';return;}
+      salida.textContent='Consultando cobros…';
+      try{
+        const [ventas,grupos,docs]=await Promise.all([
+          todas(()=>sb.from('ventas').select('id,fecha,consecutivo,tienda_codigo,tipo,datafono_ref,datafono_monto,origen:tienda_codigo(nombre)')
+            .gte('fecha',desde).lte('fecha',fin).eq('anulada',false).not('datafono_ref','is',null).order('id')),
+          todas(()=>sb.from('datafono_conciliaciones').select('id,ventas,fecha,neto,clave,bruto').order('id')),
+          todas(()=>sb.from('ingresos_plataformas_extractos').select('id,abonos,cuenta_referencia').eq('mes',fecha.slice(0,7)+'-01').order('id'))
+        ]);
+        if(turno!==consulta)return;
+        const usadas=new Map(grupos.flatMap(g=>g.ventas.map(id=>[id,g])));
+        const claves=new Set(grupos.map(g=>g.clave));
+        const opciones=docs.flatMap(d=>d.abonos.filter(a=>a.date===fecha && cents(a.amount)>0 && !claves.has(a.key))
+          .map(a=>({...a,doc:d.id,cuenta:d.cuenta_referencia})));
+        const confirmar=perfil.rol==='gerencia';
+        const pendientes=ventas.filter(v=>!usadas.has(v.id));
+        const total=vs=>vs.reduce((s,v)=>s+cents(v.datafono_monto),0);
+        const detalle=v=>esc(v.fecha)+' · '+esc(v.origen?.nombre || v.tienda_codigo)+' · Venta #'+esc(v.consecutivo)+
+          ' · '+(v.tipo==='credito'?'Inicial':'Contado')+' · '+cop(cents(v.datafono_monto))+' · Ref. '+esc(v.datafono_ref);
+        const confirmados=grupos.filter(g=>ventas.some(v=>usadas.get(v.id)===g));
+        salida.innerHTML='<h3>Ingreso esperado · '+cop(total(pendientes))+'</h3>'+
+          pendientes.map((v,i)=>'<label style="display:block;padding:8px">'+(confirmar?'<input type="checkbox" value="'+i+'"> ':'')+detalle(v)+'</label>').join('')+
+          (!confirmar ? '<p>Solo Gerencia puede confirmar el abono neto.</p>' : pendientes.length && opciones.length ? '<label>Abono neto del extracto<select style="width:100%"><option value="">Selecciona un abono</option>'+
+            opciones.map((a,i)=>'<option value="'+i+'">'+esc(a.cuenta)+' · '+cop(cents(a.amount))+' · '+esc(a.description)+' · '+esc(a.key)+'</option>').join('')+
+            '</select></label><p role="status"></p><button type="button" class="btn" disabled>Confirmar abono neto</button>' :
+            '<p>'+(!pendientes.length?'Sin cobros pendientes en el período.':!docs.length?'Falta el extracto de ese mes. Los cobros siguen pendientes.':'No hay abonos disponibles en la fecha elegida.')+'</p>')+
+          confirmados.map(g=>'<details><summary>Confirmado · '+esc(g.fecha)+' · Neto del grupo '+cop(cents(g.neto))+'</summary><p>Grupo completo de '+g.ventas.length+
+            ' ventas · Bruto '+cop(cents(g.bruto))+' · Diferencia '+cop(cents(g.bruto)-cents(g.neto))+'</p>'+
+            ventas.filter(v=>usadas.get(v.id)===g).map(v=>'<p>'+detalle(v)+'</p>').join('')+'</details>').join('');
+        const select=salida.querySelector('select'), btn=salida.querySelector('button'), msg=salida.querySelector('[role=status]');
+        salida.onchange=null;
+        if(!select)return;
+        const elegidas=()=>Array.from(salida.querySelectorAll('input:checked'),c=>pendientes[Number(c.value)]);
+        let guardando=false;
+        salida.onchange=()=>{
+          const vs=elegidas(), a=opciones[select.value], bruto=total(vs);
+          btn.disabled=guardando || !a || !vs.length || vs.length>500 || cents(a.amount)>bruto || vs.some(v=>v.fecha>fecha);
+          msg.textContent='Seleccionado '+cop(bruto)+(a?' · Neto '+cop(cents(a.amount))+' · Diferencia '+cop(bruto-cents(a.amount)):'')+
+            (a && (cents(a.amount)>bruto || vs.some(v=>v.fecha>fecha))?' · Revisa el importe o la fecha del abono.':'');
+        };
+        btn.onclick=async()=>{
+          if(turno!==consulta || guardando || btn.disabled)return;
+          const vs=elegidas(), a=opciones[select.value], bruto=total(vs);
+          if(!confirm('¿Vincular '+vs.length+' cobros por '+cop(bruto)+' al abono de '+cop(cents(a.amount))+' del '+fecha+'? Diferencia '+cop(bruto-cents(a.amount))+'. El saldo no cambia.'))return;
+          guardando=true;btn.disabled=true;
+          try{
+            const {error}=await sb.from('datafono_conciliaciones').insert({ventas:vs.map(v=>v.id),extracto_id:a.doc,clave:a.key,neto:a.amount,fecha,bruto:bruto/100});
+            if(error)throw error;
+            if(turno===consulta)await consultar();
+          }catch(e){msg.textContent='No se pudo verificar la confirmación. Consulta nuevamente antes de reintentar. '+(e.code==='23505'?'Ya se usó una venta o el abono.':'');}
+        };
+      }catch(e){if(turno===consulta)salida.textContent='No se pudieron consultar los cobros. '+e.message;}
+    }
+    panel.ontoggle=()=>{if(panel.open)consultar();};
+    dia.onchange=hasta.onchange=abono.onchange=consultar;
+    $('consultarDatafono').onclick=consultar;
+  }
   async function iniciar(){
     const {data:{session}}=await sb.auth.getSession();if(!session)return;
     const {data:p,error}=await sb.from('perfiles').select('id,rol,activo').eq('id',session.user.id).single();
     if(error||!p?.activo||!((p.id===MAITE&&p.rol==='auditoria')||(p.id===OSCAR&&p.rol==='gerencia')))return;
     perfil=p;if(!isTreasury)$('app').hidden=false;
     if(!isTreasury){
+      prepararDatafono();
       window.KoraBankIncome?.(sb);
       try{const result=await sb.from('banco_creditek_cuentas').select('*').eq('numero_cuenta','87600004006').maybeSingle();if(result.error)throw result.error;cuenta=result.data;renderCuenta();$('cuentaEstado').dataset.koraReportSource='banco';$('cuentaEstado').koraReportData=reportData;reporteListo=true;}
       catch(e){$('cuentaEstado').textContent='No fue posible cargar Banco: '+e.message;}

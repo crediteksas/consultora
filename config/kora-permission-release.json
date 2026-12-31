@@ -181,7 +181,7 @@
     },
     {
       "path": "tests/fixtures/supabase-compat/datafono/release.json",
-      "sha256": "289446770773d9e7556819ae36d12e7c94cdd364620234fb856bdc8dac214c68"
+      "sha256": "cef44f4e301dc5d59b07b0b4aec599ae7aaad06dea17e238093f7dde98394706"
     }
   ],
   "upgrade": {

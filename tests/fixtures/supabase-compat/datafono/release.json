@@ -35,7 +35,7 @@
     },
     {
       "path": "tests/erp/datafono.test.mjs",
-      "sha256": "bf34b09686db535ac23e0cfdf71be75a248e5c932ef97f5b9a41c14f19c2fd3d"
+      "sha256": "e76495c9e4ce657316e8f71afede177c5102712f4bb201839b735353a4faebcb"
     }
   ],
   "migration_sha256": {

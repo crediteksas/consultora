@@ -99,5 +99,5 @@ function mount(container, report, account){
   draw(1);
  }
 }
-root.KoraIngresosInforme={rows,render,mount};
+root.KoraIngresosInforme={rows,render,mount,money};
 })(window);

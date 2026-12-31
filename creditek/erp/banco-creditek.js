@@ -175,7 +175,7 @@
     dia.value=hasta.value=abono.value=today();
     let consulta=0;
     const cents=n=>Math.round(Number(n)*100);
-    const cop=n=>(n/100).toLocaleString('es-CO',{style:'currency',currency:'COP'});
+    const cop=window.KoraIngresosInforme.money;
     async function todas(f){
       const rows=[];
       for(;;){

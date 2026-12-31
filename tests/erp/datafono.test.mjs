@@ -24,6 +24,9 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 test('Banco enlaza dos ventas al neto real, sin enviar pagos ni modificar saldos',async()=>{
   const js=readFileSync(new URL('../../creditek/erp/banco-creditek.js',import.meta.url),'utf8');
+  const window={};
+  vm.runInNewContext(readFileSync(new URL('../../creditek/erp/ingresos-plataformas-informe.js',import.meta.url),'utf8'),{window});
+  assert.match(window.KoraIngresosInforme.money(11723),/117,23/);
   const fecha='2025-01-12';
   const docs=[{id:'extracto',abonos:[{key:'uno',date:fecha,amount:'117.23'}]}];
   const ventas=[{id:'a',datafono_monto:100,fecha},{id:'b',datafono_monto:20,fecha}];
@@ -39,7 +42,7 @@ test('Banco enlaza dos ventas al neto real, sin enviar pagos ni modificar saldos
   const salida={querySelector:s=>s==='select'?select:s==='button'?btn:msg,querySelectorAll:()=>[{value:'0'},{value:'1'}]};
   const els={cobrosDatafono:salida,diaDatafono:{},hastaDatafono:{},fechaAbonoDatafono:{},datafonoPanel:{},consultarDatafono:{}};
   vm.runInNewContext(js.slice(js.indexOf('function prepararDatafono'),js.indexOf('async function iniciar()'))+';prepararDatafono()',{
-    perfil:{rol:"gerencia"},sb,$:id=>els[id],today:()=>fecha,esc:String,confirm:()=>true});
+    window,perfil:{rol:"gerencia"},sb,$:id=>els[id],today:()=>fecha,esc:String,confirm:()=>true});
   await els.consultarDatafono.onclick();
   assert.match(salida.innerHTML,/Ingreso esperado/);
   salida.onchange();

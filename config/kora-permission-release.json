@@ -180,8 +180,8 @@
       "sha256": "37da476e79b365959f85013efc92e5e593fdaafde20cd148d1b91c1960cb089f"
     },
     {
-      "path": "tests/fixtures/supabase-compat/brilla-extemporanea/release.json",
-      "sha256": "96734494ef299b220c96c9ff1fc6ba28672c51a4014b4c9759f0dcc48707f4ab"
+      "path": "tests/fixtures/supabase-compat/datafono/release.json",
+      "sha256": "289446770773d9e7556819ae36d12e7c94cdd364620234fb856bdc8dac214c68"
     }
   ],
   "upgrade": {

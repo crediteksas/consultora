@@ -99,7 +99,11 @@ create table kora_private.datafono_aplicaciones(
   conciliacion uuid not null references public.datafono_conciliaciones(id)
 );
 revoke all on kora_private.datafono_aplicaciones from public,anon,authenticated;
+alter table kora_private.datafono_aplicaciones enable row level security;
 alter table public.datafono_conciliaciones enable row level security;
+create policy cartera_dedicated_deny on public.datafono_conciliaciones as restrictive for all to authenticated
+ using (not (select kora_cartera_policy.cartera_principal_restringido()))
+ with check (not (select kora_cartera_policy.cartera_principal_restringido()));
 revoke all on public.datafono_conciliaciones from public,anon,authenticated;
 grant select,insert(extracto_id,clave,fecha,neto,ventas,bruto) on public.datafono_conciliaciones to authenticated;
 -- Usa la autorización vigente de Banco y la visibilidad del extracto, sin replicar usuarios.
